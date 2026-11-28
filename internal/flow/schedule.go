@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -121,22 +122,70 @@ func (r *Run) dependencies() [][]int {
 	return deps
 }
 
-// judgedAt is the criteria the code unit i is the last in the plan to
-// serve: those its tests must pass after it.
+// judgedAt is the criteria the code unit i is where they are judged: those
+// its tests must pass after it.
 func (r *Run) judgedAt(i int) []string {
 	if i < 0 || i >= len(r.units) || r.units[i].isTests() || r.units[i].isContract() {
 		return nil
 	}
 	var out []string
-	for _, c := range r.units[i].criteria {
-		later := slices.ContainsFunc(r.units[i+1:], func(u unit) bool {
-			return !u.isTests() && !u.isContract() && slices.Contains(u.criteria, c)
-		})
-		if !later {
-			out = append(out, c)
+	for _, u := range r.units { // every criterion the plan names, in its order
+		for _, c := range u.criteria {
+			if !slices.Contains(out, c) && r.judgeOf(c) == i {
+				out = append(out, c)
+			}
 		}
 	}
 	return out
+}
+
+// judgeOf is the code unit a criterion is judged at, or -1: the last that
+// serves it — or, later, the last that wires it: a unit that builds on what
+// a server of the criterion provides and writes in the folder of a test
+// that judges it. A test reaches the code of its own folder first, its
+// package; the wiring there of what the earlier unit made is part of what
+// the test passes through, and the criterion is whole only after it.
+func (r *Run) judgeOf(c string) int {
+	var dirs []string
+	for _, u := range r.units {
+		if u.isTests() && slices.Contains(u.criteria, c) {
+			for _, f := range u.scope {
+				if d := path.Dir(f); !slices.Contains(dirs, d) {
+					dirs = append(dirs, d)
+				}
+			}
+		}
+	}
+	at, first := -1, -1
+	for j, u := range r.units {
+		if u.isTests() || u.isContract() {
+			continue
+		}
+		if slices.Contains(u.criteria, c) {
+			at = j
+			if first < 0 {
+				first = j
+			}
+		}
+	}
+	if first < 0 {
+		return -1
+	}
+	// Wiring is a later unit that builds on what a server of the criterion
+	// provides, and writes where the criterion's tests reach first.
+	for j := first + 1; j < len(r.units); j++ {
+		u := r.units[j]
+		if u.isTests() || u.isContract() || !slices.ContainsFunc(u.scope, func(f string) bool { return slices.Contains(dirs, path.Dir(f)) }) {
+			continue
+		}
+		wires := slices.ContainsFunc(r.units[:j], func(o unit) bool {
+			return slices.Contains(o.criteria, c) && !o.isTests() && slices.ContainsFunc(u.uses, o.gives)
+		})
+		if wires {
+			at = max(at, j)
+		}
+	}
+	return at
 }
 
 // finished is one carrying ended: which unit, in which of its carryings.
