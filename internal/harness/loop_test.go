@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/igannytskyi/iflow/internal/model"
 )
@@ -170,6 +171,33 @@ func TestSpendingWithoutProgressHasAnEnd(t *testing.T) {
 	res, _ := Loop{Model: chatting{sent: &sent, turns: turns}}.Run(context.Background(), Task{Workspace: ws, Goal: "g", Scope: []string{"out.txt"}, BudgetUSD: 0.20}, func(Event) {})
 	if res.Terminal != Exhausted || !strings.Contains(res.Summary, "since it last changed anything") || res.Turns > 6 {
 		t.Errorf("an agent spending without progress ended %s after %d turns: %s", res.Terminal, res.Turns, res.Summary)
+	}
+	told := slices.ContainsFunc(sent[len(sent)-1], func(m model.Message) bool { return m.Role == "user" && strings.Contains(m.Content, "read enough") })
+	if !told {
+		t.Error("it was not told it had read enough before it was stopped")
+	}
+}
+
+// However little it spends, an agent working on without changing anything
+// is told so at half the time it may, and stopped at that time.
+func TestTimeWithoutProgressHasAnEnd(t *testing.T) {
+	ws := t.TempDir()
+	var turns []model.Message
+	for i := range 40 {
+		f := fmt.Sprintf("f%02d.txt", i)
+		if err := os.WriteFile(filepath.Join(ws, f), []byte(f), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		turns = append(turns, calling("read_file", map[string]string{"path": f}))
+	}
+	// Each step the loop asks the time, three minutes have gone by.
+	now, was := time.Now(), clock
+	clock = func() time.Time { now = now.Add(3 * time.Minute); return now }
+	t.Cleanup(func() { clock = was })
+	var sent [][]model.Message
+	res, _ := Loop{Model: chatting{sent: &sent, turns: turns}}.Run(context.Background(), Task{Workspace: ws, Goal: "g", Scope: []string{"out.txt"}, BudgetUSD: 1000}, func(Event) {})
+	if res.Terminal != Exhausted || !strings.Contains(res.Summary, "no progress for 15m") || res.Turns > 8 {
+		t.Errorf("an agent working without progress ended %s after %d turns: %s", res.Terminal, res.Turns, res.Summary)
 	}
 	told := slices.ContainsFunc(sent[len(sent)-1], func(m model.Message) bool { return m.Role == "user" && strings.Contains(m.Content, "read enough") })
 	if !told {

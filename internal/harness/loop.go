@@ -59,14 +59,24 @@ How to work:
 // reading what it needed, and one let read on read 155 times and wrote
 // nothing. Where there is no budget — a model that costs nothing — steps
 // are all there is to count: idleStop of them asking again what was asked,
-// readStop of them without a change.
+// readStop of them without a change. And whatever it pays, an agent is held
+// to time without progress: stallTime with no change stops it, told first
+// at half of that. A cheap model buys many turns with a quarter of its
+// budget — on 11-28 one spent fifty minutes and ten cents reading — and the
+// person waits on time, not on cents; fifteen minutes is many times the
+// turns a unit making progress takes between two changes, its checks among
+// them.
 const (
+	stallTime  = 15 * time.Minute
 	stallShare = 0.25
 	idleNudge  = 6
 	idleStop   = 12
 	readNudge  = 30
 	readStop   = 50
 )
+
+// clock is the time now: the loop's, which a test may move.
+var clock = time.Now
 
 // maxRead is the most a unit's agent may read, all its turns together;
 // none unless the task says: the turns together re-send the same context,
@@ -111,7 +121,8 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 		}
 	}
 	paid := t.BudgetUSD > 0
-	progressAt := 0.0 // what had been spent when the agent last changed a file
+	progressAt := 0.0       // what had been spent when the agent last changed a file
+	progressWhen := clock() // and when
 	var res Result
 	started := time.Now()
 	end := func(terminal, summary string) (Result, error) {
@@ -227,7 +238,7 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 			case changed:
 				last = "" // the workspace changed: the same call now asks something new
 				idle, nudged, unchanged = 0, false, 0
-				progressAt = res.Usage.CostUSD
+				progressAt, progressWhen = res.Usage.CostUSD, clock()
 				asked = map[string]bool{}
 			case kind == Got && !asked[key]:
 				// Something not asked before since the last change — a file
@@ -240,6 +251,9 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 			msgs = append(msgs, model.Message{Role: "tool", ToolCallID: call.ID, Name: call.Function.Name, Content: answer})
 			if !changed {
 				unchanged++
+			}
+			if idleFor := clock().Sub(progressWhen); idleFor >= stallTime {
+				return end(Exhausted, fmt.Sprintf("worked %s since it last changed anything — no progress for %s", idleFor.Round(time.Minute), stallTime))
 			}
 			if stalled := res.Usage.CostUSD - progressAt; paid && stalled >= stallShare*t.BudgetUSD {
 				return end(Exhausted, fmt.Sprintf("spent $%.2f since it last changed anything — a quarter of its budget with no progress", stalled))
@@ -259,7 +273,7 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 		}
 		// After the turn's answers, never between them: the protocol wants
 		// each call answered before anything else is said.
-		stalling := paid && res.Usage.CostUSD-progressAt >= stallShare*t.BudgetUSD/2
+		stalling := paid && res.Usage.CostUSD-progressAt >= stallShare*t.BudgetUSD/2 || clock().Sub(progressWhen) >= stallTime/2
 		if !nudged && (stalling || (!paid && (idle >= idleNudge || unchanged >= readNudge))) {
 			nudged = true
 			nudge := "You have read a good while without changing anything. You have read enough: change the file that makes the check pass now, or say in one sentence why no change in your scope can."
