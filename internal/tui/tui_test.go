@@ -91,8 +91,8 @@ func (r *fakeRun) Refuse(string) { r.answer <- false }
 
 type fakeMaker struct{}
 
-func (fakeMaker) New(project, statement string, _ []string, changed func()) (service.Run, error) {
-	return &fakeRun{v: flow.View{Repo: project, Statement: statement}, answer: make(chan bool), changed: changed}, nil
+func (fakeMaker) New(p protocol.StartParams, changed func()) (service.Run, error) {
+	return &fakeRun{v: flow.View{Repo: p.Project, Statement: p.Statement}, answer: make(chan bool), changed: changed}, nil
 }
 func (fakeMaker) Resume(string, []string, func()) (service.Run, error) { return nil, errors.New("no") }
 func (fakeMaker) Reopen(string, int, string, []string, func()) (service.Run, error) {

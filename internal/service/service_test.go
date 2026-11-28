@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -74,8 +75,8 @@ func (r *fakeRun) Refuse(why string) { r.why = why; r.answer <- false }
 
 type fakeMaker struct{}
 
-func (fakeMaker) New(project, statement string, _ []string, changed func()) (Run, error) {
-	return &fakeRun{v: flow.View{Repo: project, Statement: statement}, answer: make(chan bool), changed: changed}, nil
+func (fakeMaker) New(p protocol.StartParams, changed func()) (Run, error) {
+	return &fakeRun{v: flow.View{Repo: p.Project, Statement: p.Statement}, answer: make(chan bool), changed: changed}, nil
 }
 func (fakeMaker) Resume(string, []string, func()) (Run, error) { return nil, errors.New("not here") }
 func (fakeMaker) Reopen(string, int, string, []string, func()) (Run, error) {
@@ -155,6 +156,24 @@ func TestAScreenCarriesARunThroughTheService(t *testing.T) {
 	runs, err := c.Runs(ctx)
 	if err != nil || len(runs) != 1 || !runs[0].Finished {
 		t.Errorf("the service does not list the run as it ended: %+v %v", runs, err)
+	}
+}
+
+// The project of a run the service carries is listed with the person's,
+// wherever it is: a run started elsewhere — the bench's — is shown too.
+func TestTheProjectOfARunIsListed(t *testing.T) {
+	c, _, _ := serve(t)
+	ctx := context.Background()
+	project := shortTemp(t)
+	if _, err := c.Start(ctx, protocol.StartParams{Project: project, Statement: "measure", Vary: &protocol.RunVary{Review: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	projects, err := c.Projects(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(projects, func(p protocol.Project) bool { return p.Path == project }) {
+		t.Errorf("the project of a run carried is not listed: %+v", projects)
 	}
 }
 
@@ -342,6 +361,11 @@ func TestAServiceIsReplacedAndItsRunsCarriedOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := c.Start(ctx, protocol.StartParams{Project: "/estate", Statement: "shout"}); err != nil {
+		t.Fatal(err)
+	}
+	// A run carried unlike the settings is a measurement: it is stopped
+	// with the service, not carried on with the settings.
+	if _, err := c.Start(ctx, protocol.StartParams{Project: "/bench", Statement: "measure", Vary: &protocol.RunVary{Review: 2}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := Replace(ctx, c, socket); err != nil {

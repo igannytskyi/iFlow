@@ -1,9 +1,13 @@
 package service
 
 import (
+	"context"
+	"io"
 	"path/filepath"
 
 	"github.com/igannytskyi/iflow/internal/flow"
+	"github.com/igannytskyi/iflow/internal/models"
+	"github.com/igannytskyi/iflow/internal/protocol"
 )
 
 // FlowMaker makes runs as the path carries any, with what Config answers:
@@ -11,11 +15,34 @@ import (
 // starts.
 type FlowMaker struct{ Config func() flow.Config }
 
-// New starts a task on a project.
-func (m FlowMaker) New(project, statement string, settles []string, changed func()) (Run, error) {
-	r := flow.New(m.Config(), project, statement, changed)
-	r.Settles(settles...)
+// New starts a task on a project, with what the start varies of the
+// person's settings, for this run alone.
+func (m FlowMaker) New(p protocol.StartParams, changed func()) (Run, error) {
+	cfg := m.Config()
+	var tape io.Closer
+	if p.Vary != nil {
+		var err error
+		if cfg, tape, err = models.Varied(cfg, *p.Vary); err != nil {
+			return nil, err
+		}
+	}
+	r := flow.New(cfg, p.Project, p.Statement, changed)
+	r.Settles(p.Settles...)
+	if tape != nil {
+		return closing{r, tape}, nil
+	}
 	return r, nil
+}
+
+// closing is a run whose tape is closed when it ends.
+type closing struct {
+	*flow.Run
+	tape io.Closer
+}
+
+func (c closing) Start(ctx context.Context) error {
+	defer c.tape.Close()
+	return c.Run.Start(ctx)
 }
 
 // Resume carries a stopped change on.

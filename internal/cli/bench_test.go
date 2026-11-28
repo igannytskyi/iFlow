@@ -8,9 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/gate"
-	"github.com/igannytskyi/iflow/internal/harness"
+	"github.com/igannytskyi/iflow/internal/protocol"
 )
 
 // The reference suite reads, and every task names an estate that is there
@@ -43,25 +42,18 @@ func TestTheReferenceSuiteIsWhole(t *testing.T) {
 	}
 }
 
-// What --set varies lands on the configuration; anything else is refused.
+// What --set varies is what the service carries the run with; anything
+// else is refused.
 func TestTheBenchVariesWhatItSays(t *testing.T) {
-	var cfg flow.Config
-	if err := vary(&cfg, map[string]string{"review": "1", "attempts": "1", "repeat": "once"}); err != nil {
+	v, err := varyOf(map[string]string{"review": "1", "attempts": "1", "repeat": "once", "division": "whole", "executor": "claude-code:haiku", "stronger": "claude-code:sonnet"})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.ReviewRounds != 1 || cfg.Attempts != 1 || !cfg.RepeatOnce {
-		t.Errorf("varied %+v", cfg)
+	if v != (protocol.RunVary{Review: 1, Attempts: 1, Repeat: "once", Division: "whole", Executor: "claude-code:haiku", Stronger: "claude-code:sonnet"}) {
+		t.Errorf("varied %+v", v)
 	}
-	// The executor's two rungs, each on its own model.
-	cfg.Executor = harness.Ladder{First: harness.Oneshot{Attempts: 2}, Then: harness.Oneshot{}}
-	if err := vary(&cfg, map[string]string{"executor": "claude-code:haiku", "stronger": "claude-code:sonnet"}); err != nil {
-		t.Fatal(err)
-	}
-	if l, ok := cfg.Executor.(harness.Ladder); !ok || l.First.(harness.Oneshot).Model.Name() != "claude-code/haiku" || l.First.(harness.Oneshot).Attempts != 2 || l.Then != (harness.ClaudeCode{Model: "sonnet"}) {
-		t.Errorf("the executor varied to %+v", cfg.Executor)
-	}
-	for _, bad := range []map[string]string{{"review": "0"}, {"repeat": "thrice"}, {"speed": "fast"}} {
-		if err := vary(&cfg, bad); err == nil {
+	for _, bad := range []map[string]string{{"review": "0"}, {"repeat": "thrice"}, {"division": "halves"}, {"speed": "fast"}} {
+		if _, err := varyOf(bad); err == nil {
 			t.Errorf("%v was taken", bad)
 		}
 	}

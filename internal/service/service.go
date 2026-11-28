@@ -33,7 +33,7 @@ type Run interface {
 // Maker makes the runs the service carries, each telling changed when it
 // moves.
 type Maker interface {
-	New(project, statement string, settles []string, changed func()) (Run, error)
+	New(p protocol.StartParams, changed func()) (Run, error)
 	Resume(dir string, settles []string, changed func()) (Run, error)
 	Reopen(dir string, from int, notes string, settles []string, changed func()) (Run, error)
 }
@@ -84,6 +84,7 @@ func New(ctx context.Context, cfg Config) *Service {
 // entry is one run, and the screens watching it.
 type entry struct {
 	id, project string
+	varied      bool // carried unlike the person's settings: the bench's
 	run         Run
 	cancel      context.CancelFunc
 
@@ -119,10 +120,10 @@ func (e *entry) changed() {
 }
 
 // start makes a run with make and carries it, under a new id.
-func (s *Service) start(project string, make func(changed func()) (Run, error)) (protocol.RunRef, error) {
+func (s *Service) start(project string, varied bool, make func(changed func()) (Run, error)) (protocol.RunRef, error) {
 	s.mu.Lock()
 	s.n++
-	e := &entry{id: fmt.Sprintf("run-%d", s.n), project: project, watchers: map[*protocol.Conn]*watcher{}}
+	e := &entry{id: fmt.Sprintf("run-%d", s.n), project: project, varied: varied, watchers: map[*protocol.Conn]*watcher{}}
 	s.mu.Unlock()
 	run, err := make(e.changed)
 	if err != nil {
@@ -190,6 +191,15 @@ func (s *Service) Handle(ctx context.Context, c *protocol.Conn, method string, p
 				paths = append(paths, a)
 			}
 		}
+		// And the project of every run the service carries, wherever it
+		// is: a run is shown where it is carried, the bench's among them.
+		s.mu.Lock()
+		for _, id := range s.order {
+			if e := s.runs[id]; e != nil && e.project != "" && !slices.Contains(paths, e.project) {
+				paths = append(paths, e.project)
+			}
+		}
+		s.mu.Unlock()
 		return Catalog(paths), nil
 	case protocol.Record:
 		var p protocol.ChangeRef
@@ -236,21 +246,19 @@ func (s *Service) Handle(ctx context.Context, c *protocol.Conn, method string, p
 		if p.Project == "" || p.Statement == "" {
 			return nil, &protocol.Error{Code: protocol.InvalidParams, Message: "a run is started on a project, with a statement"}
 		}
-		return s.start(p.Project, func(changed func()) (Run, error) {
-			return s.maker.New(p.Project, p.Statement, p.Settles, changed)
-		})
+		return s.start(p.Project, p.Vary != nil, func(changed func()) (Run, error) { return s.maker.New(p, changed) })
 	case protocol.Resume:
 		var p protocol.ResumeParams
 		if err := protocol.Decode(params, &p); err != nil {
 			return nil, err
 		}
-		return s.start(projectOf(p.Dir), func(changed func()) (Run, error) { return s.maker.Resume(p.Dir, p.Settles, changed) })
+		return s.start(projectOf(p.Dir), false, func(changed func()) (Run, error) { return s.maker.Resume(p.Dir, p.Settles, changed) })
 	case protocol.Reopen:
 		var p protocol.ReopenParams
 		if err := protocol.Decode(params, &p); err != nil {
 			return nil, err
 		}
-		return s.start(projectOf(p.Dir), func(changed func()) (Run, error) {
+		return s.start(projectOf(p.Dir), false, func(changed func()) (Run, error) {
 			return s.maker.Reopen(p.Dir, p.From, p.Notes, p.Settles, changed)
 		})
 	case protocol.Answer:
