@@ -95,6 +95,9 @@ func (s *Service) shutdown(keep bool) protocol.ShutdownResult {
 			continue
 		}
 		live = append(live, e)
+		if e.varied {
+			continue // carried unlike the settings, it is a measurement: carried on with them, it would measure nothing
+		}
 		v := e.run.View()
 		k := protocol.Kept{Dir: v.Dir}
 		if v.Dir == "" {
@@ -153,9 +156,11 @@ func (s *Service) carryOnKept() {
 	for _, k := range kept {
 		switch {
 		case k.Dir != "":
-			_, _ = s.start(projectOf(k.Dir), func(changed func()) (Run, error) { return s.maker.Resume(k.Dir, nil, changed) })
+			_, _ = s.start(projectOf(k.Dir), false, func(changed func()) (Run, error) { return s.maker.Resume(k.Dir, nil, changed) })
 		case k.Project != "" && k.Statement != "":
-			_, _ = s.start(k.Project, func(changed func()) (Run, error) { return s.maker.New(k.Project, k.Statement, nil, changed) })
+			_, _ = s.start(k.Project, false, func(changed func()) (Run, error) {
+				return s.maker.New(protocol.StartParams{Project: k.Project, Statement: k.Statement}, changed)
+			})
 		}
 	}
 }

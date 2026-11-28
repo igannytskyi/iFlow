@@ -15,11 +15,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/gate"
-	"github.com/igannytskyi/iflow/internal/harness"
-	"github.com/igannytskyi/iflow/internal/model"
-	"github.com/igannytskyi/iflow/internal/models"
+	"github.com/igannytskyi/iflow/internal/protocol"
+	"github.com/igannytskyi/iflow/internal/service"
 )
 
 // suite is the reference tasks the framework is measured by.
@@ -159,21 +157,8 @@ func (app *App) Bench(ctx context.Context, args []string) int {
 			tasks = append(tasks, t)
 		}
 	}
-	cfg, problems := app.FlowConfig()
-	if replay != "" {
-		// Nothing is asked of a model: the tapes answer. No key is needed.
-		cfg, problems = models.Replayed(cfg), ""
-		for k := range set {
-			if k == "author" || k == "reviewer" || k == "planner" {
-				delete(set, k) // a model's answers are on the tape; which model gave them is not asked again
-			}
-		}
-	}
-	if problems != "" {
-		fmt.Fprintln(app.Err, problems)
-	}
-	cfg.Person = "the bench, which answers yes"
-	if err := vary(&cfg, set); err != nil {
+	v, err := varyOf(set)
+	if err != nil {
 		return app.fatal(err)
 	}
 	commit := gitHead(home)
@@ -193,6 +178,33 @@ func (app *App) Bench(ctx context.Context, args []string) int {
 		}
 		fmt.Fprintf(app.Out, "  every answer is recorded under %s\n", tapes)
 	}
+	// Every task is carried by the service, as every run is: shown where
+	// the person looks — the window, iflow tui — while it is carried.
+	var followMu sync.Mutex
+	following := map[string]chan struct{}{}
+	c, err := service.Connect(ctx, protocol.Socket(), "iflow bench", func(run string) {
+		followMu.Lock()
+		moved := following[run]
+		followMu.Unlock()
+		if moved != nil {
+			select {
+			case moved <- struct{}{}:
+			default:
+			}
+		}
+	})
+	if err != nil {
+		return app.fatal(err)
+	}
+	defer c.Close()
+	follow := func(run string) <-chan struct{} {
+		moved := make(chan struct{}, 1)
+		followMu.Lock()
+		following[run] = moved
+		followMu.Unlock()
+		return moved
+	}
+	fmt.Fprintln(app.Out, "  carried by the service: the window and iflow tui show each task while it is carried")
 	results := make([]benchResult, len(tasks))
 	sem := make(chan struct{}, max(parallel, 1))
 	var wg sync.WaitGroup
@@ -204,31 +216,18 @@ func (app *App) Bench(ctx context.Context, args []string) int {
 			if t.Commit != "" {
 				estate = home
 			}
-			var tape *model.Tape
-			var err error
-			path := filepath.Join(tapes, t.Name+".jsonl")
+			tv := v
 			if replay != "" {
-				path = filepath.Join(replay, t.Name+".jsonl")
-				tape, err = model.Replay(path)
+				tv.Replay = filepath.Join(replay, t.Name+".jsonl")
 			} else {
-				tape, err = model.Record(path)
+				tv.Record = filepath.Join(tapes, t.Name+".jsonl")
 			}
-			if err != nil {
-				results[i] = benchResult{Task: t.Name, Outcome: "broken", Why: err.Error()}
-				return
-			}
-			defer tape.Close()
-			taped, err := models.Taped(cfg, tape)
-			if err != nil {
-				results[i] = benchResult{Task: t.Name, Outcome: "broken", Why: err.Error()}
-				return
-			}
-			results[i] = benchOne(ctx, taped, estate, t, keep)
+			results[i] = benchOne(ctx, c, follow, estate, t, keep, tv)
 			results[i].Commit, results[i].Label, results[i].Set = commit, label, set
 			if replay != "" {
-				results[i].Replayed = path
+				results[i].Replayed = tv.Replay
 			} else {
-				results[i].Tape = path
+				results[i].Tape = tv.Record
 			}
 			r := results[i]
 			fmt.Fprintf(app.Out, "  %-18s %-8s %-6v $%.3f  %7d in  %6d out  %4.0fs  %s\n", r.Task, r.Outcome, r.OK, r.USD, r.In, r.Out, r.Seconds, clipLine(r.Why, 90))
@@ -262,83 +261,56 @@ func (app *App) Bench(ctx context.Context, args []string) int {
 	return OK
 }
 
-// vary sets what --set names on the run's configuration.
-func vary(cfg *flow.Config, set map[string]string) error {
-	for k, v := range set {
+// varyOf is what --set names, as the service carries a run with it.
+func varyOf(set map[string]string) (protocol.RunVary, error) {
+	var v protocol.RunVary
+	for k, val := range set {
+		number := func() (int, error) {
+			n, err := strconv.Atoi(val)
+			if err != nil || n < 1 {
+				return 0, fmt.Errorf("%s=%s: a number, one or more", k, val)
+			}
+			return n, nil
+		}
+		var err error
 		switch k {
-		case "author", "reviewer", "planner":
-			// A role's model, as a role in the models' file names one:
-			// provider:model.
-			m, err := models.Load()
-			if err != nil {
-				return err
-			}
-			md, err := m.Model(v, "medium")
-			if err != nil {
-				return fmt.Errorf("%s=%s: %w", k, v, err)
-			}
-			switch k {
-			case "author":
-				cfg.Model = md
-			case "reviewer":
-				cfg.Reviewer = md
-			default:
-				cfg.Planner = md
-			}
-		case "executor", "stronger":
-			// The executor's rungs: the one question of the cheap model, and
-			// the agent with tools that takes what that cannot carry.
-			m, err := models.Load()
-			if err != nil {
-				return err
-			}
-			md, err := m.Model(v, m.Effort.Executor)
-			if err != nil {
-				return fmt.Errorf("%s=%s: %w", k, v, err)
-			}
-			l, ok := cfg.Executor.(harness.Ladder)
-			if !ok {
-				return fmt.Errorf("%s=%s: the executor is not the ladder of a cheap question and an agent", k, v)
-			}
-			if k == "executor" {
-				first, _ := l.First.(harness.Oneshot)
-				first.Model = md
-				l.First = first
-			} else {
-				l.Then = models.Agent(md)
-			}
-			cfg.Executor = l
+		case "author":
+			v.Author = val
+		case "reviewer":
+			v.Reviewer = val
+		case "planner":
+			v.Planner = val
+		case "executor":
+			v.Executor = val
+		case "stronger":
+			v.Stronger = val
 		case "review":
-			n, err := strconv.Atoi(v)
-			if err != nil || n < 1 {
-				return fmt.Errorf("review=%s: a number of rounds, one or more", v)
-			}
-			cfg.ReviewRounds = n
+			v.Review, err = number()
 		case "attempts":
-			n, err := strconv.Atoi(v)
-			if err != nil || n < 1 {
-				return fmt.Errorf("attempts=%s: a number of answers, one or more", v)
-			}
-			cfg.Attempts = n
+			v.Attempts, err = number()
 		case "division":
-			if v != "units" && v != "whole" {
-				return fmt.Errorf("division=%s: units, or whole — one tests unit and one code unit", v)
+			if val != "units" && val != "whole" {
+				err = fmt.Errorf("division=%s: units, or whole — one tests unit and one code unit", val)
 			}
-			cfg.Whole = v == "whole"
+			v.Division = val
 		case "repeat":
-			if v != "once" && v != "twice" {
-				return fmt.Errorf("repeat=%s: once or twice", v)
+			if val != "once" && val != "twice" {
+				err = fmt.Errorf("repeat=%s: once or twice", val)
 			}
-			cfg.RepeatOnce = v == "once"
+			v.Repeat = val
 		default:
-			return fmt.Errorf("--set %s: not something the bench varies (review, attempts, repeat, division, author, reviewer, planner, executor, stronger)", k)
+			err = fmt.Errorf("--set %s: not something the bench varies (review, attempts, repeat, division, author, reviewer, planner, executor, stronger)", k)
+		}
+		if err != nil {
+			return v, err
 		}
 	}
-	return nil
+	return v, nil
 }
 
-// benchOne carries one task on a fresh copy of its estate.
-func benchOne(ctx context.Context, cfg flow.Config, estate string, t benchTask, keep bool) (res benchResult) {
+// benchOne has the service carry one task on a fresh copy of its estate,
+// with v, every question answered yes.
+func benchOne(ctx context.Context, c *service.Client, follow func(run string) <-chan struct{}, estate string, t benchTask, keep bool, v protocol.RunVary) (res benchResult) {
 	res = benchResult{At: time.Now().Format(time.RFC3339), Task: t.Name, Expect: t.Expect}
 	dir, err := os.MkdirTemp("", "iflow-bench-"+t.Name+"-")
 	if err != nil {
@@ -363,56 +335,75 @@ func benchOne(ctx context.Context, cfg flow.Config, estate string, t benchTask, 
 		_ = exec.Command("git", "-C", repo, "add", "-A").Run()
 		_ = exec.Command("git", "-C", repo, "-c", "user.name=bench", "-c", "user.email=bench@localhost", "commit", "-qm", "estate").Run()
 	}
-	var mu sync.Mutex
-	answered := map[string]bool{}
-	var run *flow.Run
-	run = flow.New(cfg, repo, t.Statement, func() {
-		if run == nil {
-			return
-		}
-		v := run.View()
-		if v.Question == "" {
-			return
-		}
-		key := fmt.Sprint(v.Areas, v.Question, len(v.Steps))
-		mu.Lock()
-		defer mu.Unlock()
-		if !answered[key] {
-			answered[key] = true
-			go run.Accept()
-		}
-	})
 	began := time.Now()
-	err = run.Start(ctx)
+	id, err := c.Start(ctx, protocol.StartParams{Project: repo, Statement: t.Statement, Vary: &v})
+	if err != nil {
+		res.Outcome, res.Why = "broken", err.Error()
+		return res
+	}
+	moved := follow(id)
+	if err := c.Watch(ctx, id); err != nil {
+		res.Outcome, res.Why = "broken", err.Error()
+		return res
+	}
+	answered := ""
+	var s service.State
+	for {
+		var ok bool
+		if s, ok = c.Run(id); ok {
+			if key := fmt.Sprint(s.Areas, s.Question, len(s.Steps)); s.Question != "" && key != answered {
+				answered = key
+				if err := c.AcceptAs(ctx, id, "the bench, which answers yes"); err != nil {
+					res.Outcome, res.Why = "broken", err.Error()
+					return res
+				}
+			}
+			if s.Finished {
+				break
+			}
+		}
+		select {
+		case <-moved:
+		case <-time.After(30 * time.Second): // what was told while it was being started
+		case <-c.Done():
+			res.Outcome, res.Why = "broken", "the service ended while the task was carried"
+			return res
+		case <-ctx.Done():
+			// Interrupted, the bench measures nothing: the task is stopped.
+			_ = c.Stop(context.Background(), id)
+			res.Outcome, res.Why = "broken", "the bench was interrupted"
+			return res
+		}
+	}
+	res.Seconds = time.Since(began).Seconds()
+	res.USD, res.In, res.Out = s.Spent.CostUSD, s.Spent.Input+s.Spent.CacheRead+s.Spent.CacheWrite, s.Spent.Output
+	if b, err := os.ReadFile(filepath.Join(s.Dir, "costs.jsonl")); err == nil {
+		res.Calls = strings.Count(string(b), "\n")
+	}
+	switch s.Outcome {
+	case protocol.EndLanded:
+		res.Outcome = "landed"
+	case protocol.EndHolds:
+		res.Outcome = "holds"
+	default:
+		res.Outcome, res.Why = "stopped", cmp.Or(s.Error, string(s.Outcome))
+	}
+	res.OK = res.Outcome == t.Expect
 	// What the run said, step by step, is kept beside a run that did not
 	// come to what it should: a run stopped before its change was written
 	// leaves no other word of why.
-	defer func() {
-		if !res.OK {
-			var b strings.Builder
-			for _, st := range run.View().Steps {
-				mark := " "
-				if st.Bad {
-					mark = "!"
-					res.Failures = append(res.Failures, fmt.Sprintf("%d  %s", st.Area, st.Text))
-				}
-				fmt.Fprintf(&b, "%s %d  %s\n", mark, st.Area, st.Text)
+	if !res.OK {
+		var b strings.Builder
+		for _, st := range s.Steps {
+			mark := " "
+			if st.Bad {
+				mark = "!"
+				res.Failures = append(res.Failures, fmt.Sprintf("%d  %s", st.Area, st.Text))
 			}
-			_ = os.WriteFile(filepath.Join(dir, "steps.txt"), []byte(b.String()), 0o644)
+			fmt.Fprintf(&b, "%s %d  %s\n", mark, st.Area, st.Text)
 		}
-	}()
-	res.Seconds = time.Since(began).Seconds()
-	v := run.View()
-	res.USD, res.In, res.Out, res.Calls = v.Spent.CostUSD, v.Spent.In(), v.Spent.Output, len(v.Costs)
-	switch {
-	case err == nil:
-		res.Outcome = "landed"
-	case errors.Is(err, flow.ErrHolds):
-		res.Outcome = "holds"
-	default:
-		res.Outcome, res.Why = "stopped", err.Error()
+		_ = os.WriteFile(filepath.Join(dir, "steps.txt"), []byte(b.String()), 0o644)
 	}
-	res.OK = res.Outcome == t.Expect
 	return res
 }
 

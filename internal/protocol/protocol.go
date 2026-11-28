@@ -18,7 +18,7 @@ import (
 // Version is the version of the protocol this side speaks. A service
 // answers initialize and shutdown in every version, whatever the screen's,
 // so that a screen newer than the service can always replace it.
-const Version = 6
+const Version = 7
 
 // The methods a screen calls.
 const (
@@ -94,6 +94,34 @@ type StartParams struct {
 	Project   string   `json:"project"`
 	Statement string   `json:"statement"`
 	Settles   []string `json:"settles,omitempty"`
+	// Vary, where given, is what this run alone is carried with, unlike
+	// the person's settings: what the bench measures.
+	Vary *RunVary `json:"vary,omitempty"`
+}
+
+// RunVary is what a run is carried with, unlike the person's settings —
+// each left empty stands as they set it. A role's model is named as the
+// models' file names one, provider:model.
+type RunVary struct {
+	Author   string `json:"author,omitempty"`
+	Reviewer string `json:"reviewer,omitempty"`
+	Planner  string `json:"planner,omitempty"`
+	// Executor asks each unit once; Stronger is the agent with tools that
+	// takes what that cannot carry.
+	Executor string `json:"executor,omitempty"`
+	Stronger string `json:"stronger,omitempty"`
+	// Review is how many rounds a specification and a plan are reviewed;
+	// Attempts how many answers a unit's one question is given.
+	Review   int `json:"review,omitempty"`
+	Attempts int `json:"attempts,omitempty"`
+	// Division is "units", or "whole": one tests unit and one code unit.
+	Division string `json:"division,omitempty"`
+	// Repeat is how often the landing repeats the tests: "once" or "twice".
+	Repeat string `json:"repeat,omitempty"`
+	// Record is a file every answer of a model is recorded to; Replay one
+	// every answer is replayed from, no model asked.
+	Record string `json:"record,omitempty"`
+	Replay string `json:"replay,omitempty"`
 }
 
 // ResumeParams carries a stopped change on from where it stopped.
