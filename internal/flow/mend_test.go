@@ -196,3 +196,30 @@ func TestANewTestFileJudgesSomething(t *testing.T) {
 		t.Errorf("a new test file no criterion is judged by was let stand: %v", d.problems())
 	}
 }
+
+// A criterion is judged where its tests can pass whole: at the last unit
+// that serves it, or later, at the last that wires it — builds on what a
+// server of it provides, in the folder its tests are in (the live Floor run
+// of 11-28: the model's Floor was judged before the settings handed it on).
+// A later unit in that folder that builds on nothing of it moves nothing.
+func TestACriterionIsJudgedWhereItsTestsCanPass(t *testing.T) {
+	t.Parallel()
+	r := &Run{n: 1, spec: draft{Criteria: make([]draftCriterion, 3)}, units: []unit{
+		{id: "WU-1", kind: meta.ContractUnit},
+		{id: "WU-2", kind: meta.TestsUnit, scope: []string{"internal/models/floor_test.go"}, criteria: []string{"CR-001-01", "CR-001-02"}},
+		{id: "WU-3", kind: meta.TestsUnit, scope: []string{"internal/ui/view_test.go"}, criteria: []string{"CR-001-03"}},
+		{id: "WU-4", kind: meta.CodeUnit, scope: []string{"internal/model/model.go"}, criteria: []string{"CR-001-02"},
+			provides: []meta.Provision{{File: "internal/model/model.go", Name: "Floor", Kind: meta.Field, Of: "OpenAI"}}},
+		{id: "WU-5", kind: meta.CodeUnit, scope: []string{"internal/models/models.go"}, criteria: []string{"CR-001-01"}, uses: []string{"OpenAI.Floor"}},
+		{id: "WU-6", kind: meta.CodeUnit, scope: []string{"internal/ui/view.go"}, criteria: []string{"CR-001-03"}},
+		{id: "WU-7", kind: meta.CodeUnit, scope: []string{"internal/ui/other.go"}},
+	}}
+	for i, want := range map[int][]string{3: nil, 4: {"CR-001-01", "CR-001-02"}, 5: {"CR-001-03"}} {
+		if got := r.judgedAt(i); !slices.Equal(got, want) {
+			t.Errorf("%s judges %v, want %v", r.units[i].id, got, want)
+		}
+	}
+	if deps := r.dependencies(); !slices.Contains(deps[4], 3) {
+		t.Errorf("the unit a criterion is judged at does not wait for the unit that serves it: %v", deps[4])
+	}
+}
