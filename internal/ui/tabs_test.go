@@ -3,6 +3,7 @@ package ui
 import (
 	"testing"
 
+	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/workspace"
 )
 
@@ -125,5 +126,34 @@ func TestAnArtifactOpensInATabOfItsOwn(t *testing.T) {
 	draw(u)
 	if len(p.views) != 1 || p.item != first {
 		t.Errorf("closing the tab on view left %d tabs, %v on view", len(p.views), p.item)
+	}
+}
+
+// While a task waits for the person, the box at the foot answers it: what
+// they write is what they want changed, and sending it sends the task
+// back with their words; turned to Ask, the box asks again.
+func TestTheBoxAnswersWhatTheTaskWaitsFor(t *testing.T) {
+	u := testUI(t, nil, exampleDir(t))
+	p := u.cur
+	v := executing(nil)
+	v.Areas[1], v.Areas[4], v.Question = flow.Waiting, flow.Idle, "Accept the specification?"
+	h := holding(p, v)
+	draw(u)
+	if !u.answering(p) {
+		t.Fatal("the box does not answer the question the task waits on")
+	}
+	if len(u.waitingRows()) != 1 {
+		t.Error("the task waiting is not among what waits for the person")
+	}
+	p.ground.SetText("say what an empty name shouts")
+	u.clicks.of("run/send/" + p.path).Click()
+	draw(u)
+	if len(h.refused) != 1 || h.refused[0] != "say what an empty name shouts" {
+		t.Errorf("the task was sent back with %q", h.refused)
+	}
+	u.clicks.of("chat/mode/ask/" + p.path).Click()
+	draw(u)
+	if u.answering(p) {
+		t.Error("turned to Ask, the box still answers")
 	}
 }

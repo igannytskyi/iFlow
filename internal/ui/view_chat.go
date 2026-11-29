@@ -22,6 +22,29 @@ type talk struct {
 	// intent says the box at the foot starts a task rather than asks; it is
 	// chosen per subject, and a new task's view starts in it.
 	intent map[string]bool
+	// asideFrom is the questions the person turned the box away from
+	// answering, to ask or run instead: while a task waits for them, the
+	// box answers it unless they did.
+	asideFrom map[string]bool
+}
+
+// waitingOn is the question the task on view waits on the person for, if
+// it waits.
+func waitingOn(p *project) string {
+	if !inTask(p) || p.run == nil {
+		return ""
+	}
+	if s, ok := p.shownOf(); ok && s.live && !s.v.Finished {
+		return s.v.Question
+	}
+	return ""
+}
+
+// answering says the box at the foot answers the question the task waits
+// on: what the person writes there is what they want changed.
+func (u *UI) answering(p *project) bool {
+	q := waitingOn(p)
+	return q != "" && !p.talk.asideFrom[q]
 }
 
 // subject is what the conversation on view is about: the task on view, or
@@ -164,13 +187,27 @@ func (u *UI) modes(p *project, key string) W {
 			}
 			p.talk.intent[key] = intent
 		}
+		q := waitingOn(p)
+		aside := func(v bool) {
+			if p.talk.asideFrom == nil {
+				p.talk.asideFrom = map[string]bool{}
+			}
+			p.talk.asideFrom[q] = v
+		}
+		answer := u.clicks.of("chat/mode/answer/" + p.path)
+		if u.clicked(gtx, answer) {
+			aside(false)
+		}
 		if u.clicked(gtx, ask) {
 			set(false)
+			aside(true)
 		}
 		if u.clicked(gtx, run) {
 			set(true)
+			aside(true)
 		}
-		on := u.asking(p, key)
+		answering := u.answering(p)
+		on := u.asking(p, key) && !answering
 		// One switch of two, in a line: ask about it, or run an intent.
 		chip := func(btn *widget.Clickable, label string, sel bool) W {
 			return func(gtx C) D {
@@ -181,7 +218,13 @@ func (u *UI) modes(p *project, key string) W {
 				return u.pressable(gtx, btn, sel, 6, inset(4, 8, u.text(sizeSmall, c, label)))
 			}
 		}
-		return box(u.p.Sunken, colorNRGBA{}, 8, 2, row(2, chip(ask, "Ask", on), chip(run, "Run", !on)))(gtx)
+		chips := []W{chip(ask, "Ask", on), chip(run, "Run", !on && !answering)}
+		if q != "" {
+			// While the task waits, the box can answer it: what the person
+			// wants changed.
+			chips = append([]W{chip(answer, "Change", answering)}, chips...)
+		}
+		return box(u.p.Sunken, colorNRGBA{}, 8, 2, row(2, chips...))(gtx)
 	}
 }
 

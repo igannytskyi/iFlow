@@ -76,8 +76,6 @@ func (u *UI) phaseView(p *project, s shown) W {
 		switch {
 		case n == 1:
 			asked = u.specState(p, s)
-		case n == 5 && s.live && s.v.Question != "":
-			asked = []W{u.waitingBar(p, s)}
 		}
 		for _, w := range asked {
 			head = append(head, inset(4, gutter, w))

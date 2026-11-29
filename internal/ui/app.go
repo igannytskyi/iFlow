@@ -379,6 +379,13 @@ func (u *UI) sidebar(gtx C) D {
 		u.preferring = !u.preferring
 	}
 	var rows []W
+	// First what waits for the person, in every project: seen at once,
+	// opened at the phase that asks.
+	if waits := u.waitingRows(); len(waits) > 0 {
+		rows = append(rows, inset(4, 8, u.strong(sizeSmall, u.p.Note, "Waiting for you")))
+		rows = append(rows, waits...)
+		rows = append(rows, layout.Spacer{Height: 10}.Layout)
+	}
 	for _, p := range u.projects {
 		rows = append(rows, u.projectRow(p))
 		if p == u.cur && !u.preferring {
@@ -703,16 +710,24 @@ func (u *UI) view(gtx C) D {
 			inner := gtx
 			inner.Constraints = layout.Exact(gtx.Constraints.Max.Sub(image.Pt(2*g, 2*g)))
 			defer op.Offset(image.Pt(g, g)).Push(gtx.Ops).Pop()
-			// Three windows: the progress across the top, its phases one
-			// line of steps; under it the phase chosen, and beside that what
-			// the task has cost.
-			layout.Flex{Axis: layout.Vertical, Spacing: layout.SpaceEnd}.Layout(inner,
-				layout.Rigid(u.paneCard(false, inset(14, gutter, u.stepper(p, s)))),
-				layout.Rigid(layout.Spacer{Height: paneGap}.Layout),
-				layout.Flexed(1, func(gtx C) D {
-					return u.splitOf("costs", 360, 280, 640).layout(gtx, u,
-						u.paneCard(true, u.phaseView(p, s)), u.paneCard(false, u.costsView(p, s)), true)
-				}))
+			// Three windows: the progress, small, its phases one line of
+			// steps, over the phase chosen; beside them what the task has
+			// cost. What the task waits on the person for stands over the
+			// progress, only while it waits.
+			left := func(gtx C) D {
+				var children []layout.FlexChild
+				if s.live && s.v.Question != "" {
+					children = append(children,
+						layout.Rigid(u.waitingBar(p, s)),
+						layout.Rigid(layout.Spacer{Height: paneGap}.Layout))
+				}
+				children = append(children,
+					layout.Rigid(u.paneCard(false, inset(8, 12, u.stepper(p, s)))),
+					layout.Rigid(layout.Spacer{Height: paneGap}.Layout),
+					layout.Flexed(1, u.paneCard(true, u.phaseView(p, s))))
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+			}
+			u.splitOf("costs", 340, 260, 640).layout(inner, u, left, u.paneCard(false, u.costsView(p, s)), true)
 			return D{Size: gtx.Constraints.Max}
 		}),
 		layout.Rigid(func(gtx C) D {
@@ -720,6 +735,40 @@ func (u *UI) view(gtx C) D {
 				u.paneCard(true, inset(10, 12, u.composer(p))))
 		}),
 	)
+}
+
+// waitingRows is a row for each task waiting for the person, in every
+// project: what it asks, and a click opens it at the phase that asks.
+func (u *UI) waitingRows() []W {
+	var out []W
+	for _, p := range u.projects {
+		if p.run == nil {
+			continue
+		}
+		v := p.run.View()
+		if v.Finished || v.Question == "" {
+			continue
+		}
+		btn := u.clicks.of("waiting/" + p.path)
+		out = append(out, func(gtx C) D {
+			if u.clicked(gtx, btn) {
+				u.showIn(p, runKey, p.live)
+			}
+			on := u.cur == p && p.selected == runKey && !u.preferring
+			return u.pressable(gtx, btn, on, 6, stretch(box(u.p.NoteSoft, colorNRGBA{}, 6, 8, column(2,
+				row(6, u.strong(sizeSmall, u.p.Note, "!"), u.oneLine(sizeSmall, u.p.Text, v.Statement)),
+				u.oneLine(sizeSmall, u.p.Muted, p.name+" · "+waitingFor(v))))))
+		})
+	}
+	return out
+}
+
+// waitingFor is what a run waits on the person for, in a few words.
+func waitingFor(v flow.View) string {
+	if v.Areas[5] == flow.Waiting {
+		return "judge the finished change"
+	}
+	return "accept the specification"
 }
 
 // onCard lays w on one card filling the room, with the ground round it.
