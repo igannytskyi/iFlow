@@ -25,18 +25,31 @@ import (
 // an edge lights up once its objects have crossed. Choosing a node opens
 // its area below.
 func (u *UI) graph(p *project, s shown) W {
-	return func(gtx C) D {
-		var children []layout.FlexChild
-		for n := 1; n <= 6; n++ {
-			if n > 1 {
-				crossed := s.status[n-1] == flow.Done
-				children = append(children, layout.Rigid(inset(0, 3, u.edge(crossed))))
+	areas := func(from, to int) W {
+		return func(gtx C) D {
+			var children []layout.FlexChild
+			for n := from; n <= to; n++ {
+				if n > from {
+					crossed := s.status[n-1] == flow.Done
+					children = append(children, layout.Rigid(inset(0, 3, u.edge(crossed))))
+				}
+				children = append(children, layout.Flexed(1, u.node(p, s, n)))
 			}
-			children = append(children, layout.Flexed(1, u.node(p, s, n)))
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
 		}
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+	}
+	return func(gtx C) D {
+		// In a narrow pane the six areas are two rows of three, so that
+		// each area's name is read whole.
+		if gtx.Constraints.Max.X < gtx.Dp(6*nodeMin) {
+			return column(10, areas(1, 3), areas(4, 6))(gtx)
+		}
+		return areas(1, 6)(gtx)
 	}
 }
+
+// nodeMin is the narrowest an area of the graph is drawn in one row.
+const nodeMin = 140
 
 // crossing is what the contracts say passes from one area to the next.
 func (u *UI) crossing(from, to int) []string {

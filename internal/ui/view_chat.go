@@ -66,44 +66,57 @@ func (u *UI) asking(p *project, key string) bool {
 }
 
 // conversation is the turns so far about what is on view, above the box;
-// nothing when there are none.
+// nothing when there are none. A task's conversation is a pane of its own
+// (turns), not drawn here.
 func (u *UI) conversation(p *project) W {
 	return func(gtx C) D {
-		key, dir := u.subject(p)
-		if !u.asking(p, key) {
+		key, _ := u.subject(p)
+		if !u.asking(p, key) || inTask(p) {
 			return D{}
-		}
-		t := u.thread(p, key, dir)
-		msgs := t.Messages()
-		var turns []W
-		for i, m := range msgs {
-			turns = append(turns, u.turn(p, key, i, m))
-		}
-		if t.Waiting() {
-			if part := t.Partial(); part != "" {
-				turns = append(turns, column(6, u.markdown(strings.Split(part, "\n"))...))
-			} else {
-				turns = append(turns, u.text(sizeSmall, u.p.Faint, "thinking…"))
-			}
 		}
 		// The conversation is as tall as the person last dragged it, never
 		// taller than leaves the task above it room to be read.
 		g := u.splitOf("chat", 260, 80, 4000)
 		height := min(gtx.Dp(g.left), gtx.Constraints.Max.Y-gtx.Dp(160))
-		l := u.lists.of("chat/" + p.path + "/" + key)
-		l.Axis, l.ScrollToEnd = layout.Vertical, true
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx C) D { return g.grip(gtx, u) }),
 			layout.Rigid(func(gtx C) D {
 				gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, max(height, gtx.Dp(60))))
-				return box(u.p.Surface, u.p.Line, 8, 0, func(gtx C) D {
-					return material.List(u.th, l).Layout(gtx, len(turns), func(gtx C, i int) D {
-						return layout.Inset{Top: 6, Bottom: 6}.Layout(gtx, turns[i])
-					})
-				})(gtx)
+				return box(u.p.Surface, u.p.Line, 8, 0, func(gtx C) D { return u.turns(gtx, p) })(gtx)
 			}),
 		)
 	}
+}
+
+// inTask says whether p has a task on view, whose panes hold its
+// conversation.
+func inTask(p *project) bool { return p.selected != "" && p.selected != newKey }
+
+// turns is the conversation about what is on view, its last turn at the
+// bottom of the room it is given.
+func (u *UI) turns(gtx C, p *project) D {
+	key, dir := u.subject(p)
+	t := u.thread(p, key, dir)
+	msgs := t.Messages()
+	var turns []W
+	for i, m := range msgs {
+		turns = append(turns, u.turn(p, key, i, m))
+	}
+	if t.Waiting() {
+		if part := t.Partial(); part != "" {
+			turns = append(turns, column(6, u.markdown(strings.Split(part, "\n"))...))
+		} else {
+			turns = append(turns, u.text(sizeSmall, u.p.Faint, "thinking…"))
+		}
+	}
+	if len(turns) == 0 {
+		turns = append(turns, u.text(sizeSmall, u.p.Faint, "Ask below about this task — what it was handed, why it stopped, what to do."))
+	}
+	l := u.lists.of("chat/" + p.path + "/" + key)
+	l.Axis, l.ScrollToEnd = layout.Vertical, true
+	return material.List(u.th, l).Layout(gtx, len(turns), func(gtx C, i int) D {
+		return layout.Inset{Top: 6, Bottom: 6, Left: gutter, Right: gutter}.Layout(gtx, turns[i])
+	})
 }
 
 // turn is one message: the person's on a tinted ground, the model's plain,
