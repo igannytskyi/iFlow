@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"gioui.org/io/key"
-	"gioui.org/layout"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
@@ -22,33 +21,11 @@ import (
 // their own hands, or send it back with notes; once it is accepted it is
 // fixed, and a changed intent is a new one.
 func (u *UI) specBlock(p *project, s shown) []W {
+	// In a pane of its own the specification is whole, never folded.
 	c := s.c
 	waiting := s.live && s.v.Question != ""
 	state := s.state(p)
-	fold := u.clicks.of("spec/fold/" + p.path)
-	// The specification is open while its own area is chosen on the graph,
-	// or while it waits for the person; choosing another area folds it to
-	// its heading, so that what that area holds is what is read.
-	folded := (p.area != 1 || p.specFolded) && !waiting
 	var out []W
-	out = append(out, func(gtx C) D {
-		if u.clicked(gtx, fold) {
-			if folded {
-				p.area, p.specFolded = 1, false
-			} else {
-				p.specFolded = true
-			}
-		}
-		label := "fold ▴"
-		if folded {
-			label = "open ▾"
-		}
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Flexed(1, u.text(sizeSmall, u.p.Faint, "SPECIFICATION — what is wanted, how, with what, and how it is judged")),
-			layout.Rigid(func(gtx C) D {
-				return u.pressable(gtx, fold, false, 4, inset(2, 6, u.text(sizeSmall, u.p.Muted, label)))
-			}))
-	})
 	facts := []W{row(6, dot(u.stateColor(state), 8), u.text(sizeSmall, u.stateColor(state), state))}
 	if c != nil {
 		facts = append(facts, u.mono(sizeSmall, u.p.Faint, c.Name()))
@@ -56,9 +33,7 @@ func (u *UI) specBlock(p *project, s shown) []W {
 			facts = append(facts, u.mattersChip(p, c))
 		}
 	}
-	if folded {
-		out = append(out, u.oneLine(sizeBody, u.p.Text, s.title()))
-	} else if c == nil || !u.docs.exists(filepath.Join(c.Change.Dir, artifact.ChangeFile)) {
+	if c == nil || !u.docs.exists(filepath.Join(c.Change.Dir, artifact.ChangeFile)) {
 		// Without a document of its own, the intent is all there is to show
 		// of what was wanted; with one, the document begins with it.
 		out = append(out, u.strong(sizeTitle, u.p.Text, s.title()))
@@ -69,14 +44,11 @@ func (u *UI) specBlock(p *project, s shown) []W {
 		if s.v.Reviewed != "" {
 			out = append(out, u.reviewLeft(s.v.Reviewed)...)
 		}
-	} else if !(s.live && !s.v.Finished) && !folded {
+	} else if !(s.live && !s.v.Finished) {
 		out = append(out, u.specActions(p, s))
 	}
 	if c == nil {
 		return append(out, u.text(sizeSmall, u.p.Faint, "being written…"))
-	}
-	if folded {
-		return out
 	}
 	path := filepath.Join(c.Change.Dir, artifact.ChangeFile)
 	if p.editing == c.Change.Dir {

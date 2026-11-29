@@ -21,9 +21,7 @@ func (u *UI) taskView(gtx C, p *project, s shown, ok bool) D {
 		return layout.Center.Layout(gtx, u.text(sizeBody, u.p.Muted, "Describe below what should change in "+p.name+"."))
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(inset(pad+4, gutter, u.graph(p, s))),
-		layout.Rigid(layout.Spacer{Height: unit.Dp(12)}.Layout),
-		layout.Rigid(u.hairline),
+		layout.Rigid(inset(pad, gutter, u.stepper(p, s))),
 		layout.Flexed(1, u.areaDetail(p, s)),
 	)
 }
@@ -41,16 +39,18 @@ func (u *UI) areaDetail(p *project, s shown) W {
 				}
 			}
 		}
-		// First the specification, whole, for the task as a whole; then the
-		// metadata of the area chosen on the graph: what it did, what it
-		// produced, and the method's record of it.
-		body := u.specBlock(p, s)
-		body = append(body, u.hairline)
+		// The area chosen on the stepper: what it did, what it produced,
+		// and the method's record of it. The specification is a pane of its
+		// own; where the task waits for the person, this says so and opens
+		// it.
+		var body []W
+		if s.live && s.v.Question != "" && !u.panesOf(p).shows(paneSpec) {
+			body = append(body, u.waitingNote(p))
+		}
 		a := u.model.Area(n)
-		body = append(body, column(4,
-			u.text(sizeSmall, u.p.Faint, "METADATA — of the area chosen on the graph"),
+		body = append(body,
 			row(10, u.mono(sizeSmall, u.p.Accent, fmt.Sprintf("%02d", n)), u.strong(sizeTitle, u.p.Text, a.Name), u.statusChip(s.status[n]),
-				u.text(sizeSmall, u.p.Muted, costLine(inArea(s.costs, n))))))
+				u.text(sizeSmall, u.p.Muted, costLine(inArea(s.costs, n)))))
 		if s.live {
 			for _, st := range s.v.Steps {
 				if st.Area != n {
@@ -285,5 +285,25 @@ func (u *UI) closeForm(p *project, c *workspace.Change) W {
 				}))
 		})
 		return box(u.p.Bg, colorNRGBA{}, 6, 10, column(8, parts...))(gtx)
+	}
+}
+
+// waitingNote says the task waits for the person, and opens the pane where
+// they answer it.
+func (u *UI) waitingNote(p *project) W {
+	return func(gtx C) D {
+		btn := u.clicks.of("waiting/open/" + p.path)
+		if u.clicked(gtx, btn) {
+			ps := u.panesOf(p)
+			ps.open(paneSpec)
+			for _, pn := range ps.root.leaves() {
+				if pn.kind == paneSpec {
+					ps.focus = pn.id
+				}
+			}
+		}
+		return u.pressable(gtx, btn, false, 8, box(u.p.NoteSoft, colorNRGBA{}, 8, 10, row(8,
+			u.strong(sizeSmall, u.p.Note, "Waiting for you"),
+			u.text(sizeSmall, u.p.Note, "— answer in the specification →"))))
 	}
 }

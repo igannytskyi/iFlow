@@ -10,6 +10,7 @@ import (
 	"gioui.org/layout"
 
 	"github.com/igannytskyi/iflow/internal/artifact"
+	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/harness"
 	"github.com/igannytskyi/iflow/internal/workspace"
 )
@@ -31,12 +32,12 @@ func TestPanesSplitMaximiseAndClose(t *testing.T) {
 		}
 		return out
 	}
-	if got := kinds(); !slices.Equal(got, []paneKind{panePath, paneAgent}) || ps.root.axis != layout.Horizontal {
+	if got := kinds(); !slices.Equal(got, []paneKind{panePath, paneSpec}) || ps.root.axis != layout.Horizontal {
 		t.Fatalf("split into %v, %v", got, ps.root.axis)
 	}
 	second := ps.root.leaves()[1].id
 	ps.split(second, layout.Vertical)
-	if got := kinds(); !slices.Equal(got, []paneKind{panePath, paneAgent, paneDiff}) {
+	if got := kinds(); !slices.Equal(got, []paneKind{panePath, paneSpec, paneAgent}) {
 		t.Fatalf("split again into %v", got)
 	}
 
@@ -50,7 +51,7 @@ func TestPanesSplitMaximiseAndClose(t *testing.T) {
 	}
 
 	ps.close(second)
-	if got := kinds(); !slices.Equal(got, []paneKind{panePath, paneDiff}) {
+	if got := kinds(); !slices.Equal(got, []paneKind{panePath, paneAgent}) {
 		t.Fatalf("closed, the panes are %v", got)
 	}
 	ps.close(ps.root.leaves()[1].id)
@@ -140,23 +141,57 @@ func TestTheDiffPaneShowsWhatAUnitChanged(t *testing.T) {
 
 // A kind no pane shows is opened in a pane of its own, split off the last;
 // one shown already is not opened twice (a question asked of a task whose
-// conversation pane was closed is answered where it can be read).
+// conversation is not shown is answered where it can be read).
 func TestAKindIsOpenedWhereNoPaneShowsIt(t *testing.T) {
 	t.Parallel()
-	ps := defaultPanes()
-	chat := slices.IndexFunc(ps.root.leaves(), func(p *pane) bool { return p.kind == paneChat })
-	if chat < 0 {
-		t.Fatal("a task's panes do not hold its conversation")
-	}
-	ps.close(ps.root.leaves()[chat].id)
-	if ps.shows(paneChat) {
-		t.Fatal("closed, the conversation is still shown")
-	}
+	ps := staged([]paneKind{panePath, paneSpec})
 	n := len(ps.root.leaves())
 	ps.open(paneChat)
 	ps.open(paneChat)
 	if !ps.shows(paneChat) || len(ps.root.leaves()) != n+1 {
 		t.Errorf("opened, the panes are %d, showing the conversation %v", len(ps.root.leaves()), ps.shows(paneChat))
+	}
+	if ps.auto {
+		t.Error("panes a pane was opened in still follow the stage")
+	}
+}
+
+// A task's panes follow its stage — the specification while it is written
+// or waits, the agent and what it changed while units are carried, what it
+// changed once it has ended — and nothing else opens unasked; divided by
+// the person, they stay as the person left them.
+func TestPanesFollowTheTaskUntilThePersonDividesThem(t *testing.T) {
+	t.Parallel()
+	kinds := func(ps *panes) []paneKind {
+		var out []paneKind
+		for _, p := range ps.root.leaves() {
+			out = append(out, p.kind)
+		}
+		return out
+	}
+	ps := staged([]paneKind{panePath})
+	var s shown
+	s.live, s.status[1] = true, flow.Working
+	ps.follow(s)
+	if got := kinds(ps); !slices.Equal(got, []paneKind{panePath, paneSpec}) {
+		t.Errorf("while the specification is written: %v", got)
+	}
+	s.status[1], s.status[2], s.status[3], s.status[4] = flow.Done, flow.Done, flow.Done, flow.Working
+	ps.follow(s)
+	if got := kinds(ps); !slices.Equal(got, []paneKind{panePath, paneAgent, paneDiff}) {
+		t.Errorf("while units are carried: %v", got)
+	}
+	s.status[4], s.status[5], s.status[6] = flow.Done, flow.Done, flow.Done
+	ps.follow(s)
+	if got := kinds(ps); !slices.Equal(got, []paneKind{panePath, paneDiff}) {
+		t.Errorf("once ended: %v", got)
+	}
+	ps.split(ps.root.leaves()[0].id, layout.Vertical)
+	mine := kinds(ps)
+	s.status[4], s.v.Question = flow.Working, "Accept?"
+	ps.follow(s)
+	if got := kinds(ps); !slices.Equal(got, mine) {
+		t.Errorf("panes the person divided moved with the stage: %v, not %v", got, mine)
 	}
 }
 

@@ -88,7 +88,7 @@ func (u *UI) keepLayout() {
 		}
 		tabs = append(tabs, savedTab{t.path, t.key})
 		if p := u.projectOf(t.path); p != nil {
-			if ps, ok := p.panes[t.key]; ok {
+			if ps, ok := p.panes[t.key]; ok && !ps.auto { // panes that follow the stage are laid again
 				layouts[paneLayoutKey(t.path, t.key)] = ps.root.saved()
 			}
 		}
