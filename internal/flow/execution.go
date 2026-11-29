@@ -291,6 +291,12 @@ func (r *Run) carry(ctx context.Context, i int, on []onto, prof profile, ok bool
 	r.cands[u.id] = filepath.Join(c.store, "files")
 	if u.isTests() {
 		r.ledger = append(slices.DeleteFunc(r.ledger, func(t meta.TestRecord) bool { return t.Unit == u.id }), c.tests...)
+		if r.called == nil {
+			r.called = map[string][]string{}
+		}
+		for crit, names := range calledBy(ws, c.tests) {
+			r.called[crit] = names
+		}
 	}
 	r.mu.Unlock()
 	r.say(4, c.ca, "%s: %s — %s", c.ca, strings.Join(c.paths, ", "), res.Summary)

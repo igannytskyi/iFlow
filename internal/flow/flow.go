@@ -152,6 +152,7 @@ type Run struct {
 	units      []unit
 	cands      map[string]string   // unit → candidate folder
 	ledger     []meta.TestRecord   // the test ledger: every test kept, the criterion it judges, the unit that wrote it
+	called     map[string][]string // by criterion, the names its tests call, read once they are written
 	widened    map[string][]string // by unit, the files it was given beyond its plan
 	scopeFault *sentBack           // the planner found the specification's scope too narrow
 	stopRun    context.CancelFunc  // ends what the run is doing, where it stands

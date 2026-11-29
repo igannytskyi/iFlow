@@ -223,3 +223,59 @@ func TestACriterionIsJudgedWhereItsTestsCanPass(t *testing.T) {
 		t.Errorf("the unit a criterion is judged at does not wait for the unit that serves it: %v", deps[4])
 	}
 }
+
+// A criterion whose tests call a name a later unit gives is judged at that
+// unit: before it the name is the contract's stub (the live feed run of
+// 11-29: the tests called statsBody, which the panel unit after gave).
+// The names are read in the tests and in the helpers they call.
+func TestACriterionIsJudgedAfterWhatItsTestsCall(t *testing.T) {
+	t.Parallel()
+	ws := t.TempDir()
+	src := `package ui
+
+import "testing"
+
+func TestFeed(t *testing.T) {
+	u := open()
+	u.check(t)
+}
+
+func open() *ui { return build() }
+
+func (u *ui) check(t *testing.T) { u.statsBody(nil) }
+`
+	if err := os.MkdirAll(filepath.Join(ws, "internal", "ui"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ws, "internal", "ui", "feed_test.go"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	called := calledBy(ws, []meta.TestRecord{{Test: "TestFeed", File: "internal/ui/feed_test.go", Criterion: "CR-001-02"}})
+	for _, name := range []string{"open", "build", "check", "statsBody"} {
+		if !slices.Contains(called["CR-001-02"], name) {
+			t.Errorf("%s is not read as called by the criterion's tests: %v", name, called)
+		}
+	}
+
+	r := &Run{n: 1, spec: draft{Criteria: make([]draftCriterion, 2)}, units: []unit{
+		{id: "WU-1", kind: meta.ContractUnit},
+		{id: "WU-2", kind: meta.TestsUnit, scope: []string{"internal/ui/feed_test.go"}, criteria: []string{"CR-001-02"}},
+		{id: "WU-3", kind: meta.CodeUnit, scope: []string{"internal/ui/inspector.go"}, criteria: []string{"CR-001-02"}},
+		{id: "WU-4", kind: meta.CodeUnit, scope: []string{"internal/ui/view_stats.go"}, criteria: []string{"CR-001-01"},
+			provides: []meta.Provision{{File: "internal/ui/view_stats.go", Name: "statsBody", Kind: meta.Method, Of: "ui"}}},
+		{id: "WU-5", kind: meta.CodeUnit, scope: []string{"docs/feed.md"}},
+	}}
+	if got := r.judgedAt(2); !slices.Equal(got, []string{"CR-001-02"}) {
+		t.Fatalf("before its tests are read, the criterion is judged at %v", got)
+	}
+	r.called = called
+	if got := r.judgedAt(2); len(got) != 0 {
+		t.Errorf("WU-3 still judges %v, before the unit that gives what its tests call", got)
+	}
+	if got := r.judgedAt(3); !slices.Contains(got, "CR-001-02") {
+		t.Errorf("WU-4 judges %v", got)
+	}
+	if deps := r.dependencies(); !slices.Contains(deps[3], 2) {
+		t.Errorf("the unit judging the criterion does not wait for the one that serves it: %v", deps[3])
+	}
+}
