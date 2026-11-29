@@ -10,13 +10,13 @@ import (
 func TestTasksOpenedAreTabs(t *testing.T) {
 	u := testUI(t, nil, exampleDir(t))
 	p := u.cur
-	waitFor(t, "the example's tasks", func() bool { return len(p.order) >= 2 })
+	waitFor(t, "the gate", func() bool { return p.checkedCount() == len(p.ws.Changes) })
 	first, second := p.order[0], p.order[1]
 
-	p.show(first.Change.Dir, first)
+	held(p).show(first.Change.Dir, first)
 	draw(u)
 	firstPanes := u.panesOf(p)
-	p.show(second.Change.Dir, second)
+	held(p).show(second.Change.Dir, second)
 	draw(u)
 	if len(u.tabs) != 2 {
 		t.Fatalf("two tasks opened are %d tabs", len(u.tabs))

@@ -67,6 +67,28 @@ func (u *UI) projectOf(path string) *project {
 	return u.projects[i]
 }
 
+// taskIn is taskOf, read under the lock of p's workspace, which the gate
+// writes as it checks: the frame holds the lock of the project on view
+// only.
+func (u *UI) taskIn(p *project, key string) (title, state string, c *workspace.Change, ok bool) {
+	if p != u.cur && p.ws != nil {
+		p.ws.RLock()
+		defer p.ws.RUnlock()
+	}
+	return taskOf(p, key)
+}
+
+// showIn makes p the project on view, showing its task key: under the
+// lock of its workspace where the frame does not hold it.
+func (u *UI) showIn(p *project, key string, c *workspace.Change) {
+	if p != u.cur && p.ws != nil {
+		p.ws.RLock()
+		defer p.ws.RUnlock()
+	}
+	u.select_(p)
+	p.show(key, c)
+}
+
 // tabBar is the tabs, the task on view among them marked; nothing while no
 // task is open.
 func (u *UI) tabBar(gtx C) D {
@@ -77,7 +99,7 @@ func (u *UI) tabBar(gtx C) D {
 		if p == nil {
 			return true
 		}
-		_, _, _, ok := taskOf(p, t.key)
+		_, _, _, ok := u.taskIn(p, t.key)
 		return !ok
 	})
 	if len(u.tabs) == 0 {
@@ -88,12 +110,11 @@ func (u *UI) tabBar(gtx C) D {
 	// the bar is laid.
 	for _, t := range slices.Clone(u.tabs) {
 		p := u.projectOf(t.path)
-		title, state, c, _ := taskOf(p, t.key)
+		title, state, c, _ := u.taskIn(p, t.key)
 		on := u.cur == p && p.selected == t.key && !u.preferring
 		open, closer := u.clicks.of("tab/"+t.path+"/"+t.key), u.clicks.of("tab/close/"+t.path+"/"+t.key)
 		if u.clicked(gtx, open) {
-			u.select_(p)
-			p.show(t.key, c)
+			u.showIn(p, t.key, c)
 		}
 		if u.clicked(gtx, closer) {
 			u.closeTab(t)
@@ -147,8 +168,7 @@ func (u *UI) closeTab(t tab) {
 	}
 	next := u.tabs[max(0, i-1)]
 	if q := u.projectOf(next.path); q != nil {
-		_, _, c, _ := taskOf(q, next.key)
-		u.select_(q)
-		q.show(next.key, c)
+		_, _, c, _ := u.taskIn(q, next.key)
+		u.showIn(q, next.key, c)
 	}
 }
