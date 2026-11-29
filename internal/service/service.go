@@ -193,14 +193,26 @@ func (s *Service) Handle(ctx context.Context, c *protocol.Conn, method string, p
 		}
 		// And the project of every run the service carries, wherever it
 		// is: a run is shown where it is carried, the bench's among them.
+		// The bench's copy is the same project by name, and is named for
+		// what it is, so as not to be taken for the person's own.
+		var bench []string
 		s.mu.Lock()
 		for _, id := range s.order {
 			if e := s.runs[id]; e != nil && e.project != "" && !slices.Contains(paths, e.project) {
 				paths = append(paths, e.project)
+				if e.varied {
+					bench = append(bench, e.project)
+				}
 			}
 		}
 		s.mu.Unlock()
-		return Catalog(paths), nil
+		out := Catalog(paths)
+		for i := range out {
+			if slices.Contains(bench, out[i].Path) {
+				out[i].Name += " · bench"
+			}
+		}
+		return out, nil
 	case protocol.Record:
 		var p protocol.ChangeRef
 		if err := protocol.Decode(params, &p); err != nil {

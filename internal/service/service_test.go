@@ -160,7 +160,8 @@ func TestAScreenCarriesARunThroughTheService(t *testing.T) {
 }
 
 // The project of a run the service carries is listed with the person's,
-// wherever it is: a run started elsewhere — the bench's — is shown too.
+// wherever it is: a run started elsewhere — the bench's — is shown too,
+// named as the bench's, not to be taken for the person's own copy.
 func TestTheProjectOfARunIsListed(t *testing.T) {
 	c, _, _ := serve(t)
 	ctx := context.Background()
@@ -172,8 +173,8 @@ func TestTheProjectOfARunIsListed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.ContainsFunc(projects, func(p protocol.Project) bool { return p.Path == project }) {
-		t.Errorf("the project of a run carried is not listed: %+v", projects)
+	if !slices.ContainsFunc(projects, func(p protocol.Project) bool { return p.Path == project && strings.HasSuffix(p.Name, " · bench") }) {
+		t.Errorf("the project of a bench run is not listed as the bench's: %+v", projects)
 	}
 }
 
