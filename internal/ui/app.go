@@ -59,7 +59,7 @@ type UI struct {
 	// the client's goroutine.
 	told       service.Teller
 	focused    atomic.Bool
-	post       func(ctx context.Context, title, body string) error // the system's notification
+	post       func(ctx context.Context, title, body, run string) error // the system's notification, about a run
 	runOf      map[string]*project
 	rebuild    func() (flow.Config, string)
 	modelsNote string
@@ -117,7 +117,10 @@ func newUI(ctx context.Context, o Options, s *settings) *UI {
 	u := &UI{model: o.Model, gate: o.Gate, flowConfig: o.Flow, rebuild: o.Rebuild, modelsNote: o.ModelsProblem, settings: s, ctx: ctx, parallel: max(o.Parallel, 1),
 		clicks: clicks{}, lists: lists{}, docs: newDocs(), splits: map[string]*split{}}
 	u.adding.SingleLine, u.adding.Submit = true, true
-	u.post = notify.Send
+	u.post = func(ctx context.Context, title, body, _ string) error { return notify.Send(ctx, title, body) }
+	if native := nativeNotices(); native != nil {
+		u.post = native // run as the app: its notifications are its own, and open it
+	}
 	u.serviceErr = "no service is configured"
 	if o.Connect != nil {
 		if c, err := o.Connect(u.moved); err != nil {
@@ -190,6 +193,17 @@ func Run(ctx context.Context, o Options) error {
 // what was read, and reports whether any task is running.
 func (u *UI) intake() (running bool) {
 	u.takeRedialed()
+	// A notification clicked opens the task it was about.
+	select {
+	case run := <-noticesOpened:
+		u.runsMu.Lock()
+		p := u.runOf[run]
+		u.runsMu.Unlock()
+		if p != nil {
+			u.showIn(p, runKey, p.live)
+		}
+	default:
+	}
 	u.takeCarried()
 	for _, p := range u.projects {
 		if p.stale.Swap(false) {
