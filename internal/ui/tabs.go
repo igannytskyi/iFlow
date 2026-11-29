@@ -1,0 +1,154 @@
+package ui
+
+import (
+	"slices"
+
+	"gioui.org/layout"
+	"gioui.org/widget/material"
+
+	"github.com/igannytskyi/iflow/internal/workspace"
+)
+
+// The window's tasks are tabs across its top, as a terminal of sessions
+// names its sessions: each task opened is a tab naming it, its project and
+// how it stands — working, waiting for you, stopped, landed — and a click
+// brings it back with its panes as they were. Closing a tab closes nothing
+// but the tab.
+
+// tab is one task open in the window: its project, and the key it is
+// selected by there.
+type tab struct {
+	path, key string
+}
+
+// taskOf is the task p knows by key: its title, how it stands, and its
+// change, if it has one yet; ok is false where p has no such task.
+func taskOf(p *project, key string) (title, state string, c *workspace.Change, ok bool) {
+	if key == runKey {
+		if p.run == nil {
+			return "", "", nil, false
+		}
+		return p.run.View().Statement, p.state(), p.live, true
+	}
+	if p.run != nil {
+		if v := p.run.View(); v.Dir != "" && v.Dir == key {
+			return v.Statement, p.state(), p.live, true
+		}
+	}
+	i := slices.IndexFunc(p.order, func(c *workspace.Change) bool { return c.Change.Dir == key })
+	if i < 0 {
+		return "", "", nil, false
+	}
+	c = p.order[i]
+	s := shown{c: c, running: p.at(c.Change.Dir)}
+	for n := 1; n <= 6; n++ {
+		s.status[n] = statusOf(c, n)
+	}
+	return c.Name(), s.state(p), c, true
+}
+
+// keepTab opens a tab for the task p has on view, if it has none.
+func (u *UI) keepTab(p *project) {
+	if !inTask(p) {
+		return
+	}
+	t := tab{p.path, p.selected}
+	if !slices.Contains(u.tabs, t) {
+		u.tabs = append(u.tabs, t)
+	}
+}
+
+// projectOf is the project at path, or nil.
+func (u *UI) projectOf(path string) *project {
+	i := slices.IndexFunc(u.projects, func(p *project) bool { return p.path == path })
+	if i < 0 {
+		return nil
+	}
+	return u.projects[i]
+}
+
+// tabBar is the tabs, the task on view among them marked; nothing while no
+// task is open.
+func (u *UI) tabBar(gtx C) D {
+	// A tab whose task is gone — closed, or a run's that became its
+	// change — is taken away.
+	u.tabs = slices.DeleteFunc(u.tabs, func(t tab) bool {
+		p := u.projectOf(t.path)
+		if p == nil {
+			return true
+		}
+		_, _, _, ok := taskOf(p, t.key)
+		return !ok
+	})
+	if len(u.tabs) == 0 {
+		return D{}
+	}
+	var items []W
+	// Laid from a copy: a tab closed by its click is taken from u.tabs as
+	// the bar is laid.
+	for _, t := range slices.Clone(u.tabs) {
+		p := u.projectOf(t.path)
+		title, state, c, _ := taskOf(p, t.key)
+		on := u.cur == p && p.selected == t.key && !u.preferring
+		open, closer := u.clicks.of("tab/"+t.path+"/"+t.key), u.clicks.of("tab/close/"+t.path+"/"+t.key)
+		if u.clicked(gtx, open) {
+			u.select_(p)
+			p.show(t.key, c)
+		}
+		if u.clicked(gtx, closer) {
+			u.closeTab(t)
+		}
+		items = append(items, func(gtx C) D {
+			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(260))
+			return u.pressable(gtx, open, on, 6, inset(5, 10, func(gtx C) D {
+				return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(7)}.Layout(gtx,
+					layout.Rigid(dot(u.stateColor(state), 7)),
+					layout.Flexed(1, column(1,
+						u.oneLine(sizeSmall, u.p.Text, title),
+						u.oneLine(sizeSmall, u.p.Faint, p.name+" · "+state))),
+					layout.Rigid(func(gtx C) D {
+						return u.pressable(gtx, closer, false, 4, inset(1, 4, u.text(sizeSmall, u.p.Muted, "×")))
+					}),
+				)
+			}))
+		})
+	}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx C) D {
+			fill(gtx, u.p.Surface)
+			// Many tabs scroll sideways, as a terminal's do.
+			l := u.lists.of("tabs")
+			l.Axis = layout.Horizontal
+			return inset(4, 6, func(gtx C) D {
+				return material.List(u.th, l).Layout(gtx, len(items), func(gtx C, i int) D {
+					return layout.Inset{Right: 4}.Layout(gtx, items[i])
+				})
+			})(gtx)
+		}),
+		layout.Rigid(u.hairline),
+	)
+}
+
+// closeTab takes the tab away; were its task on view, the tab before it is
+// shown, or the project's overview.
+func (u *UI) closeTab(t tab) {
+	i := slices.Index(u.tabs, t)
+	if i < 0 {
+		return
+	}
+	u.tabs = slices.Delete(u.tabs, i, i+1)
+	p := u.projectOf(t.path)
+	if p == nil || u.cur != p || p.selected != t.key {
+		return
+	}
+	if len(u.tabs) == 0 {
+		p.selected, p.item = "", nil
+		return
+	}
+	next := u.tabs[max(0, i-1)]
+	if q := u.projectOf(next.path); q != nil {
+		_, _, c, _ := taskOf(q, next.key)
+		u.select_(q)
+		q.show(next.key, c)
+	}
+}

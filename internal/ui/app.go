@@ -67,6 +67,7 @@ type UI struct {
 	adding widget.Editor  // a project's path, typed when no folder chooser can be called
 	typing bool           // the path field is shown
 	chosen chan chosen    // what the system's folder chooser answered
+	tabs   []tab          // the tasks open, in the order they were opened
 	found  chan []carried // runs the service carries that the window did not start
 
 	clicks clicks
@@ -635,6 +636,18 @@ func (u *UI) taskRow(p *project, key, title, state, spent string, c *workspace.C
 // main is the open project: the task on view, with the box for the next
 // task under it, and beside it what the task and the project have cost.
 func (u *UI) main(gtx C) D {
+	if u.cur != nil {
+		u.keepTab(u.cur)
+	}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(u.tabBar),
+		layout.Flexed(1, u.view),
+	)
+}
+
+// view is what is under the tabs: the settings, the project's overview, a
+// new intent, or the task on view in its panes.
+func (u *UI) view(gtx C) D {
 	if u.preferring {
 		return u.settingsView(gtx)
 	}
