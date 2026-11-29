@@ -1,12 +1,10 @@
 package ui
 
 import (
-	"fmt"
 	"strings"
 	"time"
 
 	"gioui.org/layout"
-	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
@@ -14,108 +12,63 @@ import (
 	"github.com/igannytskyi/iflow/internal/workspace"
 )
 
-// taskView is the task on view: what it was for, the path it took as a
-// graph, and the area chosen on the graph opened under it.
-func (u *UI) taskView(gtx C, p *project, s shown, ok bool) D {
-	if !ok {
-		return layout.Center.Layout(gtx, u.text(sizeBody, u.p.Muted, "Describe below what should change in "+p.name+"."))
+// phaseRows is what a phase holds: for the first, the specification whole
+// with what the person answers it; for each, what it did, step by step,
+// what it produced, the reviews of it and the method's record.
+func (u *UI) phaseRows(p *project, s shown, n int) []W {
+	var body []W
+	if n == 1 {
+		body = append(body, u.specBlock(p, s)...)
 	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(inset(pad, gutter, u.stepper(p, s))),
-		layout.Flexed(1, u.areaDetail(p, s)),
-	)
-}
-
-// areaDetail is the area chosen on the graph: what it is waiting for, what
-// it did, the objects it produced, and in execution what each agent did.
-func (u *UI) areaDetail(p *project, s shown) W {
-	return func(gtx C) D {
-		n := p.area
-		if s.live && s.v.Question != "" {
-			n = 1 // the question is the specification's, unless an area after it asks
-			for a := 2; a <= 6; a++ {
-				if s.status[a] == flow.Waiting {
-					n = a
-				}
+	if s.live {
+		for _, st := range s.v.Steps {
+			if st.Area != n {
+				continue
 			}
-		}
-		// The area chosen on the stepper: what it did, what it produced,
-		// and the method's record of it. The specification is a pane of its
-		// own; where the task waits for the person, this says so and opens
-		// it.
-		var body []W
-		if s.live && s.v.Question != "" && !u.panesOf(p).shows(paneSpec) {
-			body = append(body, u.waitingNote(p))
-		}
-		a := u.model.Area(n)
-		body = append(body,
-			row(10, u.mono(sizeSmall, u.p.Accent, fmt.Sprintf("%02d", n)), u.strong(sizeTitle, u.p.Text, a.Name), u.statusChip(s.status[n]),
-				u.text(sizeSmall, u.p.Muted, costLine(inArea(s.costs, n)))))
-		if s.live {
-			for _, st := range s.v.Steps {
-				if st.Area != n {
-					continue
-				}
-				c := u.p.Muted
-				if st.Bad {
-					c = u.p.Fail
-				}
-				body = append(body, func(gtx C) D {
-					return layout.Flex{Gap: gtx.Dp(10)}.Layout(gtx,
-						layout.Rigid(u.mono(sizeSmall, u.p.Faint, st.At.Format("15:04:05"))),
-						layout.Flexed(1, u.text(sizeSmall, c, st.Text)),
-					)
-				})
+			c := u.p.Muted
+			if st.Bad {
+				c = u.p.Fail
 			}
+			body = append(body, func(gtx C) D {
+				return layout.Flex{Gap: gtx.Dp(10)}.Layout(gtx,
+					layout.Rigid(u.mono(sizeSmall, u.p.Faint, st.At.Format("15:04:05"))),
+					layout.Flexed(1, u.text(sizeSmall, c, st.Text)),
+				)
+			})
 		}
-		if s.c != nil {
-			dir := s.c.Change.Dir
-			switch n {
-			case 1:
-				body = append(body, u.reviews(dir, "specification")...)
-			case 2:
-				body = append(body, u.content(p, s, 2)...)
-				body = append(body, u.reviews(dir, "plan")...)
-			default:
-				body = append(body, u.content(p, s, n)...)
-			}
-		}
-		var items []W
-		if s.c != nil {
-			for _, it := range s.c.InArea(n) {
-				items = append(items, u.itemRow(p, it))
-			}
-		}
-		if n == 1 && s.c != nil {
+	}
+	if s.c != nil {
+		dir := s.c.Change.Dir
+		switch n {
+		case 1:
+			body = append(body, u.reviews(dir, "specification")...)
 			for _, it := range s.c.Items {
 				if it.Kind == "Specification" {
 					body = append(body, u.text(sizeSmall, u.p.Muted, u.className(it.Field("Default class"))))
 				}
 			}
+		case 2:
+			body = append(body, u.content(p, s, 2)...)
+			body = append(body, u.reviews(dir, "plan")...)
+		default:
+			body = append(body, u.content(p, s, n)...)
 		}
-		if len(items) > 0 {
-			body = append(body, u.text(sizeSmall, u.p.Faint, "THE RECORD — open an object to see every cell"), box(u.p.Surface, u.p.Line, 8, 4, column(0, items...)))
-		} else if s.status[n] == flow.Idle {
-			body = append(body, u.text(sizeSmall, u.p.Faint, "not reached"))
+		if n == 5 && s.live && s.v.Question != "" {
+			body = append(body, u.waitingBar(p, s))
 		}
-		if n == 4 {
-			agent := s.v.Agent
-			if len(agent) == 0 && s.c != nil {
-				agent = u.tracesOf(s.c)
-			}
-			for _, unit := range sortedStrings(agent) {
-				body = append(body, u.agentFeed(p, unit, agent[unit], forUnit(inArea(s.costs, 4), unit)))
-			}
-		}
-		l := u.lists.of("task/detail/" + p.path)
-		return material.List(u.th, l).Layout(gtx, len(body), func(gtx C, i int) D {
-			top := unit.Dp(8)
-			if i == 0 {
-				top = pad
-			}
-			return layout.Inset{Top: top, Bottom: 4, Left: gutter, Right: gutter}.Layout(gtx, body[i])
-		})
 	}
+	var items []W
+	if s.c != nil {
+		for _, it := range s.c.InArea(n) {
+			items = append(items, u.itemRow(p, it))
+		}
+	}
+	if len(items) > 0 {
+		body = append(body, u.text(sizeSmall, u.p.Faint, "THE RECORD — open an object to see every cell"), box(u.p.Surface, u.p.Line, 8, 4, column(0, items...)))
+	} else if s.status[n] == flow.Idle && n != 1 {
+		body = append(body, u.text(sizeSmall, u.p.Faint, "not reached"))
+	}
+	return body
 }
 
 // areaTimes is when an area of a live run began and, if it has, ended.
@@ -226,9 +179,6 @@ func (u *UI) composer(p *project) W {
 func (u *UI) enter(p *project, chatting bool, key, dir, text string) {
 	if chatting {
 		u.ask(p, key, dir, text)
-		if inTask(p) {
-			u.panesOf(p).open(paneChat) // the answer is shown where it is read
-		}
 		return
 	}
 	u.send(p, text)
@@ -285,25 +235,5 @@ func (u *UI) closeForm(p *project, c *workspace.Change) W {
 				}))
 		})
 		return box(u.p.Bg, colorNRGBA{}, 6, 10, column(8, parts...))(gtx)
-	}
-}
-
-// waitingNote says the task waits for the person, and opens the pane where
-// they answer it.
-func (u *UI) waitingNote(p *project) W {
-	return func(gtx C) D {
-		btn := u.clicks.of("waiting/open/" + p.path)
-		if u.clicked(gtx, btn) {
-			ps := u.panesOf(p)
-			ps.open(paneSpec)
-			for _, pn := range ps.root.leaves() {
-				if pn.kind == paneSpec {
-					ps.focus = pn.id
-				}
-			}
-		}
-		return u.pressable(gtx, btn, false, 8, box(u.p.NoteSoft, colorNRGBA{}, 8, 10, row(8,
-			u.strong(sizeSmall, u.p.Note, "Waiting for you"),
-			u.text(sizeSmall, u.p.Note, "— answer in the specification →"))))
 	}
 }

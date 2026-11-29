@@ -20,11 +20,9 @@ type settings struct {
 	// ShowLanded lists landed tasks under a project, which are folded away
 	// otherwise.
 	ShowLanded bool `json:"show landed"`
-	// Tabs are the tasks open when the window was last used, and Panes how
-	// each was divided, by project and task.
-	Tabs  []savedTab            `json:"tabs,omitempty"`
-	Panes map[string]*savedTile `json:"panes,omitempty"`
-	path  string
+	// Tabs are the tasks open when the window was last used.
+	Tabs []savedTab `json:"tabs,omitempty"`
+	path string
 }
 
 func loadSettings() *settings {

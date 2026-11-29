@@ -48,8 +48,7 @@ func (u *UI) paneCard(active bool, w W) W {
 	}
 }
 
-// icon is a mark drawn in strokes, size dp square, as a terminal of panes
-// draws its controls: split right, split below, maximise, restore, close.
+// icon is a mark drawn in strokes, size dp square: close, play, stop.
 func (u *UI) icon(kind string, size unit.Dp, c colorNRGBA) W {
 	return func(gtx C) D {
 		s := float32(gtx.Dp(size))
@@ -69,25 +68,6 @@ func (u *UI) icon(kind string, size unit.Dp, c colorNRGBA) W {
 		}
 		m := s * 0.12
 		switch kind {
-		case "split-right":
-			box(m, m, s-m, s-m)
-			line(s/2, m, s/2, s-m)
-		case "split-down":
-			box(m, m, s-m, s-m)
-			line(m, s/2, s-m, s/2)
-		case "maximise":
-			// Two corners drawn apart: the pane grown to the window.
-			line(m, s*0.42, m, m)
-			line(m, m, s*0.42, m)
-			line(s-m, s*0.58, s-m, s-m)
-			line(s-m, s-m, s*0.58, s-m)
-			line(m, m, s*0.4, s*0.4)
-			line(s-m, s-m, s*0.6, s*0.6)
-		case "restore":
-			line(s*0.4, m, s*0.4, s*0.4)
-			line(s*0.4, s*0.4, m, s*0.4)
-			line(s*0.6, s-m, s*0.6, s*0.6)
-			line(s*0.6, s*0.6, s-m, s*0.6)
 		case "close":
 			line(m*1.5, m*1.5, s-m*1.5, s-m*1.5)
 			line(s-m*1.5, m*1.5, m*1.5, s-m*1.5)
