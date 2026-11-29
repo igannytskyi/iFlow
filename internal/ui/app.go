@@ -680,21 +680,20 @@ func (u *UI) view(gtx C) D {
 	}
 	switch p.selected {
 	case "":
-		return u.projectView(gtx, p)
+		return u.onCard(gtx, func(gtx C) D { return u.projectView(gtx, p) })
 	case newKey:
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Flexed(1, u.newIntentView(p)),
-			layout.Rigid(u.hairline),
+			layout.Flexed(1, func(gtx C) D { return u.onCard(gtx, u.newIntentView(p)) }),
 			layout.Rigid(func(gtx C) D {
-				fill(gtx, u.p.Surface)
-				return inset(pad, gutter, u.composer(p))(gtx)
+				return layout.Inset{Left: paneGap, Right: paneGap, Bottom: paneGap}.Layout(gtx,
+					u.paneCard(true, inset(10, 12, u.composer(p))))
 			}),
 		)
 	}
 	s, ok := p.shownOf()
 	if !ok {
 		p.selected = ""
-		return u.projectView(gtx, p)
+		return u.onCard(gtx, func(gtx C) D { return u.projectView(gtx, p) })
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Flexed(1, func(gtx C) D {
@@ -713,6 +712,17 @@ func (u *UI) view(gtx C) D {
 				u.paneCard(true, inset(10, 12, u.composer(p))))
 		}),
 	)
+}
+
+// onCard lays w on one card filling the room, with the ground round it.
+func (u *UI) onCard(gtx C, w W) D {
+	return layout.UniformInset(paneGap).Layout(gtx, func(gtx C) D {
+		gtx.Constraints.Min = gtx.Constraints.Max
+		return u.paneCard(true, func(gtx C) D {
+			gtx.Constraints.Min = gtx.Constraints.Max
+			return w(gtx)
+		})(gtx)
+	})
 }
 
 // invalidate asks for a new frame, when there is a window to draw it in.
