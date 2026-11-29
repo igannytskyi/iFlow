@@ -467,6 +467,12 @@ func (r *Run) pack(u unit, here *estate.Repo, on []onto, budget int) estate.Pack
 		if d := here.TestsOutlined(u.scope, budget/8); d != "" {
 			p.Sections = append(p.Sections, estate.Section{Title: "The tests already beside yours — build on their helpers and fakes; do not write them again", Body: d})
 		}
+		// And one of them whole: how a test there sets up what it judges,
+		// which an outline does not say and a model otherwise works out
+		// by reading what the helpers are built on.
+		if d := here.TestExample(u.scope, budget/8); d != "" {
+			p.Sections = append(p.Sections, estate.Section{Title: "A test beside yours, whole — set up what you judge as it does, with the helpers it uses", Body: d})
+		}
 	}
 	if len(before) > 0 {
 		p.Sections = append(p.Sections, estate.Section{Title: "Written by the units before you — in your copy; read what you need",

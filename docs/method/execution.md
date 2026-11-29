@@ -93,6 +93,8 @@ Everything below fits one budget: 16000 tokens unless `IFLOW_PACK_TOKENS` says o
 | what earlier units wrote, by path | | | | ✓ | ✓ |
 | around them: signatures and names only | | | ✓ | ✓ | ✓ |
 
+A tests unit is handed the code its tests exercise as declared, the tests already beside its files by outline, and one of them whole: the test there that builds most on the helpers those tests declare. That is how a test in the folder sets up the state it judges, which an outline does not say; a test sets its state up the same way, and never drives the whole program — a fake model answering the program's own prompts, a service started to reach a screen — where a helper sets the state directly. The planner is shown the same example.
+
 A tests unit answers, besides its tests, with its part of the **test ledger**: each test it wrote, its file, and the criterion it judges. Its check holds the ledger to what it wrote; the ledger is kept in the execution document, and every later step that needs to know which test judges what reads it there (below, *What passes between the steps*).
 
 The author and the planner decide on the code, not on a guess at it: each is an agent that reads only (`harness.Study`). It is handed the estate's map and, for Go, an outline of the files the change works in — every type with its fields or methods, every function with what it calls — and asks the estate's graph where things are and what calls what, then reads the files its decision needs, before it answers with the specification or the plan. A model that holds no conversation is asked once, with what it is handed.

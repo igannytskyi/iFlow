@@ -54,7 +54,7 @@ type project struct {
 	// are being run against the framework as it is now: "" when not.
 	arbiters atomic.Pointer[string]
 
-	run  *remoteRun
+	run  carriedRun
 	live *workspace.Change // what the run has written so far
 	seen int               // steps seen when live was last read
 	// failed is what the service last said when asked about the run, for
