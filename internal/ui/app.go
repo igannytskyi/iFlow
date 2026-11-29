@@ -710,24 +710,19 @@ func (u *UI) view(gtx C) D {
 			inner := gtx
 			inner.Constraints = layout.Exact(gtx.Constraints.Max.Sub(image.Pt(2*g, 2*g)))
 			defer op.Offset(image.Pt(g, g)).Push(gtx.Ops).Pop()
-			// Three windows: the progress, small, its phases one line of
-			// steps, over the phase chosen; beside them what the task has
-			// cost. What the task waits on the person for stands over the
-			// progress, only while it waits.
-			left := func(gtx C) D {
-				var children []layout.FlexChild
-				if s.live && s.v.Question != "" {
-					children = append(children,
-						layout.Rigid(u.waitingBar(p, s)),
-						layout.Rigid(layout.Spacer{Height: paneGap}.Layout))
-				}
+			// The progress over the windows: its phases one line of steps,
+			// and, while the task waits on the person, what it waits for.
+			var children []layout.FlexChild
+			if s.live && s.v.Question != "" {
 				children = append(children,
-					layout.Rigid(u.paneCard(false, inset(8, 12, u.stepper(p, s)))),
-					layout.Rigid(layout.Spacer{Height: paneGap}.Layout),
-					layout.Flexed(1, u.paneCard(true, u.phaseView(p, s))))
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+					layout.Rigid(u.waitingBar(p, s)),
+					layout.Rigid(layout.Spacer{Height: paneGap}.Layout))
 			}
-			u.splitOf("costs", 340, 260, 640).layout(inner, u, left, u.paneCard(false, u.costsView(p, s)), true)
+			children = append(children,
+				layout.Rigid(u.paneCard(false, inset(3, 6, u.stepper(p, s)))),
+				layout.Rigid(layout.Spacer{Height: paneGap}.Layout),
+				layout.Flexed(1, func(gtx C) D { return u.taskWindows(gtx, p, s) }))
+			layout.Flex{Axis: layout.Vertical}.Layout(inner, children...)
 			return D{Size: gtx.Constraints.Max}
 		}),
 		layout.Rigid(func(gtx C) D {

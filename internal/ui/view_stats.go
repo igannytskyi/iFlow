@@ -177,21 +177,11 @@ func (u *UI) byAgent(p *project, s shown) W {
 
 // handedPanel is one handover read whole: what the framework gave an agent,
 // and nothing it did not.
-func (u *UI) handedPanel(p *project, s shown) []W {
-	closer := u.clicks.of("handed/close/" + p.path)
-	path := filepath.Join(s.c.Change.Dir, filepath.FromSlash(p.handedView))
+func (u *UI) handedRows(s shown, kept string) []W {
+	path := filepath.Join(s.c.Change.Dir, filepath.FromSlash(kept))
 	lines := u.docs.read(path)
 	text := strings.Join(lines, "\n")
-	head := func(gtx C) D {
-		if u.clicked(gtx, closer) {
-			p.handedView = ""
-		}
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Flexed(1, u.text(sizeSmall, u.p.Faint, "HANDED — "+p.handedView+" · "+tokens((len(text)+3)/4)+" tokens")),
-			layout.Rigid(func(gtx C) D {
-				return u.pressable(gtx, closer, false, 4, inset(3, 8, u.text(sizeSmall, u.p.Muted, "close ×")))
-			}))
-	}
+	head := u.text(sizeSmall, u.p.Faint, "HANDED — "+tokens((len(text)+3)/4)+" tokens, word for word")
 	if len(lines) == 0 {
 		return []W{head, u.text(sizeSmall, u.p.Faint, "not kept: work carried before handovers were kept")}
 	}

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/igannytskyi/iflow/internal/flow"
@@ -83,11 +84,11 @@ func TestTabsAreKeptBetweenSessions(t *testing.T) {
 	}
 }
 
-// A phase's window keeps what it produced apart from what its agents did:
-// a click on an artifact, given as the person's, opens it to read in a tab
-// of its own beside the work; the work's tab shows the work again, and an
-// artifact's tab closed shows the one before it.
-func TestAnArtifactOpensInATabOfItsOwn(t *testing.T) {
+// What a phase produced and what its agents did are windows apart: a click
+// on an artifact, given as the person's, opens it in a window of its own;
+// another artifact is shown in that same window; and the windows answer
+// their controls — split, maximise and restore, close.
+func TestArtifactsOpenInAWindowOfTheirOwn(t *testing.T) {
 	u := testUI(t, nil, exampleDir(t))
 	p := u.cur
 	waitFor(t, "the gate", func() bool { return p.checkedCount() == len(p.ws.Changes) })
@@ -95,37 +96,55 @@ func TestAnArtifactOpensInATabOfItsOwn(t *testing.T) {
 	held(p).show(c.Change.Dir, c)
 	p.area = 1
 	draw(u)
-	var first, second *workspace.Item
-	for _, it := range c.InArea(1) {
-		if first == nil {
-			first = it
-		} else if second == nil {
-			second = it
+	ws := u.windowsOf(p)
+	kinds := func() []winKind {
+		var out []winKind
+		for _, w := range ws.root.leaves() {
+			out = append(out, w.kind)
 		}
+		return out
 	}
-	if first == nil || second == nil {
+	if got := kinds(); !slices.Equal(got, []winKind{winPhase, winWork, winCosts}) {
+		t.Fatalf("a task opens in windows %v", got)
+	}
+	items := c.InArea(1)
+	if len(items) < 2 {
 		t.Fatal("the example's first phase produced less than two artifacts")
 	}
 	open := func(it *workspace.Item) {
 		u.clicks.of("item/" + p.path + "/" + it.Kind + "/" + it.ID).Click()
 		draw(u)
 	}
-	open(first)
-	open(second)
-	if p.item != second || len(p.views) != 2 {
-		t.Fatalf("two artifacts opened are %d tabs, %v on view", len(p.views), p.item)
+	open(items[0])
+	open(items[1])
+	var art *window
+	for _, w := range ws.root.leaves() {
+		if w.kind == winArtifact {
+			if art != nil {
+				t.Fatal("a second artifact opened a second window")
+			}
+			art = w
+		}
 	}
-	u.clicks.of("phase/tab/" + p.path + "/work").Click()
-	draw(u)
-	if p.item != nil {
-		t.Error("the work's tab did not show the work")
+	if art == nil || art.item != items[1] {
+		t.Fatalf("the artifact clicked is not in a window of its own: %v", kinds())
 	}
-	u.clicks.of("phase/tab/" + p.path + "/" + second.Kind + "/" + second.ID).Click()
-	draw(u)
-	u.clicks.of("phase/tab/close/" + p.path + "/" + second.Kind + "/" + second.ID).Click()
-	draw(u)
-	if len(p.views) != 1 || p.item != first {
-		t.Errorf("closing the tab on view left %d tabs, %v on view", len(p.views), p.item)
+	press := func(w *window, control string) {
+		u.clicks.of(winKey(p, w) + control).Click()
+		draw(u)
+	}
+	press(art, "max")
+	if ws.maxed != art {
+		t.Error("maximise did not show the window alone")
+	}
+	press(art, "max")
+	press(art, "right")
+	if len(ws.root.leaves()) != 5 {
+		t.Errorf("split right made %d windows", len(ws.root.leaves()))
+	}
+	press(art, "close")
+	if slices.Contains(ws.root.leaves(), art) || len(ws.root.leaves()) != 4 {
+		t.Errorf("close left %v", kinds())
 	}
 }
 
