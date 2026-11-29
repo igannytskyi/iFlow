@@ -12,65 +12,6 @@ import (
 	"github.com/igannytskyi/iflow/internal/workspace"
 )
 
-// phaseRows is what a phase holds: for the first, the specification whole
-// with what the person answers it; for each, what it did, step by step,
-// what it produced, the reviews of it and the method's record.
-func (u *UI) phaseRows(p *project, s shown, n int) []W {
-	var body []W
-	if n == 1 {
-		body = append(body, u.specBlock(p, s)...)
-	}
-	if s.live {
-		for _, st := range s.v.Steps {
-			if st.Area != n {
-				continue
-			}
-			c := u.p.Muted
-			if st.Bad {
-				c = u.p.Fail
-			}
-			body = append(body, func(gtx C) D {
-				return layout.Flex{Gap: gtx.Dp(10)}.Layout(gtx,
-					layout.Rigid(u.mono(sizeSmall, u.p.Faint, st.At.Format("15:04:05"))),
-					layout.Flexed(1, u.text(sizeSmall, c, st.Text)),
-				)
-			})
-		}
-	}
-	if s.c != nil {
-		dir := s.c.Change.Dir
-		switch n {
-		case 1:
-			body = append(body, u.reviews(dir, "specification")...)
-			for _, it := range s.c.Items {
-				if it.Kind == "Specification" {
-					body = append(body, u.text(sizeSmall, u.p.Muted, u.className(it.Field("Default class"))))
-				}
-			}
-		case 2:
-			body = append(body, u.content(p, s, 2)...)
-			body = append(body, u.reviews(dir, "plan")...)
-		default:
-			body = append(body, u.content(p, s, n)...)
-		}
-		if n == 5 && s.live && s.v.Question != "" {
-			body = append(body, u.waitingBar(p, s))
-		}
-	}
-	var items []W
-	if s.c != nil {
-		for _, it := range s.c.InArea(n) {
-			items = append(items, u.itemRow(p, it))
-		}
-	}
-	if len(items) > 0 {
-		body = append(body, u.text(sizeSmall, u.p.Faint, "THE RECORD — open an object to see every cell"), box(u.p.Surface, u.p.Line, 8, 4, column(0, items...)))
-	} else if s.status[n] == flow.Idle && n != 1 {
-		body = append(body, u.text(sizeSmall, u.p.Faint, "not reached"))
-	}
-	return body
-}
-
 // areaTimes is when an area of a live run began and, if it has, ended.
 func areaTimes(v flow.View, n int) (time.Time, time.Time) {
 	var first, last time.Time

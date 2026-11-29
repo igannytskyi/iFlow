@@ -14,21 +14,14 @@ import (
 	"github.com/igannytskyi/iflow/internal/workspace"
 )
 
-// statsRows is what a task has cost, in a few lines, and, where one is
-// open, the handover or the object beside it; with no task, what the
-// project has cost.
+// statsRows is what a task has cost, in a few lines; with no task, what
+// the project has cost.
 func (u *UI) statsRows(p *project, s shown, ok bool) []W {
 	var body []W
 	if ok {
 		body = append(body, u.taskStats(p, s)...)
 	}
 	switch {
-	case p.handedView != "" && s.c != nil:
-		body = append(body, u.hairline)
-		body = append(body, u.handedPanel(p, s)...)
-	case p.item != nil && s.c != nil:
-		body = append(body, u.hairline)
-		body = append(body, u.objectPanel(p, s)...)
 	case !ok:
 		// No task is chosen: what the whole project has cost.
 		body = append(body, u.projectStats(p)...)
@@ -219,20 +212,6 @@ func (u *UI) meter(share float64) W {
 		}
 		return D{Size: image.Pt(w, h)}
 	}
-}
-
-func (u *UI) objectPanel(p *project, s shown) []W {
-	closer := u.clicks.of("object/close/" + p.path)
-	return append([]W{func(gtx C) D {
-		if u.clicked(gtx, closer) {
-			p.item = nil
-		}
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Flexed(1, u.text(sizeSmall, u.p.Faint, "OBJECT")),
-			layout.Rigid(func(gtx C) D {
-				return u.pressable(gtx, closer, false, 4, inset(3, 8, u.text(sizeSmall, u.p.Muted, "close ×")))
-			}))
-	}}, u.itemDetail(p, s.c, p.item)...)
 }
 
 func (u *UI) projectStats(p *project) []W {
