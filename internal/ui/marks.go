@@ -2,32 +2,141 @@ package ui
 
 import (
 	"cmp"
+	"fmt"
 	"image"
 	"strings"
 	"time"
 
 	"gioui.org/font"
+	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
+	"gioui.org/text"
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 
+	"github.com/igannytskyi/iflow/internal/artifact"
 	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/harness"
 )
 
-// stepName is a phase's name: cut to its width, heavier for the phase
-// shown.
-func (u *UI) stepName(chosen bool, fg colorNRGBA, name string) W {
-	if chosen {
-		return func(gtx C) D {
-			l := material.Label(u.th, sizeSmall, name)
-			l.Color, l.MaxLines, l.Font.Weight = fg, 1, font.SemiBold
-			return l.Layout(gtx)
+// stepper is the path as one line of its six areas, as a modern
+// progress of steps draws it: a mark for each — done, at work, waiting
+// for the person, stopped, not yet — on one track that fills as the areas
+// are crossed, each named under its mark with what it took and cost.
+// Choosing one opens it below. In a narrow pane only the area chosen is
+// named; the marks still say how each stands.
+func (u *UI) stepper(p *project, s shown) W {
+	return func(gtx C) D {
+		narrow := gtx.Constraints.Max.X < gtx.Dp(6*stepMin)
+		var children []layout.FlexChild
+		for n := 1; n <= 6; n++ {
+			children = append(children, layout.Flexed(1, u.step(p, s, n, narrow)))
 		}
+		return layout.Flex{}.Layout(gtx, children...)
 	}
-	return u.oneLine(sizeSmall, fg, name)
+}
+
+// stepMin is the narrowest a step is drawn with its name.
+const stepMin = 62
+
+// step is one area on the stepper.
+func (u *UI) step(p *project, s shown, n int, narrow bool) W {
+	return func(gtx C) D {
+		btn := u.clicks.of(fmt.Sprintf("graph/%s/%d", p.path, n))
+		if u.clicked(gtx, btn) {
+			p.area = n
+		}
+		status := s.status[n]
+		chosen := u.phaseOf(p, s) == n
+		mine := inArea(s.costs, n)
+		spent := 0.0
+		for _, c := range mine {
+			spent += c.CostUSD
+		}
+		took := ""
+		if s.live {
+			if first, last := areaTimes(s.v, n); !first.IsZero() {
+				took = elapsed(last.Sub(first).Milliseconds())
+			}
+		} else if ms := artifact.Total(mine).ElapsedMS; ms > 0 {
+			took = elapsed(ms)
+		}
+		var meta []string
+		if took != "" {
+			meta = append(meta, took)
+		}
+		if spent > 0 {
+			meta = append(meta, money(spent))
+		}
+		return btn.Layout(gtx, func(gtx C) D {
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			w := gtx.Constraints.Max.X
+			mark := gtx.Dp(14)
+			track := max(gtx.Dp(1.5), 1)
+			// The track: from the left edge to the right, through the mark,
+			// filled up to where the areas have been crossed.
+			left, right := u.p.Line, u.p.Line
+			if n > 1 && s.status[n-1] == flow.Done {
+				left = u.p.OK
+			}
+			if status == flow.Done {
+				right = u.p.OK
+			}
+			y := mark/2 - track/2
+			if n > 1 {
+				paint.FillShape(gtx.Ops, left, clip.Rect(image.Rect(0, y, w/2, y+track)).Op())
+			}
+			if n < 6 {
+				paint.FillShape(gtx.Ops, right, clip.Rect(image.Rect(w/2, y, w, y+track)).Op())
+			}
+			st := op.Offset(image.Pt(w/2-mark/2, 0)).Push(gtx.Ops)
+			u.stepMark(gtx, status, mark)
+			st.Pop()
+			// The name under the mark, and what the area took and cost.
+			fg := u.p.Muted
+			if chosen {
+				fg = u.p.Text
+			}
+			a := u.model.Area(n)
+			var lines []W
+			// Named by its first word, as a step is: the whole name heads
+			// the area below once it is chosen.
+			if !narrow || chosen {
+				name, _, _ := strings.Cut(a.Name, " ")
+				lines = append(lines, u.centredLine(fg, name, chosen))
+				if len(meta) > 0 && !narrow {
+					lines = append(lines, u.centredLine(u.p.Faint, strings.Join(meta, " · "), false))
+				}
+			}
+			st = op.Offset(image.Pt(0, mark+gtx.Dp(6))).Push(gtx.Ops)
+			below := gtx
+			below.Constraints.Min.Y = 0
+			d := column(1, lines...)(below)
+			st.Pop()
+			h := mark + gtx.Dp(6) + d.Size.Y
+			if chosen {
+				// The area open below is underlined.
+				paint.FillShape(gtx.Ops, u.p.Text, clip.Rect(image.Rect(w/2-gtx.Dp(12), h+gtx.Dp(4), w/2+gtx.Dp(12), h+gtx.Dp(6))).Op())
+			}
+			return D{Size: image.Pt(w, h+gtx.Dp(8))}
+		})
+	}
+}
+
+// centredLine is one line in the middle of the width it is given, cut to
+// it, heavier where strong.
+func (u *UI) centredLine(c colorNRGBA, s string, strong bool) W {
+	return func(gtx C) D {
+		l := material.Label(u.th, sizeSmall, s)
+		l.Color, l.MaxLines, l.Alignment = c, 1, text.Middle
+		if strong {
+			l.Font.Weight = font.SemiBold
+		}
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		return l.Layout(gtx)
+	}
 }
 
 // stepMark is how an area stands, as a mark size pixels across: a filled
