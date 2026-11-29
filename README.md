@@ -77,6 +77,8 @@ iflow desk ~/code/my-project            # opens the window with that project in 
 
 `iflow desk` with no project opens the projects it remembers from last time, or the examples that come with the framework when there are none. More projects are added with **+** beside *Projects* in the window, and are remembered. If `iflow` is not found, run it as `./bin/iflow desk`.
 
+The window is laid out as a terminal of panes: each task opened is a tab across its top, naming it, its project and how it stands (turning while it works, `!` where it waits for you), and the Dock's badge counts the tasks waiting for you. Under a tab the task is in titled panes — the path, a unit's agent, what a unit changed (its diff), the costs, the conversation — each switched, split, maximised or closed from its title. The keys: ⌘D splits the focused pane right, ⇧⌘D below; ⇧⌘Enter maximises it; ⌘W closes it (the last pane, its tab); ⌘] and ⌘[ move to the next pane and the one before, ⌥⌘ and an arrow to the nearest that way; ⌃Tab and ⌃⇧Tab move along the tabs; ⌘1…⌘9 choose a project, ⌘N a new intent. The tabs and the panes are kept, and the window opens on them as they were left.
+
 In the window:
 
 - **+ New intent** under a project, or Cmd/Ctrl+N: type what should change, Enter starts it; the specification waits for you to accept it or send it back.

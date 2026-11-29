@@ -8,6 +8,7 @@ import (
 
 	"gioui.org/gesture"
 	"gioui.org/io/event"
+	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -69,6 +70,62 @@ type panes struct {
 	root   *tile
 	maxed  *pane
 	nextID int
+	// focus is the pane the keys act on: the one last clicked or moved to.
+	focus int
+	// rects is where each pane was last laid, by its id, in the panes'
+	// own frame: what moving the focus by direction goes by.
+	rects map[int]image.Rectangle
+}
+
+// focused is the pane the keys act on: the one focused, or the first.
+func (ps *panes) focused() *pane {
+	leaves := ps.root.leaves()
+	if ps.maxed != nil {
+		return ps.maxed
+	}
+	for _, p := range leaves {
+		if p.id == ps.focus {
+			return p
+		}
+	}
+	return leaves[0]
+}
+
+// cycle moves the focus to the next pane, or the one before, in reading
+// order.
+func (ps *panes) cycle(by int) {
+	leaves := ps.root.leaves()
+	i := slices.Index(leaves, ps.focused())
+	ps.focus = leaves[(i+by+len(leaves))%len(leaves)].id
+}
+
+// toward moves the focus to the nearest pane in a direction — dx, dy of
+// -1, 0 or 1 — from the focused one, as the panes were last laid.
+func (ps *panes) toward(dx, dy int) {
+	from, ok := ps.rects[ps.focused().id]
+	if !ok {
+		return
+	}
+	c := from.Min.Add(from.Max).Div(2)
+	best, bestD := 0, 0
+	for id, r := range ps.rects {
+		if id == ps.focused().id {
+			continue
+		}
+		// Beyond the focused pane's edge, in the direction asked.
+		if dx > 0 && r.Min.X < from.Max.X || dx < 0 && r.Max.X > from.Min.X ||
+			dy > 0 && r.Min.Y < from.Max.Y || dy < 0 && r.Max.Y > from.Min.Y {
+			continue
+		}
+		o := r.Min.Add(r.Max).Div(2).Sub(c)
+		d := o.X*o.X + o.Y*o.Y
+		if best == 0 || d < bestD {
+			best, bestD = id, d
+		}
+	}
+	if best != 0 {
+		ps.focus = best
+	}
 }
 
 func (ps *panes) leaf(kind paneKind) *tile {
@@ -190,7 +247,9 @@ func (u *UI) panesOf(p *project) *panes {
 	key := p.selected
 	ps, ok := p.panes[key]
 	if !ok {
-		ps = defaultPanes()
+		if ps = u.keptPanes(p.path, key); ps == nil {
+			ps = defaultPanes()
+		}
 		p.panes[key] = ps
 	}
 	return ps
@@ -200,15 +259,17 @@ func (u *UI) panesOf(p *project) *panes {
 func (u *UI) taskPanes(gtx C, p *project, s shown) D {
 	ps := u.panesOf(p)
 	fill(gtx, u.p.Bg)
+	ps.rects = map[int]image.Rectangle{}
 	if ps.maxed != nil {
-		return u.paneFrame(gtx, p, s, ps, ps.maxed)
+		return u.paneFrame(gtx, p, s, ps, ps.maxed, image.Point{})
 	}
-	return u.tileLayout(gtx, p, s, ps, ps.root)
+	return u.tileLayout(gtx, p, s, ps, ps.root, image.Point{})
 }
 
-func (u *UI) tileLayout(gtx C, p *project, s shown, ps *panes, t *tile) D {
+// tileLayout lays t out at origin, in the panes' own frame.
+func (u *UI) tileLayout(gtx C, p *project, s shown, ps *panes, t *tile, origin image.Point) D {
 	if t.pane != nil {
-		return u.paneFrame(gtx, p, s, ps, t.pane)
+		return u.paneFrame(gtx, p, s, ps, t.pane, origin)
 	}
 	horizontal := t.axis == layout.Horizontal
 	along := func(pt image.Point) int {
@@ -238,6 +299,8 @@ func (u *UI) tileLayout(gtx C, p *project, s shown, ps *panes, t *tile) D {
 			if total > 0 {
 				t.ratio = min(max(t.start+(pos-t.from)/float32(total), 0.15), 0.85)
 			}
+		case pointer.Release:
+			u.acted = true // the division moved: kept with the rest
 		}
 	}
 	h := gtx.Dp(handle)
@@ -257,7 +320,7 @@ func (u *UI) tileLayout(gtx C, p *project, s shown, ps *panes, t *tile) D {
 	}
 	ag := gtx
 	ag.Constraints = layout.Exact(size(first))
-	u.tileLayout(ag, p, s, ps, t.a)
+	u.tileLayout(ag, p, s, ps, t.a, origin)
 
 	st := op.Offset(offset(first)).Push(gtx.Ops)
 	bar := image.Rectangle{Max: size(h)}
@@ -285,7 +348,7 @@ func (u *UI) tileLayout(gtx C, p *project, s shown, ps *panes, t *tile) D {
 	st = op.Offset(offset(first + h)).Push(gtx.Ops)
 	bg := gtx
 	bg.Constraints = layout.Exact(size(second))
-	u.tileLayout(bg, p, s, ps, t.b)
+	u.tileLayout(bg, p, s, ps, t.b, origin.Add(offset(first+h)))
 	st.Pop()
 	return D{Size: gtx.Constraints.Max}
 }
@@ -297,8 +360,27 @@ func paneKey(p *project, pn *pane) string {
 
 // paneFrame is one pane: its title — the kinds it can show, the unit it
 // shows, and split, maximise and close — over what it shows.
-func (u *UI) paneFrame(gtx C, p *project, s shown, ps *panes, pn *pane) D {
+func (u *UI) paneFrame(gtx C, p *project, s shown, ps *panes, pn *pane, origin image.Point) D {
 	key := paneKey(p, pn)
+	size := gtx.Constraints.Max
+	ps.rects[pn.id] = image.Rectangle{Min: origin, Max: origin.Add(size)}
+	// A press anywhere in the pane focuses it, and still reaches what it
+	// was on.
+	for {
+		e, ok := gtx.Event(pointer.Filter{Target: pn, Kinds: pointer.Press})
+		if !ok {
+			break
+		}
+		if e, ok := e.(pointer.Event); ok && e.Kind == pointer.Press {
+			ps.focus = pn.id
+		}
+	}
+	pass := pointer.PassOp{}.Push(gtx.Ops)
+	area := clip.Rect{Max: size}.Push(gtx.Ops)
+	event.Op(gtx.Ops, pn)
+	area.Pop()
+	pass.Pop()
+	focused := ps.focused() == pn && len(ps.root.leaves()) > 1
 	control := func(name, label string, act func()) W {
 		btn := u.clicks.of(key + name)
 		if u.clicked(gtx, btn) {
@@ -347,11 +429,24 @@ func (u *UI) paneFrame(gtx C, p *project, s shown, ps *panes, pn *pane) D {
 		})(gtx)
 	}
 	body := func(gtx C) D { return u.paneBody(gtx, p, s, pn, key) }
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(title),
 		layout.Rigid(u.hairline),
 		layout.Flexed(1, body),
 	)
+	if focused {
+		// The pane the keys act on has its edges in accent, as a terminal
+		// of panes marks the active one.
+		w := max(gtx.Dp(1.5), 1)
+		r := image.Rectangle{Max: size}
+		for _, edge := range []image.Rectangle{
+			{Max: image.Pt(r.Max.X, w)}, {Min: image.Pt(0, r.Max.Y-w), Max: r.Max},
+			{Max: image.Pt(w, r.Max.Y)}, {Min: image.Pt(r.Max.X-w, 0), Max: r.Max},
+		} {
+			paint.FillShape(gtx.Ops, u.p.Accent, clip.Rect(edge).Op())
+		}
+	}
+	return dims
 }
 
 // paneBody is what the pane shows.
@@ -520,4 +615,53 @@ func (u *UI) diffColors(l string) (bg, fg colorNRGBA) {
 		return u.p.FailSoft, u.p.Fail
 	}
 	return colorNRGBA{}, u.p.Text
+}
+
+// paneKey acts on the focused pane of the task on view, by the keys of a
+// terminal of panes: ⌘D splits it right and ⇧⌘D below, ⇧⌘Enter maximises
+// or restores it, ⌘W closes it, ⌘] and ⌘[ move to the next pane and the
+// one before, ⌥⌘ and an arrow to the nearest that way. It reports whether
+// the key was one of these, with a task on view.
+func (u *UI) paneKey(e key.Event) bool {
+	p := u.cur
+	if p == nil || u.preferring || !inTask(p) {
+		return false
+	}
+	ps := u.panesOf(p)
+	id := ps.focused().id
+	shift, alt := e.Modifiers.Contain(key.ModShift), e.Modifiers.Contain(key.ModAlt)
+	switch {
+	case alt && e.Name == key.NameLeftArrow:
+		ps.toward(-1, 0)
+	case alt && e.Name == key.NameRightArrow:
+		ps.toward(1, 0)
+	case alt && e.Name == key.NameUpArrow:
+		ps.toward(0, -1)
+	case alt && e.Name == key.NameDownArrow:
+		ps.toward(0, 1)
+	case alt:
+		return false
+	case e.Name == "D" && shift:
+		ps.split(id, layout.Vertical)
+		ps.focus = ps.nextID
+	case e.Name == "D":
+		ps.split(id, layout.Horizontal)
+		ps.focus = ps.nextID
+	case (e.Name == key.NameReturn || e.Name == key.NameEnter) && shift:
+		ps.maximise(id)
+	case e.Name == "W" && !shift:
+		if len(ps.root.leaves()) > 1 {
+			ps.close(id)
+		} else {
+			// The last pane closes the tab, as a terminal's last pane does.
+			u.closeTab(tab{p.path, p.selected})
+		}
+	case e.Name == "]" && !shift:
+		ps.cycle(1)
+	case e.Name == "[" && !shift:
+		ps.cycle(-1)
+	default:
+		return false
+	}
+	return true
 }
