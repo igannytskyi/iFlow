@@ -150,19 +150,19 @@ func (u *UI) composer(p *project) W {
 			hint = "A task is running in " + p.name + " — wait for it to end, or stop it, before the next."
 		}
 		button := func(gtx C) D {
-			return u.pressable(gtx, send, false, 8, box(u.p.Accent, colorNRGBA{}, 8, 0, inset(9, 18, u.strong(sizeBody, u.p.Surface, label))))
+			return u.pressable(gtx, send, false, 8, box(u.p.Accent, colorNRGBA{}, 8, 0, inset(6, 12, u.strong(sizeSmall, u.p.Surface, label))))
 		}
 		if busy {
 			button = func(gtx C) D {
-				return u.pressable(gtx, stop, false, 8, box(u.p.FailSoft, colorNRGBA{}, 8, 0, inset(9, 18, u.strong(sizeBody, u.p.Fail, "Stop"))))
+				return u.pressable(gtx, stop, false, 8, box(u.p.FailSoft, colorNRGBA{}, 8, 0, inset(6, 12, u.strong(sizeSmall, u.p.Fail, "Stop"))))
 			}
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(u.conversation(p)),
 			layout.Rigid(func(gtx C) D {
-				return layout.Flex{Alignment: layout.End, Gap: gtx.Dp(10)}.Layout(gtx,
+				return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(10)}.Layout(gtx,
 					layout.Rigid(u.modes(p, key)),
-					layout.Flexed(1, box(u.p.Surface, u.p.Line, 8, 10, func(gtx C) D {
+					layout.Flexed(1, box(u.p.Surface, u.p.Line, 8, 8, func(gtx C) D {
 						gtx.Constraints.Min.X = gtx.Constraints.Max.X
 						e := material.Editor(u.th, ed, hint)
 						e.TextSize = sizeBody
