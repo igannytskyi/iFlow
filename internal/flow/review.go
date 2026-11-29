@@ -121,6 +121,8 @@ Judge each unit as its agent will need it:
 - Is the order right: does each unit have what it relies on from the units before it, and leave the estate building? A unit that uses a type or function another unit provides must come after it; two units defining the same name is blocking.
 - Is any unit too large for one agent in one answer, or split where it should not be?
 
+The plan is held to rules the framework checks, and a finding never asks it to break one: each new test file is written by exactly one tests unit, the tests units before the code units; a code unit writes only files of the specification's scope, a tests unit only its new test files; every name a unit provides is declared once. A tests unit too large is answered by more test files, not by two units on one file.
+
 ` + reviewForm
 
 // reviewed asks a reviewing agent about a document and keeps what it said

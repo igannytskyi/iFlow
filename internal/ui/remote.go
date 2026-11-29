@@ -124,20 +124,60 @@ type carried struct {
 // overhear asks the service, now and every few seconds, for the runs it
 // carries, and watches each the window does not hold yet; intake gives it
 // a project. A window shows every run the service carries, not only those
-// it started.
-func (u *UI) overhear() {
+// it started. When the service ends — a new build replaced it — the window
+// connects to the one after it, which carries the runs on.
+func (u *UI) overhear(c *service.Client, connect func(func(string)) (*service.Client, error)) {
 	for {
-		u.listRuns()
+		u.listRuns(c)
 		select {
 		case <-u.ctx.Done():
 			return
+		case <-c.Done():
+			for {
+				select {
+				case <-u.ctx.Done():
+					return
+				case <-time.After(time.Second):
+				}
+				if next, err := connect(u.moved); err == nil {
+					c = next
+					break
+				}
+			}
+			select {
+			case u.redialed <- c:
+				u.invalidate()
+			case <-u.ctx.Done():
+				return
+			}
 		case <-time.After(3 * time.Second):
 		}
 	}
 }
 
-func (u *UI) listRuns() {
-	runs, err := u.client.Runs(u.ctx)
+// takeRedialed takes, on the frame's goroutine, a connection made anew:
+// the runs held through the old one that had not finished are let go, and
+// the service after it, which carries them on, is asked for them again.
+func (u *UI) takeRedialed() {
+	var c *service.Client
+	select {
+	case c = <-u.redialed:
+	default:
+		return
+	}
+	u.client, u.serviceErr = c, ""
+	u.runsMu.Lock()
+	for id, p := range u.runOf {
+		if p.run != nil && !p.run.View().Finished {
+			p.run = nil
+		}
+		delete(u.runOf, id)
+	}
+	u.runsMu.Unlock()
+}
+
+func (u *UI) listRuns(c *service.Client) {
+	runs, err := c.Runs(u.ctx)
 	if err != nil {
 		return
 	}
@@ -149,7 +189,7 @@ func (u *UI) listRuns() {
 		if held || r.Finished || r.Project == "" {
 			continue
 		}
-		if err := u.client.Watch(u.ctx, r.Run); err != nil {
+		if err := c.Watch(u.ctx, r.Run); err != nil {
 			continue
 		}
 		found = append(found, carried{run: r, name: filepath.Base(r.Project)})
@@ -157,7 +197,7 @@ func (u *UI) listRuns() {
 	if len(found) == 0 {
 		return
 	}
-	if ps, err := u.client.Projects(u.ctx); err == nil {
+	if ps, err := c.Projects(u.ctx); err == nil {
 		for i := range found {
 			if j := slices.IndexFunc(ps, func(p protocol.Project) bool { return p.Path == found[i].run.Project }); j >= 0 {
 				found[i].name = ps[j].Name

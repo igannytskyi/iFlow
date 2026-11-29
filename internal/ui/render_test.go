@@ -83,6 +83,14 @@ func (p *painter) paint(u *UI, name string) {
 
 func testUI(t *testing.T, cfg *flow.Config, projects ...string) *UI {
 	t.Helper()
+	u, _ := testUIServed(t, cfg, projects...)
+	return u
+}
+
+// testUIServed is testUI, with the socket its service listens at: "" with
+// no service.
+func testUIServed(t *testing.T, cfg *flow.Config, projects ...string) (*UI, string) {
+	t.Helper()
 	m, err := method.Load(iflow.Texts)
 	if err != nil {
 		t.Fatal(err)
@@ -92,6 +100,7 @@ func testUI(t *testing.T, cfg *flow.Config, projects ...string) *UI {
 	t.Cleanup(cancel)
 	s := &settings{Widths: map[string]float32{}, path: filepath.Join(t.TempDir(), "desk.json")}
 	o := Options{Model: m, Gate: gate.New(est), Parallel: 2, Projects: projects, Flow: cfg}
+	socket := ""
 	if cfg != nil {
 		// The runs are carried by a service of the test's own, as the
 		// window's are by the person's.
@@ -100,7 +109,7 @@ func testUI(t *testing.T, cfg *flow.Config, projects ...string) *UI {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { os.RemoveAll(dir) })
-		socket := filepath.Join(dir, "s.sock")
+		socket = filepath.Join(dir, "s.sock")
 		l, err := service.Listen(ctx, socket)
 		if err != nil {
 			t.Fatal(err)
@@ -115,7 +124,7 @@ func testUI(t *testing.T, cfg *flow.Config, projects ...string) *UI {
 	u := newUI(ctx, o, s)
 	u.post = func(context.Context, string, string) error { return nil } // a test posts nothing to the desktop
 	u.setTheme(os.Getenv("IFLOW_DARK") != "")
-	return u
+	return u, socket
 }
 
 func waitFor(t *testing.T, what string, done func() bool) {

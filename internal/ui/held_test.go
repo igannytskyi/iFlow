@@ -20,6 +20,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/gate"
 	"github.com/igannytskyi/iflow/internal/harness"
 	"github.com/igannytskyi/iflow/internal/protocol"
+	"github.com/igannytskyi/iflow/internal/service"
 )
 
 // This file is how a test puts the window in a state of a run: the run is
@@ -207,4 +208,59 @@ func TestARunStartedElsewhereIsShown(t *testing.T) {
 		t.Error("the run is not held as the project's: what it moves would not be told")
 	}
 	waitFor(t, "the run's view", func() bool { v, ok := p.view(); return ok && v.Statement != "" })
+}
+
+// When the service the window speaks to ends — a new build replaced it —
+// the window connects to the one after it, and shows the runs that one
+// carries.
+func TestTheWindowFollowsTheServiceThatReplacedIt(t *testing.T) {
+	est := estate.NewLocal()
+	cfg := flow.Config{Model: cannedModel{}, Executor: cannedExecutor{}, Estate: est, Gate: gate.New(est), Person: "a test"}
+	// Made before the service after it, so that it is removed after that
+	// service has ended (cleanups run last first).
+	elsewhere := filepath.Join(t.TempDir(), "greet")
+	if err := os.MkdirAll(elsewhere, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	u, socket := testUIServed(t, &cfg, exampleDir(t))
+	ctx := context.Background()
+	old := u.client
+	if _, err := old.Shutdown(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Gone(ctx, socket, 10*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	sctx, stop := context.WithCancel(ctx)
+	t.Cleanup(stop)
+	l, err := service.Listen(sctx, socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		_ = service.New(sctx, service.Config{Maker: service.FlowMaker{Config: func() flow.Config { return cfg }}, Person: "a test"}).Serve(sctx, l)
+	}()
+	waitFor(t, "the window to speak to the new service", func() bool { draw(u); return u.client != old })
+
+	next, err := service.Dial(ctx, socket, "another screen", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Ended before the run's folder is removed, its run with it: a run
+	// stopped writes that it stopped.
+	t.Cleanup(func() {
+		_, _ = next.Shutdown(ctx, false)
+		_ = service.Gone(ctx, socket, 30*time.Second)
+		next.Close()
+	})
+	if _, err := next.Start(ctx, protocol.StartParams{Project: elsewhere, Statement: "make it possible to shout"}); err != nil {
+		t.Fatal(err)
+	}
+	// Shown, and waiting for the person: it writes nothing more.
+	waitFor(t, "the new service's run", func() bool {
+		draw(u)
+		return slices.ContainsFunc(u.projects, func(p *project) bool {
+			return p.path == elsewhere && p.run != nil && p.run.View().Question != ""
+		})
+	})
 }

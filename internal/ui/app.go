@@ -64,11 +64,14 @@ type UI struct {
 	cur        *project
 	preferring bool // the settings are open in place of a project
 
-	adding widget.Editor  // a project's path, typed when no folder chooser can be called
-	typing bool           // the path field is shown
-	chosen chan chosen    // what the system's folder chooser answered
-	tabs   []tab          // the tasks open, in the order they were opened
-	found  chan []carried // runs the service carries that the window did not start
+	adding widget.Editor // a project's path, typed when no folder chooser can be called
+	typing bool          // the path field is shown
+	chosen chan chosen   // what the system's folder chooser answered
+	tabs   []tab         // the tasks open, in the order they were opened
+	// redialed is a connection made anew to a service that replaced the
+	// one the window spoke to, for the frame to take.
+	redialed chan *service.Client
+	found    chan []carried // runs the service carries that the window did not start
 
 	clicks clicks
 	// acted is set when anything a person did this frame changed what is to
@@ -118,9 +121,9 @@ func newUI(ctx context.Context, o Options, s *settings) *UI {
 			u.client, u.serviceErr = c, ""
 		}
 	}
-	u.found = make(chan []carried, 1)
+	u.found, u.redialed = make(chan []carried, 1), make(chan *service.Client, 1)
 	if u.client != nil {
-		go u.overhear()
+		go u.overhear(u.client, o.Connect)
 	}
 	u.chosen = make(chan chosen, 1)
 	u.setTheme(s.Dark)
@@ -180,6 +183,7 @@ func Run(ctx context.Context, o Options) error {
 // intake starts reading again every project that went stale and takes in
 // what was read, and reports whether any task is running.
 func (u *UI) intake() (running bool) {
+	u.takeRedialed()
 	u.takeCarried()
 	for _, p := range u.projects {
 		if p.stale.Swap(false) {
