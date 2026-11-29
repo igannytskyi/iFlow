@@ -208,6 +208,7 @@ func (o Oneshot) Run(ctx context.Context, t Task, emit func(Event)) (Result, err
 		attempts = 3
 	}
 	res := Result{Terminal: Exhausted}
+	var cut []string // what was kept of files the answers stopped in the middle of
 	var last []written
 	var said string
 	for n := 1; n <= attempts; n++ {
@@ -268,6 +269,18 @@ func (o Oneshot) Run(ctx context.Context, t Task, emit func(Event)) (Result, err
 				}
 			}
 			dst := filepath.Join(t.Workspace, filepath.FromSlash(f.path))
+			if f.cut && f.edits == nil {
+				// What was written before the answer stopped is kept, not
+				// thrown away: the next attempt, or the agent after, goes on
+				// from where it stops.
+				if kept := keepCut(dst, f.content); kept > 0 {
+					note := fmt.Sprintf("%s was cut off at line %d, where the answer stopped at the most a model may write at once; what was written is in the workspace: go on from where it stops, with EDIT blocks, rather than write it again", f.path, kept)
+					emit(Event{At: time.Now(), Kind: Refused, Tool: "Write", Detail: note})
+					said += note + "\n"
+					cut = append(cut, note)
+					continue
+				}
+			}
 			if err := f.apply(dst); err != nil {
 				emit(Event{At: time.Now(), Kind: Refused, Tool: "Write", Detail: err.Error()})
 				said += err.Error() + "\n"
@@ -321,9 +334,33 @@ func (o Oneshot) Run(ctx context.Context, t Task, emit func(Event)) (Result, err
 		said = "The check `" + strings.Join(t.Check, " ") + "` failed after your files were written:\n\n" + tail(out, 60)
 		res.Summary = "the check still failed after " + fmt.Sprint(n) + " agent(s)"
 	}
+	if res.Terminal != Candidate && len(cut) > 0 {
+		res.Summary = strings.TrimSpace(strings.Join(cut, "; ") + "; " + res.Summary)
+	}
 	res.Elapsed = time.Since(began)
 	emit(Event{At: time.Now(), Kind: Ended, Detail: res.Terminal, Usage: res.Usage})
 	return res, nil
+}
+
+// keepCut writes what an answer held of a file before it stopped, but its
+// last line, where no file is there yet; it returns how many
+// lines were kept, 0 where nothing was.
+func keepCut(dst, content string) int {
+	if _, err := os.Stat(dst); err == nil {
+		return 0 // a file there already is not replaced by part of one
+	}
+	// The last line is where the answer stopped, whole or not: it is left
+	// out, for the one who goes on to write it.
+	content = strings.TrimSuffix(content, "\n")
+	i := strings.LastIndex(content, "\n")
+	if i <= 0 {
+		return 0
+	}
+	content = content[:i+1]
+	if os.MkdirAll(filepath.Dir(dst), 0o755) != nil || os.WriteFile(dst, []byte(content), 0o644) != nil {
+		return 0
+	}
+	return strings.Count(content, "\n")
 }
 
 // prompt is what one agent is handed: the goal, what it may change, the
