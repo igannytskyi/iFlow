@@ -66,12 +66,11 @@ func (u *UI) asking(p *project, key string) bool {
 }
 
 // conversation is the turns so far about what is on view, above the box;
-// nothing when there are none. A task's conversation is a pane of its own
-// (turns), not drawn here.
+// nothing when there are none.
 func (u *UI) conversation(p *project) W {
 	return func(gtx C) D {
-		key, _ := u.subject(p)
-		if !u.asking(p, key) || inTask(p) {
+		key, dir := u.subject(p)
+		if !u.asking(p, key) || len(u.thread(p, key, dir).Messages()) == 0 && !u.thread(p, key, dir).Waiting() {
 			return D{}
 		}
 		// The conversation is as tall as the person last dragged it, never
@@ -88,8 +87,7 @@ func (u *UI) conversation(p *project) W {
 	}
 }
 
-// inTask says whether p has a task on view, whose panes hold its
-// conversation.
+// inTask says whether p has a task on view.
 func inTask(p *project) bool { return p.selected != "" && p.selected != newKey }
 
 // turns is the conversation about what is on view, its last turn at the

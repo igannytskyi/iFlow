@@ -1,10 +1,7 @@
 package ui
 
 import (
-	"reflect"
 	"testing"
-
-	"gioui.org/layout"
 )
 
 // Each task opened is a tab; a click on a tab, given as the person's,
@@ -18,7 +15,6 @@ func TestTasksOpenedAreTabs(t *testing.T) {
 
 	held(p).show(first.Change.Dir, first)
 	draw(u)
-	firstPanes := u.panesOf(p)
 	held(p).show(second.Change.Dir, second)
 	draw(u)
 	if len(u.tabs) != 2 {
@@ -27,8 +23,8 @@ func TestTasksOpenedAreTabs(t *testing.T) {
 
 	u.clicks.of("tab/" + p.path + "/" + first.Change.Dir).Click()
 	draw(u)
-	if p.selected != first.Change.Dir || u.panesOf(p) != firstPanes {
-		t.Errorf("the tab did not bring its task back with its panes: %q", p.selected)
+	if p.selected != first.Change.Dir {
+		t.Errorf("the tab did not bring its task back: %q", p.selected)
 	}
 
 	u.clicks.of("tab/close/" + p.path + "/" + first.Change.Dir).Click()
@@ -65,35 +61,21 @@ func TestTheTasksWaitingForThePersonAreCounted(t *testing.T) {
 	}
 }
 
-// The tabs and each task's panes are kept, and a window opened after finds
-// them as they were left: the same tasks, divided the same way.
-func TestTabsAndPanesAreKeptBetweenSessions(t *testing.T) {
+// The tabs are kept, and a window opened after finds the same tasks open.
+func TestTabsAreKeptBetweenSessions(t *testing.T) {
 	u := testUI(t, nil, exampleDir(t))
 	p := u.cur
 	waitFor(t, "the gate", func() bool { return p.checkedCount() == len(p.ws.Changes) })
 	dir := p.order[0].Change.Dir
 	held(p).show(dir, p.order[0])
 	draw(u)
-	ps := u.panesOf(p)
-	ps.split(ps.root.leaves()[0].id, layout.Vertical)
-	ps.root.leaves()[0].kind = paneChat
 	u.acted = true
 	draw(u)
-	want := ps.root.saved()
 
 	later := testUI(t, nil, exampleDir(t))
-	later.settings.Tabs, later.settings.Panes = u.settings.Tabs, u.settings.Panes
+	later.settings.Tabs = u.settings.Tabs
 	later.restoreTabs()
-	q := later.cur
-	if len(later.tabs) != 1 || later.tabs[0] != (tab{q.path, dir}) {
+	if len(later.tabs) != 1 || later.tabs[0] != (tab{later.cur.path, dir}) {
 		t.Fatalf("the window opened after has the tabs %v", later.tabs)
-	}
-	held(q).show(dir, q.order[0])
-	got := later.panesOf(q).root.saved()
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("the panes came back as\n%+v\nnot\n%+v", got, want)
-	}
-	if restored(&savedTile{Kind: "Gone"}) != nil {
-		t.Error("a pane of a kind there is no more was restored")
 	}
 }

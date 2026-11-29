@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"image"
+
 	"gioui.org/app"
 	"gioui.org/f32"
 	"gioui.org/io/event"
@@ -270,8 +272,6 @@ func (u *UI) shortcut(e key.Event) bool {
 	case e.Modifiers.Contain(key.ModCtrl) && e.Name == key.NameTab:
 		// The tabs, one after another, as a terminal's: Shift goes back.
 		return u.nextTab(map[bool]int{true: -1, false: 1}[e.Modifiers.Contain(key.ModShift)])
-	case e.Modifiers.Contain(key.ModShortcut) && u.paneKey(e):
-		return true
 	case e.Modifiers.Contain(key.ModShortcut):
 		switch e.Name {
 		case "N":
@@ -309,13 +309,7 @@ var shortcutKeys = func() []event.Filter {
 	for d := '1'; d <= '9'; d++ {
 		fs = append(fs, key.Filter{Name: key.Name(string(d)), Required: key.ModShortcut})
 	}
-	// The panes' keys, as a terminal of panes has them, and the tabs'.
-	for _, n := range []key.Name{"D", "W", "[", "]", key.NameReturn, key.NameEnter} {
-		fs = append(fs, key.Filter{Name: n, Required: key.ModShortcut, Optional: key.ModShift})
-	}
-	for _, n := range []key.Name{key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow} {
-		fs = append(fs, key.Filter{Name: n, Required: key.ModShortcut | key.ModAlt})
-	}
+	// The tabs', as a terminal of tabs has them.
 	fs = append(fs, key.Filter{Name: key.NameTab, Required: key.ModCtrl, Optional: key.ModShift})
 	return fs
 }()
@@ -704,7 +698,17 @@ func (u *UI) view(gtx C) D {
 		return u.projectView(gtx, p)
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Flexed(1, func(gtx C) D { return u.taskPanes(gtx, p, s) }),
+		layout.Flexed(1, func(gtx C) D {
+			// How the task stands on the left, the phase chosen on the
+			// right: two cards on the ground, the boundary dragged.
+			g := gtx.Dp(paneGap)
+			inner := gtx
+			inner.Constraints = layout.Exact(gtx.Constraints.Max.Sub(image.Pt(2*g, 2*g)))
+			defer op.Offset(image.Pt(g, g)).Push(gtx.Ops).Pop()
+			u.splitOf("progress", 330, 260, 560).layout(inner, u,
+				u.paneCard(false, u.progress(p, s)), u.paneCard(true, u.phaseView(p, s)), false)
+			return D{Size: gtx.Constraints.Max}
+		}),
 		layout.Rigid(func(gtx C) D {
 			return layout.Inset{Left: paneGap, Right: paneGap, Bottom: paneGap}.Layout(gtx,
 				u.paneCard(true, inset(10, 12, u.composer(p))))

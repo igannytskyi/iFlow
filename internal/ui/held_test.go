@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"fmt"
 	"image"
 	"os"
 	"path/filepath"
@@ -117,10 +118,11 @@ func controls(u *UI, prefix string) []string {
 	return out
 }
 
-// A run held in execution is shown in panes: the agent pane shows the
-// unit at work and offers every unit the run wrote for; a click on another
-// unit, given as the person's, shows that one. The window's state is the
-// test's to write, and what the window does with it is what is judged.
+// A run held in execution shows its execution on the right: the unit at
+// work, its agent's steps beside what it changed, and every unit the run
+// wrote for to choose; a click on another unit, given as the person's,
+// shows that one. The window's state is the test's to write, and what the
+// window does with it is what is judged.
 func TestAHeldRunIsDrawnAsTheServicesIs(t *testing.T) {
 	u := testUI(t, nil, exampleDir(t))
 	p := u.cur
@@ -132,20 +134,18 @@ func TestAHeldRunIsDrawnAsTheServicesIs(t *testing.T) {
 		t.Fatalf("a run in execution opens on area %d", p.area)
 	}
 	draw(u)
-	agent := paneShowing(t, u, p, paneAgent)
 	feeds := controls(u, "feed/"+p.path+"/")
 	if !slices.Contains(feeds, "feed/"+p.path+"/WU-001-02") {
 		t.Fatalf("the agent at work is not shown: %v", feeds)
 	}
-	units := controls(u, paneKey(p, agent)+"unit/")
-	if len(units) != 2 {
+	if units := controls(u, "exec/"+p.path+"/unit/"); len(units) != 2 {
 		t.Fatalf("the units offered are %v, want both", units)
 	}
 
-	u.clicks.of(paneKey(p, agent) + "unit/WU-001-03").Click()
+	u.clicks.of("exec/" + p.path + "/unit/WU-001-03").Click()
 	draw(u)
-	if agent.unit != "WU-001-03" || !slices.Contains(controls(u, "feed/"+p.path+"/"), "feed/"+p.path+"/WU-001-03") {
-		t.Errorf("a click on another unit did not show it: %q", agent.unit)
+	if p.unit != "WU-001-03" || !slices.Contains(controls(u, "feed/"+p.path+"/"), "feed/"+p.path+"/WU-001-03") {
+		t.Errorf("a click on another unit did not show it: %q", p.unit)
 	}
 
 	// The run moves as the service would move it, and the window follows.
@@ -158,16 +158,39 @@ func TestAHeldRunIsDrawnAsTheServicesIs(t *testing.T) {
 	}
 }
 
-// paneShowing is the pane of the task on view that shows kind.
-func paneShowing(t *testing.T, u *UI, p *project, kind paneKind) *pane {
-	t.Helper()
-	for _, pn := range u.panesOf(p).root.leaves() {
-		if pn.kind == kind {
-			return pn
-		}
+// The window on the right is the phase the task waits on the person in,
+// whatever was chosen; else the phase chosen on the left, by a click given
+// as the person's.
+func TestThePhaseShownIsTheOneThatAsksOrTheOneChosen(t *testing.T) {
+	u := testUI(t, nil, exampleDir(t))
+	p := u.cur
+	v := executing(nil)
+	h := holding(p, v)
+	draw(u)
+	if n := u.phaseOf(p, mustShown(t, p)); n != 4 {
+		t.Fatalf("a run in execution shows phase %d", n)
 	}
-	t.Fatalf("no pane shows %s", kind)
-	return nil
+	u.clicks.of(fmt.Sprintf("graph/%s/%d", p.path, 2)).Click()
+	draw(u)
+	if n := u.phaseOf(p, mustShown(t, p)); n != 2 {
+		t.Errorf("the phase chosen shows %d", n)
+	}
+	v.Areas[5], v.Question = flow.Waiting, "Does it hold?"
+	h.set(v)
+	draw(u)
+	if n := u.phaseOf(p, mustShown(t, p)); n != 5 {
+		t.Errorf("the phase that asks the person is not shown: %d", n)
+	}
+}
+
+// mustShown is the task p has on view.
+func mustShown(t *testing.T, p *project) shown {
+	t.Helper()
+	s, ok := p.shownOf()
+	if !ok {
+		t.Fatal("no task is on view")
+	}
+	return s
 }
 
 // A run the service carries that the window did not start — the bench's,

@@ -9,42 +9,31 @@ import (
 	"time"
 
 	"gioui.org/layout"
-	"gioui.org/unit"
-	"gioui.org/widget/material"
 
 	"github.com/igannytskyi/iflow/internal/artifact"
 	"github.com/igannytskyi/iflow/internal/workspace"
 )
 
-// statsPanel stands beside every task: what that task has cost, in a few
-// lines — what each area cost is on the graph — and below it the object or
-// handover opened. It moves while a task runs.
-func (u *UI) statsPanel(p *project, s shown, ok bool) W {
-	return func(gtx C) D {
-		var body []W
-		if ok {
-			body = append(body, u.taskStats(p, s)...)
-		}
-		switch {
-		case p.handedView != "" && s.c != nil:
-			body = append(body, u.hairline)
-			body = append(body, u.handedPanel(p, s)...)
-		case p.item != nil && s.c != nil:
-			body = append(body, u.hairline)
-			body = append(body, u.objectPanel(p, s)...)
-		case !ok:
-			// No task is chosen: what the whole project has cost.
-			body = append(body, u.projectStats(p)...)
-		}
-		l := u.lists.of("stats/" + p.path)
-		return material.List(u.th, l).Layout(gtx, len(body), func(gtx C, i int) D {
-			top := unit.Dp(12)
-			if i == 0 {
-				top = pad + 4
-			}
-			return layout.Inset{Top: top, Bottom: 2, Left: pad + 4, Right: pad + 4}.Layout(gtx, body[i])
-		})
+// statsRows is what a task has cost, in a few lines, and, where one is
+// open, the handover or the object beside it; with no task, what the
+// project has cost.
+func (u *UI) statsRows(p *project, s shown, ok bool) []W {
+	var body []W
+	if ok {
+		body = append(body, u.taskStats(p, s)...)
 	}
+	switch {
+	case p.handedView != "" && s.c != nil:
+		body = append(body, u.hairline)
+		body = append(body, u.handedPanel(p, s)...)
+	case p.item != nil && s.c != nil:
+		body = append(body, u.hairline)
+		body = append(body, u.objectPanel(p, s)...)
+	case !ok:
+		// No task is chosen: what the whole project has cost.
+		body = append(body, u.projectStats(p)...)
+	}
+	return body
 }
 
 func (u *UI) cell(value, label string, c colorNRGBA) W {

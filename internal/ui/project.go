@@ -36,9 +36,9 @@ type project struct {
 	// carries in it — the bench's copy of an estate — not kept among the
 	// person's projects.
 	visiting bool
-	// panes is how each task's panes stand, by the key the task is
-	// selected by, while the window is open.
-	panes map[string]*panes
+	// unit is the unit the execution's window shows: "" for the one at
+	// work, or the last.
+	unit string
 
 	ws      *workspace.Workspace
 	order   []*workspace.Change // the changes, newest first
