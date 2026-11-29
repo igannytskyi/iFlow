@@ -46,7 +46,18 @@ func (u *UI) mono(size unit.Sp, c color.NRGBA, s string) W {
 	return func(gtx C) D {
 		l := material.Label(u.th, size, s)
 		l.Color = c
-		l.Font.Typeface = "Go Mono"
+		l.Font.Typeface = monoFace
+		return l.Layout(gtx)
+	}
+}
+
+// monoLine is fixed-width text cut to a single line: a line of code.
+func (u *UI) monoLine(size unit.Sp, c color.NRGBA, s string) W {
+	return func(gtx C) D {
+		l := material.Label(u.th, size, s)
+		l.Color = c
+		l.MaxLines = 1
+		l.Font.Typeface = monoFace
 		return l.Layout(gtx)
 	}
 }
@@ -203,6 +214,10 @@ func inset(top, side unit.Dp, w W) W {
 }
 
 func nothing(gtx C) D { return D{} }
+
+// fillAcross takes all the width it is given and draws nothing: what a
+// flexed gap is, so that what follows it stands at the far end.
+func fillAcross(gtx C) D { return D{Size: image.Pt(gtx.Constraints.Max.X, 0)} }
 
 // wrap lays widgets out left to right, starting a new line when the next one
 // would not fit.

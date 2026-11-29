@@ -21,7 +21,6 @@ import (
 // handover opened. It moves while a task runs.
 func (u *UI) statsPanel(p *project, s shown, ok bool) W {
 	return func(gtx C) D {
-		fill(gtx, u.p.Surface)
 		var body []W
 		if ok {
 			body = append(body, u.taskStats(p, s)...)

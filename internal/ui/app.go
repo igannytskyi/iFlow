@@ -13,11 +13,13 @@ import (
 	"time"
 
 	"gioui.org/app"
+	"gioui.org/f32"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/system"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
@@ -345,14 +347,17 @@ func (u *UI) keys(gtx C) {
 }
 
 func (u *UI) layout(gtx C) D {
-	fill(gtx, u.p.Bg)
+	// The ground under everything, as a terminal of panes lays its panes
+	// on the desktop's tint: a soft fall from one colour to another.
+	paint.LinearGradientOp{Stop1: f32.Pt(0, 0), Color1: u.p.BgTop,
+		Stop2: f32.Pt(0, float32(gtx.Constraints.Max.Y)), Color2: u.p.BgBottom}.Add(gtx.Ops)
+	paint.PaintOp{}.Add(gtx.Ops)
 	return u.splitOf("projects", 250, 190, 420).layout(gtx, u, u.sidebar, u.main, false)
 }
 
 // sidebar is every project and how each stands, a way to add one, and the
 // way to the settings.
 func (u *UI) sidebar(gtx C) D {
-	fill(gtx, u.p.Surface)
 	select {
 	case c := <-u.chosen:
 		if c.unavailable {
@@ -614,7 +619,7 @@ func (u *UI) taskRow(p *project, key, title, state, spent string, c *workspace.C
 		var controls []layout.FlexChild
 		icon := func(btn *widget.Clickable, mark string, fg colorNRGBA) layout.FlexChild {
 			return layout.Rigid(func(gtx C) D {
-				return u.pressable(gtx, btn, false, 5, inset(3, 6, u.strong(sizeSmall, fg, mark)))
+				return u.pressable(gtx, btn, false, 5, inset(4, 5, u.icon(mark, 11, fg)))
 			})
 		}
 		switch {
@@ -633,7 +638,7 @@ func (u *UI) taskRow(p *project, key, title, state, spent string, c *workspace.C
 					p.resolveErr = err.Error()
 				}
 			}
-			controls = append(controls, icon(stop, "■", u.p.Fail))
+			controls = append(controls, icon(stop, "stop", u.p.Fail))
 		case state == "stopped" && c != nil:
 			resume := u.clicks.of("task/resume/" + c.Change.Dir)
 			if u.clicked(gtx, resume) {
@@ -648,7 +653,7 @@ func (u *UI) taskRow(p *project, key, title, state, spent string, c *workspace.C
 				p.show(key, c)
 				p.closing = c.Change.Dir
 			}
-			controls = append(controls, icon(resume, "▶", u.p.Accent), layout.Rigid(func(gtx C) D {
+			controls = append(controls, icon(resume, "play", u.p.Accent), layout.Rigid(func(gtx C) D {
 				return u.pressable(gtx, closer, p.closing == c.Change.Dir, 5, inset(4, 7, u.text(sizeSmall, u.p.Muted, "close")))
 			}))
 		}
@@ -700,10 +705,9 @@ func (u *UI) view(gtx C) D {
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Flexed(1, func(gtx C) D { return u.taskPanes(gtx, p, s) }),
-		layout.Rigid(u.hairline),
 		layout.Rigid(func(gtx C) D {
-			fill(gtx, u.p.Surface)
-			return inset(pad, gutter, u.composer(p))(gtx)
+			return layout.Inset{Left: paneGap, Right: paneGap, Bottom: paneGap}.Layout(gtx,
+				u.paneCard(true, inset(10, 12, u.composer(p))))
 		}),
 	)
 }

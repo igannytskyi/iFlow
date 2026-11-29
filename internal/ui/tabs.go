@@ -1,11 +1,14 @@
 package ui
 
 import (
+	"image"
 	"slices"
 	"time"
 
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
 	"gioui.org/widget/material"
 
 	"github.com/igannytskyi/iflow/internal/workspace"
@@ -122,34 +125,51 @@ func (u *UI) tabBar(gtx C) D {
 			u.closeTab(t)
 		}
 		items = append(items, func(gtx C) D {
-			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(260))
-			return u.pressable(gtx, open, on, 6, inset(5, 10, func(gtx C) D {
-				return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(7)}.Layout(gtx,
-					layout.Rigid(u.stateMark(gtx, state)),
-					layout.Flexed(1, column(1,
-						u.oneLine(sizeSmall, u.p.Text, title),
-						u.oneLine(sizeSmall, u.p.Faint, p.name+" · "+state))),
-					layout.Rigid(func(gtx C) D {
-						return u.pressable(gtx, closer, false, 4, inset(1, 4, u.text(sizeSmall, u.p.Muted, "×")))
-					}),
-				)
-			}))
+			// A tab is a pill: the one on view raised on a card, the rest
+			// on the ground, each its state, its task and, quieter, where.
+			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(300))
+			pill := func(gtx C) D {
+				return inset(5, 10, func(gtx C) D {
+					return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(7)}.Layout(gtx,
+						layout.Rigid(u.stateMark(gtx, state)),
+						layout.Flexed(1, func(gtx C) D {
+							return layout.Flex{Alignment: layout.Baseline, Gap: gtx.Dp(6)}.Layout(gtx,
+								layout.Rigid(u.oneLine(sizeSmall, u.p.Text, title)),
+								layout.Flexed(1, u.oneLine(sizeSmall, u.p.Faint, p.name)))
+						}),
+						layout.Rigid(func(gtx C) D {
+							fg := u.p.Faint
+							if closer.Hovered() {
+								fg = u.p.Text
+							}
+							return u.pressable(gtx, closer, false, 4, inset(2, 2, u.icon("close", 11, fg)))
+						}),
+					)
+				})(gtx)
+			}
+			return open.Layout(gtx, func(gtx C) D {
+				if on {
+					return u.paneCard(true, pill)(gtx)
+				}
+				macro := op.Record(gtx.Ops)
+				d := pill(gtx)
+				call := macro.Stop()
+				if open.Hovered() {
+					paint.FillShape(gtx.Ops, u.p.Line, clip.UniformRRect(image.Rectangle{Max: d.Size}, gtx.Dp(cardRadius)).Op(gtx.Ops))
+				}
+				call.Add(gtx.Ops)
+				return d
+			})
 		})
 	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx C) D {
-			fill(gtx, u.p.Surface)
-			// Many tabs scroll sideways, as a terminal's do.
-			l := u.lists.of("tabs")
-			l.Axis = layout.Horizontal
-			return inset(4, 6, func(gtx C) D {
-				return material.List(u.th, l).Layout(gtx, len(items), func(gtx C, i int) D {
-					return layout.Inset{Right: 4}.Layout(gtx, items[i])
-				})
-			})(gtx)
-		}),
-		layout.Rigid(u.hairline),
-	)
+	// Many tabs scroll sideways, as a terminal's do.
+	l := u.lists.of("tabs")
+	l.Axis = layout.Horizontal
+	return layout.Inset{Top: paneGap, Left: paneGap, Right: paneGap}.Layout(gtx, func(gtx C) D {
+		return material.List(u.th, l).Layout(gtx, len(items), func(gtx C, i int) D {
+			return layout.Inset{Right: 4}.Layout(gtx, items[i])
+		})
+	})
 }
 
 // closeTab takes the tab away; were its task on view, the tab before it is
@@ -193,19 +213,14 @@ func (u *UI) nextTab(by int) bool {
 	return true
 }
 
-// spinner is the frames of the mark of a task at work, a quarter turn
-// each.
-var spinner = []string{"◐", "◓", "◑", "◒"}
-
 // stateMark is how a tab says how its task stands, as a terminal's tab
 // says how its program does: turning while it works, a mark where it
 // waits for the person, a dot otherwise.
 func (u *UI) stateMark(gtx C, state string) W {
 	switch state {
 	case "working":
-		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(150 * time.Millisecond)})
-		frame := spinner[int(gtx.Now.UnixMilli()/150)%len(spinner)]
-		return u.strong(sizeSmall, u.stateColor(state), frame)
+		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(50 * time.Millisecond)})
+		return u.spinning(gtx, 11, u.stateColor(state))
 	case "waiting for you":
 		return u.strong(sizeSmall, u.p.Note, "!")
 	}
