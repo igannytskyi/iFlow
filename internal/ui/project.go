@@ -74,12 +74,9 @@ type project struct {
 	item  *workspace.Item // the object open in the inspector
 	// handedView is what one agent was handed, open in the panel beside the
 	// task: a path inside the change's folder.
-	handedView string
-	open       map[string]bool // units whose every step is shown
-	task       widget.Editor
-	// specFolded folds the specification to its heading, to reach what is
-	// under it; describing is a specification being written after the fact.
-	specFolded  bool
+	handedView  string
+	open        map[string]bool // units whose every step is shown
+	task        widget.Editor
 	describing  atomic.Bool
 	describeErr string
 	// editing is the change whose description is open for its person to

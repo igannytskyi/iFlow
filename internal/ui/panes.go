@@ -16,6 +16,7 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/widget/material"
 
+	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/harness"
 	"github.com/igannytskyi/iflow/internal/protocol"
 	"github.com/igannytskyi/iflow/internal/service"
@@ -34,6 +35,7 @@ type paneKind string
 
 const (
 	panePath  paneKind = "Path"  // the path's areas, and the one open
+	paneSpec  paneKind = "Spec"  // the specification, and what the person answers it
 	paneAgent paneKind = "Agent" // what a unit's agent did, step by step
 	paneDiff  paneKind = "Diff"  // what a unit changed, file by file
 	paneCosts paneKind = "Costs" // what the task cost, and the panel beside it
@@ -41,7 +43,7 @@ const (
 )
 
 // paneKinds is every kind, in the order a pane's title offers them.
-var paneKinds = []paneKind{panePath, paneAgent, paneDiff, paneCosts, paneChat}
+var paneKinds = []paneKind{panePath, paneSpec, paneAgent, paneDiff, paneCosts, paneChat}
 
 // pane is one leaf: what it shows, and for a unit's pane which unit — ""
 // for the one at work, or the last.
@@ -74,6 +76,10 @@ type panes struct {
 	nextID int
 	// focus is the pane the keys act on: the one last clicked or moved to.
 	focus int
+	// auto says the panes follow the task's stage, as they were laid for
+	// autoKinds; the person dividing them their own way ends it.
+	auto      bool
+	autoKinds []paneKind
 	// rects is where each pane was last laid, by its id, in the panes'
 	// own frame: what moving the focus by direction goes by.
 	rects map[int]image.Rectangle
@@ -135,17 +141,59 @@ func (ps *panes) leaf(kind paneKind) *tile {
 	return &tile{pane: &pane{id: ps.nextID, kind: kind}}
 }
 
-// defaultPanes is a task's panes when first shown: the path over the
-// agent at work on the left; what it changed, the costs and the
-// conversation on the right.
-func defaultPanes() *panes {
-	ps := &panes{}
-	left := &tile{axis: layout.Vertical, ratio: 0.45, a: ps.leaf(panePath), b: ps.leaf(paneAgent)}
-	lower := &tile{axis: layout.Vertical, ratio: 0.5, a: ps.leaf(paneCosts), b: ps.leaf(paneChat)}
-	right := &tile{axis: layout.Vertical, ratio: 0.5, a: ps.leaf(paneDiff), b: lower}
-	ps.root = &tile{axis: layout.Horizontal, ratio: 0.55, a: left, b: right}
+// A task's panes follow what the task needs now, until the person divides
+// them their own way: while the specification is written or waits for
+// them, the path and the specification; while units are carried, the path,
+// the agent at work and what it changed; once it has ended, the path and
+// what it changed. Nothing else opens unasked: the conversation when the
+// person asks, the costs when they choose them. A split, a close, a kind
+// switched or a pane opened makes the panes the person's, and they stay as
+// the person left them.
+
+// stageKinds is the panes the task needs where it stands: the path first,
+// then what this stage is read in.
+func stageKinds(s shown) []paneKind {
+	switch {
+	case s.live && s.v.Question != "":
+		return []paneKind{panePath, paneSpec}
+	case s.status[4] == flow.Working || s.status[4] == flow.Failed && s.status[5] == flow.Idle:
+		return []paneKind{panePath, paneAgent, paneDiff}
+	case s.status[1] == flow.Working || s.status[2] == flow.Working:
+		return []paneKind{panePath, paneSpec}
+	case s.status[4] == flow.Done:
+		return []paneKind{panePath, paneDiff}
+	}
+	return []paneKind{panePath, paneSpec}
+}
+
+// staged is panes of kinds: the first on the left, the rest one over
+// another on the right.
+func staged(kinds []paneKind) *panes {
+	ps := &panes{auto: true, autoKinds: kinds}
+	right := ps.leaf(kinds[len(kinds)-1])
+	for i := len(kinds) - 2; i >= 1; i-- {
+		right = &tile{axis: layout.Vertical, ratio: 0.5, a: ps.leaf(kinds[i]), b: right}
+	}
+	if len(kinds) == 1 {
+		ps.root = ps.leaf(kinds[0])
+		return ps
+	}
+	ps.root = &tile{axis: layout.Horizontal, ratio: 0.42, a: ps.leaf(kinds[0]), b: right}
 	return ps
 }
+
+// follow lays the panes out for the stage the task is at, while they are
+// not the person's; what each pane showed of which unit is kept by kind.
+func (ps *panes) follow(s shown) {
+	kinds := stageKinds(s)
+	if !ps.auto || slices.Equal(kinds, ps.autoKinds) {
+		return
+	}
+	*ps = *staged(kinds)
+}
+
+// own makes the panes the person's: they no longer follow the stage.
+func (ps *panes) own() { ps.auto = false }
 
 // shows says whether a pane of the task's shows kind.
 func (ps *panes) shows(kind paneKind) bool {
@@ -158,6 +206,7 @@ func (ps *panes) open(kind paneKind) {
 	if ps.shows(kind) {
 		return
 	}
+	ps.own()
 	last := ps.root.leaves()
 	id := last[len(last)-1].id
 	ps.split(id, layout.Vertical)
@@ -195,6 +244,7 @@ func (ps *panes) split(id int, axis layout.Axis) {
 	if t == nil {
 		return
 	}
+	ps.own()
 	shown := map[paneKind]bool{}
 	for _, p := range ps.root.leaves() {
 		shown[p.kind] = true
@@ -220,6 +270,7 @@ func (ps *panes) close(id int) {
 	if t == nil || parent == nil {
 		return
 	}
+	ps.own()
 	other := parent.a
 	if other == t {
 		other = parent.b
@@ -250,7 +301,7 @@ func (u *UI) panesOf(p *project) *panes {
 	ps, ok := p.panes[key]
 	if !ok {
 		if ps = u.keptPanes(p.path, key); ps == nil {
-			ps = defaultPanes()
+			ps = staged([]paneKind{panePath})
 		}
 		p.panes[key] = ps
 	}
@@ -260,6 +311,7 @@ func (u *UI) panesOf(p *project) *panes {
 // taskPanes lays the task's panes out, as cards on the window's ground.
 func (u *UI) taskPanes(gtx C, p *project, s shown) D {
 	ps := u.panesOf(p)
+	ps.follow(s)
 	ps.rects = map[int]image.Rectangle{}
 	g := gtx.Dp(paneGap)
 	inner := gtx
@@ -406,6 +458,7 @@ func (u *UI) paneFrame(gtx C, p *project, s shown, ps *panes, pn *pane, origin i
 		btn := u.clicks.of(key + "kind/" + string(k))
 		if u.clicked(gtx, btn) {
 			pn.kind = k
+			ps.own()
 		}
 		if k == pn.kind {
 			continue
@@ -487,6 +540,12 @@ func (u *UI) paneBody(gtx C, p *project, s shown, pn *pane, key string) D {
 		return u.statsPanel(p, s, true)(gtx)
 	case paneChat:
 		return u.turns(gtx, p)
+	case paneSpec:
+		rows := u.specBlock(p, s)
+		l := u.lists.of(key + "list")
+		return material.List(u.th, l).Layout(gtx, len(rows), func(gtx C, i int) D {
+			return layout.Inset{Top: 8, Bottom: 2, Left: gutter, Right: gutter}.Layout(gtx, rows[i])
+		})
 	}
 	units := unitsOf(u, s)
 	if len(units) == 0 {
