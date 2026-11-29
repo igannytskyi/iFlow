@@ -110,17 +110,17 @@ func (u *UI) step(p *project, s shown, n int, narrow bool) W {
 					lines = append(lines, u.centredLine(u.p.Faint, strings.Join(meta, " · "), false))
 				}
 			}
-			st = op.Offset(image.Pt(0, mark+gtx.Dp(6))).Push(gtx.Ops)
+			st = op.Offset(image.Pt(0, mark+gtx.Dp(4))).Push(gtx.Ops)
 			below := gtx
 			below.Constraints.Min.Y = 0
 			d := column(1, lines...)(below)
 			st.Pop()
-			h := mark + gtx.Dp(6) + d.Size.Y
+			h := mark + gtx.Dp(4) + d.Size.Y
 			if chosen {
 				// The area open below is underlined.
-				paint.FillShape(gtx.Ops, u.p.Text, clip.Rect(image.Rect(w/2-gtx.Dp(12), h+gtx.Dp(4), w/2+gtx.Dp(12), h+gtx.Dp(6))).Op())
+				paint.FillShape(gtx.Ops, u.p.Text, clip.Rect(image.Rect(w/2-gtx.Dp(12), h+gtx.Dp(2), w/2+gtx.Dp(12), h+gtx.Dp(4))).Op())
 			}
-			return D{Size: image.Pt(w, h+gtx.Dp(8))}
+			return D{Size: image.Pt(w, h+gtx.Dp(5))}
 		})
 	}
 }

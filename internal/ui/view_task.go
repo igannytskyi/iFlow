@@ -50,12 +50,26 @@ func (u *UI) statusChip(s flow.Status) W {
 func (u *UI) composer(p *project) W {
 	return func(gtx C) D {
 		key, dir := u.subject(p)
-		chatting := u.asking(p, key)
-		busy := p.running() && !chatting
+		answering := u.answering(p)
+		chatting := u.asking(p, key) && !answering
+		busy := p.running() && !chatting && !answering
 		ed := &p.task
-		if chatting {
+		switch {
+		case answering:
+			// While the task waits, the box takes what the person wants
+			// changed, and sends the task back with it.
+			ed = &p.ground
+			ed.Submit = true
+		case chatting:
 			ed = &p.talk.box
 			ed.Submit = true
+		}
+		submit := func(text string) {
+			if answering {
+				u.sendBack(p, text)
+				return
+			}
+			u.enter(p, chatting, key, dir, text)
 		}
 		for {
 			e, ok := ed.Update(gtx)
@@ -64,12 +78,12 @@ func (u *UI) composer(p *project) W {
 			}
 			if s, ok := e.(widget.SubmitEvent); ok && !busy {
 				u.acted = true
-				u.enter(p, chatting, key, dir, s.Text)
+				submit(s.Text)
 			}
 		}
 		send, stop := u.clicks.of("run/send/"+p.path), u.clicks.of("run/stop/"+p.path)
 		if u.clicked(gtx, send) && !busy {
-			u.enter(p, chatting, key, dir, ed.Text())
+			submit(ed.Text())
 		}
 		if u.clicked(gtx, stop) && busy && p.run != nil {
 			p.run.Stop()
@@ -83,6 +97,10 @@ func (u *UI) composer(p *project) W {
 			hint = errNoService(u.serviceErr).Error()
 		case p.failed.Load() != nil && !chatting && !busy:
 			hint = *p.failed.Load()
+		case answering && p.run != nil && p.run.View().Areas[5] == flow.Waiting:
+			hint, label = "What does not hold, and how it should look instead — Enter sends it back.", "Send back"
+		case answering:
+			hint, label = "What should change in the specification — the author rewrites it from your words. Enter sends it back.", "Send back"
 		case chatting && key == "":
 			hint, label = "Ask about "+p.name+" — Enter sends. Each task has its own conversation.", "Send"
 		case chatting:
@@ -114,6 +132,18 @@ func (u *UI) composer(p *project) W {
 			}),
 		)
 	}
+}
+
+// sendBack sends the task on view back with what the person wants
+// changed: the author writes the specification again from their words, or
+// the change is carried again from what does not hold.
+func (u *UI) sendBack(p *project, text string) {
+	text = strings.TrimSpace(text)
+	if text == "" || p.run == nil {
+		return
+	}
+	p.run.Refuse(text)
+	p.ground.SetText("")
 }
 
 // enter is what Enter does in the box: asks, or starts a task.

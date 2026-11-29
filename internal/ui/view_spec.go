@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"gioui.org/io/key"
+	"gioui.org/layout"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
@@ -20,7 +21,8 @@ import (
 // can do with it. While it waits for them they accept it, change it with
 // their own hands, or send it back with notes; once it is accepted it is
 // fixed, and a changed intent is a new one. specState is how it stands and
-// what the person can do with it, over the phase's window.
+// what the person can do with it, over the phase's window; the question
+// it waits on is over the task's progress (waitingBar).
 func (u *UI) specState(p *project, s shown) []W {
 	c := s.c
 	waiting := s.live && s.v.Question != ""
@@ -34,7 +36,6 @@ func (u *UI) specState(p *project, s shown) []W {
 	}
 	out := []W{u.wrap(12, facts), u.mattersPanel(p, c), u.lifecycle(p, s)}
 	if waiting {
-		out = append(out, u.waitingBar(p, s))
 		if s.v.Reviewed != "" {
 			out = append(out, u.reviewLeft(s.v.Reviewed)...)
 		}
@@ -63,50 +64,43 @@ func (u *UI) specDoc(p *project, s shown) []W {
 	return u.prose(path, "")
 }
 
-// waitingBar is the question the task waits on, and the three answers.
+// waitingBar is the question the task waits on, in one band over its
+// progress, with the answers that need no words: accept, or change the
+// specification with one's own hands. What the person wants changed they
+// write in the box at the foot, which answers while the task waits.
 func (u *UI) waitingBar(p *project, s shown) W {
 	return func(gtx C) D {
-		yes, no, edit := u.clicks.of("review/yes/"+p.path), u.clicks.of("review/no/"+p.path), u.clicks.of("spec/edit/"+p.path)
+		yes, edit := u.clicks.of("review/yes/"+p.path), u.clicks.of("spec/edit/"+p.path)
 		if u.clicked(gtx, yes) {
 			p.run.Accept()
 		}
-		if u.clicked(gtx, no) {
-			ground := strings.TrimSpace(p.ground.Text())
-			if ground == "" {
-				ground = "sent back without notes"
-			}
-			p.run.Refuse(ground)
-			p.ground.SetText("")
-		}
 		if u.clicked(gtx, edit) && s.c != nil {
 			p.editing = s.c.Change.Dir
+			p.area = 1
+			if it := itemOf(s.c, "Specification"); it != nil {
+				p.item, p.handedView = it, ""
+			}
 			gtx.Execute(key.FocusCmd{Tag: &p.docEdit})
 		}
 		// The specification asks whether it is the change wanted; assurance
 		// whether the finished change holds what only the person can judge.
-		judging := s.status[5] == flow.Waiting
-		title, hint := "Waiting for you — is this the change you want?", "notes: what is wrong or missing, your answers to the questions — a new author rewrites it from them"
+		title, or := "Waiting for you — is this the change you want?", "or write below what to change"
 		buttons := []W{
 			u.button(yes, "Accept — run the rest", u.p.OK, u.p.Surface),
-			u.button(no, "Send back with notes", u.p.FailSoft, u.p.Fail),
 			u.button(edit, "Change it myself", u.p.AccentSoft, u.p.Accent),
 		}
-		if judging {
-			title, hint = "Waiting for you — does the finished change hold?", "what does not hold, and how it looks instead"
-			buttons = []W{
-				u.button(yes, "It holds — land it", u.p.OK, u.p.Surface),
-				u.button(no, "It does not — say why", u.p.FailSoft, u.p.Fail),
-			}
+		if s.status[5] == flow.Waiting {
+			title, or = "Waiting for you — does the finished change hold?", "or write below what does not"
+			buttons = []W{u.button(yes, "It holds — land it", u.p.OK, u.p.Surface)}
 		}
-		return box(u.p.NoteSoft, colorNRGBA{}, 8, 12, column(8,
-			u.strong(sizeBody, u.p.Note, title),
-			u.text(sizeSmall, u.p.Text, s.v.Question),
-			box(u.p.Bg, u.p.Line, 6, 8, func(gtx C) D {
-				gtx.Constraints.Min.X = gtx.Constraints.Max.X
-				return material.Editor(u.th, &p.ground, hint).Layout(gtx)
-			}),
-			row(10, buttons...),
-		))(gtx)
+		return box(u.p.NoteSoft, colorNRGBA{}, 8, 10, func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(12)}.Layout(gtx,
+				layout.Flexed(1, column(2,
+					u.strong(sizeBody, u.p.Note, title),
+					u.oneLine(sizeSmall, u.p.Muted, s.v.Question))),
+				layout.Rigid(row(8, buttons...)),
+				layout.Rigid(u.text(sizeSmall, u.p.Note, or+" ↓")))
+		})(gtx)
 	}
 }
 
