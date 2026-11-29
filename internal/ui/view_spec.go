@@ -19,13 +19,12 @@ import (
 // described — what is wanted, how, with what, judged how — and what a person
 // can do with it. While it waits for them they accept it, change it with
 // their own hands, or send it back with notes; once it is accepted it is
-// fixed, and a changed intent is a new one.
-func (u *UI) specBlock(p *project, s shown) []W {
-	// In a pane of its own the specification is whole, never folded.
+// fixed, and a changed intent is a new one. specState is how it stands and
+// what the person can do with it, over the phase's window.
+func (u *UI) specState(p *project, s shown) []W {
 	c := s.c
 	waiting := s.live && s.v.Question != ""
 	state := s.state(p)
-	var out []W
 	facts := []W{row(6, dot(u.stateColor(state), 8), u.text(sizeSmall, u.stateColor(state), state))}
 	if c != nil {
 		facts = append(facts, u.mono(sizeSmall, u.p.Faint, c.Name()))
@@ -33,12 +32,7 @@ func (u *UI) specBlock(p *project, s shown) []W {
 			facts = append(facts, u.mattersChip(p, c))
 		}
 	}
-	if c == nil || !u.docs.exists(filepath.Join(c.Change.Dir, artifact.ChangeFile)) {
-		// Without a document of its own, the intent is all there is to show
-		// of what was wanted; with one, the document begins with it.
-		out = append(out, u.strong(sizeTitle, u.p.Text, s.title()))
-	}
-	out = append(out, u.wrap(12, facts), u.mattersPanel(p, c), u.lifecycle(p, s))
+	out := []W{u.wrap(12, facts), u.mattersPanel(p, c), u.lifecycle(p, s)}
 	if waiting {
 		out = append(out, u.waitingBar(p, s))
 		if s.v.Reviewed != "" {
@@ -47,17 +41,26 @@ func (u *UI) specBlock(p *project, s shown) []W {
 	} else if !(s.live && !s.v.Finished) {
 		out = append(out, u.specActions(p, s))
 	}
+	return out
+}
+
+// specDoc is the specification as a document: its words, or the person's
+// editor while they change it with their own hands.
+func (u *UI) specDoc(p *project, s shown) []W {
+	c := s.c
 	if c == nil {
-		return append(out, u.text(sizeSmall, u.p.Faint, "being written…"))
+		return []W{u.strong(sizeTitle, u.p.Text, s.title()), u.text(sizeSmall, u.p.Faint, "being written…")}
 	}
 	path := filepath.Join(c.Change.Dir, artifact.ChangeFile)
 	if p.editing == c.Change.Dir {
-		return append(out, u.specEditor(p, c, path))
+		return []W{u.specEditor(p, c, path)}
 	}
 	if !u.docs.exists(path) {
-		return append(out, u.noSpec(p, s))
+		// Without a document of its own, the intent is all there is to show
+		// of what was wanted.
+		return []W{u.strong(sizeTitle, u.p.Text, s.title()), u.noSpec(p, s)}
 	}
-	return append(out, box(u.p.Surface, u.p.Line, 8, 14, column(8, u.prose(path, "")...)))
+	return u.prose(path, "")
 }
 
 // waitingBar is the question the task waits on, and the three answers.

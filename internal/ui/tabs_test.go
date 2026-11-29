@@ -2,6 +2,8 @@ package ui
 
 import (
 	"testing"
+
+	"github.com/igannytskyi/iflow/internal/workspace"
 )
 
 // Each task opened is a tab; a click on a tab, given as the person's,
@@ -77,5 +79,51 @@ func TestTabsAreKeptBetweenSessions(t *testing.T) {
 	later.restoreTabs()
 	if len(later.tabs) != 1 || later.tabs[0] != (tab{later.cur.path, dir}) {
 		t.Fatalf("the window opened after has the tabs %v", later.tabs)
+	}
+}
+
+// A phase's window keeps what it produced apart from what its agents did:
+// a click on an artifact, given as the person's, opens it to read in a tab
+// of its own beside the work; the work's tab shows the work again, and an
+// artifact's tab closed shows the one before it.
+func TestAnArtifactOpensInATabOfItsOwn(t *testing.T) {
+	u := testUI(t, nil, exampleDir(t))
+	p := u.cur
+	waitFor(t, "the gate", func() bool { return p.checkedCount() == len(p.ws.Changes) })
+	c := p.order[0]
+	held(p).show(c.Change.Dir, c)
+	p.area = 1
+	draw(u)
+	var first, second *workspace.Item
+	for _, it := range c.InArea(1) {
+		if first == nil {
+			first = it
+		} else if second == nil {
+			second = it
+		}
+	}
+	if first == nil || second == nil {
+		t.Fatal("the example's first phase produced less than two artifacts")
+	}
+	open := func(it *workspace.Item) {
+		u.clicks.of("item/" + p.path + "/" + it.Kind + "/" + it.ID).Click()
+		draw(u)
+	}
+	open(first)
+	open(second)
+	if p.item != second || len(p.views) != 2 {
+		t.Fatalf("two artifacts opened are %d tabs, %v on view", len(p.views), p.item)
+	}
+	u.clicks.of("phase/tab/" + p.path + "/work").Click()
+	draw(u)
+	if p.item != nil {
+		t.Error("the work's tab did not show the work")
+	}
+	u.clicks.of("phase/tab/" + p.path + "/" + second.Kind + "/" + second.ID).Click()
+	draw(u)
+	u.clicks.of("phase/tab/close/" + p.path + "/" + second.Kind + "/" + second.ID).Click()
+	draw(u)
+	if len(p.views) != 1 || p.item != first {
+		t.Errorf("closing the tab on view left %d tabs, %v on view", len(p.views), p.item)
 	}
 }

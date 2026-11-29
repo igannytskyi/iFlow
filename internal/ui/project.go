@@ -71,7 +71,12 @@ type project struct {
 	area  int             // the node of the path opened under the graph
 	nodeH int             // how tall the graph's nodes are drawn
 	nextH int             // the tallest node drawn this frame
-	item  *workspace.Item // the object open in the inspector
+	item  *workspace.Item // the artifact open to read in the phase's window
+	// views are the artifacts open to read, each a tab in the phase's
+	// window; openedFor is the question the specification was last opened
+	// for, so that it opens once each question.
+	views     []*workspace.Item
+	openedFor string
 	// handedView is what one agent was handed, open in the panel beside the
 	// task: a path inside the change's folder.
 	handedView  string
@@ -462,7 +467,7 @@ func (s shown) state(p *project) string {
 // found of the change, which the workspace's check writes as it answers:
 // it is called while the workspace is held, as a frame holds it.
 func (p *project) show(sel string, c *workspace.Change) {
-	p.selected, p.item = sel, nil
+	p.selected, p.item, p.views = sel, nil, nil // the artifacts open were another task's
 	p.area = 1
 	if c != nil {
 		p.area = max(1, min(c.Reached(), 6))
