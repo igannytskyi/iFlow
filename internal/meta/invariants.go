@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path"
 	"slices"
+	"strings"
 )
 
 // Breach is one invariant a plan breaks: which, of which unit, and why.
@@ -82,19 +83,22 @@ func PlanBreaches(p Plan, s Specification) []Breach {
 			add("P2", u.ID, "has no brief: what its agent is to do")
 		}
 		// P3: a unit writes only what the specification lets its kind write.
-		var allowed []string
+		// A folder the specification names ("internal/ui/") holds every
+		// file under it, as a package whose files are not known one by
+		// one; what it excludes, a code unit does not write.
+		var allowed, excluded []string
 		switch u.Kind {
 		case TestsUnit:
 			allowed = s.NewTests
 		case CodeUnit:
-			allowed = s.Scope.Included
+			allowed, excluded = s.Scope.Included, s.Scope.Excluded
 		case ContractUnit:
 			for _, pr := range u.Provides {
 				allowed = append(allowed, pr.File)
 			}
 		}
 		for _, f := range u.Scope {
-			if !slices.Contains(allowed, f) {
+			if !Covers(allowed, f) || slices.Contains(excluded, f) {
 				add("P3", u.ID, "would write %s, which a %s unit may not", f, u.Kind)
 			}
 		}
@@ -211,4 +215,12 @@ func namespace(file string) string {
 		return path.Dir(file)
 	}
 	return file
+}
+
+// Covers says whether a scope holds the file f: named in it, or under a
+// folder it names with a trailing slash.
+func Covers(scope []string, f string) bool {
+	return slices.ContainsFunc(scope, func(s string) bool {
+		return s == f || strings.HasSuffix(s, "/") && strings.HasPrefix(f, s)
+	})
 }

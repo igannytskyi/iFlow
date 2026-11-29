@@ -84,3 +84,36 @@ func TestEachInvariantIsNamedWhenBroken(t *testing.T) {
 		})
 	}
 }
+
+// A folder the specification's scope names holds every file under it, for
+// a code unit to write (the live feed run of 11-29: "internal/ui/" was the
+// scope, and feed.go under it was refused); what it excludes, or a file
+// outside it, stays refused.
+func TestAFolderInTheScopeHoldsItsFiles(t *testing.T) {
+	p, s := goodPlan()
+	s.Scope.Included = []string{"internal/ui/"}
+	s.Scope.Excluded = []string{"internal/ui/feed_test.go"}
+	for i := range p.Units {
+		for j, f := range p.Units[i].Scope {
+			p.Units[i].Scope[j] = "internal/ui/" + f
+		}
+		for j := range p.Units[i].Provides {
+			p.Units[i].Provides[j].File = "internal/ui/" + p.Units[i].Provides[j].File
+		}
+	}
+	s.NewTests = []string{"internal/ui/shout_test.go"}
+	breaksP3 := func() bool {
+		return slices.ContainsFunc(PlanBreaches(p, s), func(b Breach) bool { return b.Invariant == "P3" })
+	}
+	if breaksP3() {
+		t.Errorf("files under a folder of the scope were refused: %v", PlanBreaches(p, s))
+	}
+	p.Units[2].Scope = append(p.Units[2].Scope, "internal/ui/feed_test.go")
+	if !breaksP3() {
+		t.Error("a file the scope excludes was let written")
+	}
+	p.Units[2].Scope = []string{"internal/uix/shout.go"}
+	if !breaksP3() {
+		t.Error("a file beside the folder, not under it, was let written")
+	}
+}
