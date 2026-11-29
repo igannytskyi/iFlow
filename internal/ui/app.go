@@ -703,8 +703,16 @@ func (u *UI) view(gtx C) D {
 			inner := gtx
 			inner.Constraints = layout.Exact(gtx.Constraints.Max.Sub(image.Pt(2*g, 2*g)))
 			defer op.Offset(image.Pt(g, g)).Push(gtx.Ops).Pop()
-			u.splitOf("progress", 330, 260, 560).layout(inner, u,
-				u.paneCard(false, u.progress(p, s)), u.paneCard(true, u.phaseView(p, s)), false)
+			// Three windows: the progress across the top, its phases one
+			// line of steps; under it the phase chosen, and beside that what
+			// the task has cost.
+			layout.Flex{Axis: layout.Vertical, Spacing: layout.SpaceEnd}.Layout(inner,
+				layout.Rigid(u.paneCard(false, inset(14, gutter, u.stepper(p, s)))),
+				layout.Rigid(layout.Spacer{Height: paneGap}.Layout),
+				layout.Flexed(1, func(gtx C) D {
+					return u.splitOf("costs", 360, 280, 640).layout(gtx, u,
+						u.paneCard(true, u.phaseView(p, s)), u.paneCard(false, u.costsView(p, s)), true)
+				}))
 			return D{Size: gtx.Constraints.Max}
 		}),
 		layout.Rigid(func(gtx C) D {
