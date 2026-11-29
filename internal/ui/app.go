@@ -68,6 +68,7 @@ type UI struct {
 	typing bool          // the path field is shown
 	chosen chan chosen   // what the system's folder chooser answered
 	tabs   []tab         // the tasks open, in the order they were opened
+	badge  int           // what the Dock badge says: how many tasks wait for the person
 	// redialed is a connection made anew to a service that replaced the
 	// one the window spoke to, for the frame to take.
 	redialed chan *service.Client
@@ -149,6 +150,7 @@ func newUI(ctx context.Context, o Options, s *settings) *UI {
 		}
 	}
 	s.save()
+	u.restoreTabs()
 	return u
 }
 
@@ -201,6 +203,11 @@ func (u *UI) intake() (running bool) {
 // second later, so that clocks move even when nothing else does.
 func (u *UI) frame(gtx C) {
 	u.keys(gtx)
+	// The Dock says how many tasks wait for the person, as it changes.
+	if n := u.waiting(); n != u.badge && u.win != nil {
+		u.badge = n
+		go showBadge(n)
+	}
 	if u.intake() {
 		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(time.Second)})
 	}
@@ -211,6 +218,7 @@ func (u *UI) frame(gtx C) {
 	u.layout(gtx)
 	if u.acted {
 		u.acted = false
+		u.keepLayout()
 		gtx.Execute(op.InvalidateCmd{})
 	}
 }
@@ -257,6 +265,11 @@ func (u *UI) shortcut(e key.Event) bool {
 			return true
 		}
 		return false
+	case e.Modifiers.Contain(key.ModCtrl) && e.Name == key.NameTab:
+		// The tabs, one after another, as a terminal's: Shift goes back.
+		return u.nextTab(map[bool]int{true: -1, false: 1}[e.Modifiers.Contain(key.ModShift)])
+	case e.Modifiers.Contain(key.ModShortcut) && u.paneKey(e):
+		return true
 	case e.Modifiers.Contain(key.ModShortcut):
 		switch e.Name {
 		case "N":
@@ -294,6 +307,14 @@ var shortcutKeys = func() []event.Filter {
 	for d := '1'; d <= '9'; d++ {
 		fs = append(fs, key.Filter{Name: key.Name(string(d)), Required: key.ModShortcut})
 	}
+	// The panes' keys, as a terminal of panes has them, and the tabs'.
+	for _, n := range []key.Name{"D", "W", "[", "]", key.NameReturn, key.NameEnter} {
+		fs = append(fs, key.Filter{Name: n, Required: key.ModShortcut, Optional: key.ModShift})
+	}
+	for _, n := range []key.Name{key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow} {
+		fs = append(fs, key.Filter{Name: n, Required: key.ModShortcut | key.ModAlt})
+	}
+	fs = append(fs, key.Filter{Name: key.NameTab, Required: key.ModCtrl, Optional: key.ModShift})
 	return fs
 }()
 

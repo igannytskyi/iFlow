@@ -2,8 +2,10 @@ package ui
 
 import (
 	"slices"
+	"time"
 
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/widget/material"
 
 	"github.com/igannytskyi/iflow/internal/workspace"
@@ -123,7 +125,7 @@ func (u *UI) tabBar(gtx C) D {
 			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(260))
 			return u.pressable(gtx, open, on, 6, inset(5, 10, func(gtx C) D {
 				return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(7)}.Layout(gtx,
-					layout.Rigid(dot(u.stateColor(state), 7)),
+					layout.Rigid(u.stateMark(gtx, state)),
 					layout.Flexed(1, column(1,
 						u.oneLine(sizeSmall, u.p.Text, title),
 						u.oneLine(sizeSmall, u.p.Faint, p.name+" · "+state))),
@@ -171,4 +173,53 @@ func (u *UI) closeTab(t tab) {
 		_, _, c, _ := u.taskIn(q, next.key)
 		u.showIn(q, next.key, c)
 	}
+}
+
+// nextTab shows the tab after the one on view, or before it for by -1,
+// round the end; it reports whether there was a tab to go to.
+func (u *UI) nextTab(by int) bool {
+	if len(u.tabs) == 0 {
+		return false
+	}
+	i := -1
+	if u.cur != nil {
+		i = slices.Index(u.tabs, tab{u.cur.path, u.cur.selected})
+	}
+	t := u.tabs[((i+by)%len(u.tabs)+len(u.tabs))%len(u.tabs)]
+	if p := u.projectOf(t.path); p != nil {
+		_, _, c, _ := u.taskIn(p, t.key)
+		u.showIn(p, t.key, c)
+	}
+	return true
+}
+
+// spinner is the frames of the mark of a task at work, a quarter turn
+// each.
+var spinner = []string{"◐", "◓", "◑", "◒"}
+
+// stateMark is how a tab says how its task stands, as a terminal's tab
+// says how its program does: turning while it works, a mark where it
+// waits for the person, a dot otherwise.
+func (u *UI) stateMark(gtx C, state string) W {
+	switch state {
+	case "working":
+		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(150 * time.Millisecond)})
+		frame := spinner[int(gtx.Now.UnixMilli()/150)%len(spinner)]
+		return u.strong(sizeSmall, u.stateColor(state), frame)
+	case "waiting for you":
+		return u.strong(sizeSmall, u.p.Note, "!")
+	}
+	return dot(u.stateColor(state), 7)
+}
+
+// waiting is how many tasks wait for the person, in every project: what
+// the Dock's badge says.
+func (u *UI) waiting() int {
+	n := 0
+	for _, p := range u.projects {
+		if p.run != nil && !p.run.View().Finished && p.run.View().Question != "" {
+			n++
+		}
+	}
+	return n
 }

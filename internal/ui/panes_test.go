@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"gioui.org/io/key"
 	"gioui.org/layout"
 
 	"github.com/igannytskyi/iflow/internal/artifact"
@@ -156,5 +157,88 @@ func TestAKindIsOpenedWhereNoPaneShowsIt(t *testing.T) {
 	ps.open(paneChat)
 	if !ps.shows(paneChat) || len(ps.root.leaves()) != n+1 {
 		t.Errorf("opened, the panes are %d, showing the conversation %v", len(ps.root.leaves()), ps.shows(paneChat))
+	}
+}
+
+// The panes answer a terminal of panes' keys: ⌘D splits the focused pane
+// right and focuses the new one, ⇧⌘D below; ⌘] and ⌘[ move along; ⌥⌘ and
+// an arrow move to the nearest pane that way, as the panes were laid;
+// ⇧⌘Enter maximises; ⌘W closes the pane, and the last pane's tab.
+func TestThePanesAnswerTheKeysOfATerminal(t *testing.T) {
+	u := testUI(t, nil, exampleDir(t))
+	p := u.cur
+	holding(p, executing(map[string][]harness.Event{"WU-001-02": {{Kind: harness.Said, Detail: "reading"}}}))
+	draw(u)
+	ps := u.panesOf(p)
+	press := func(name key.Name, mods key.Modifiers) {
+		t.Helper()
+		if !u.shortcut(key.Event{Name: name, State: key.Press, Modifiers: mods}) {
+			t.Fatalf("%v %v was not taken", mods, name)
+		}
+		draw(u)
+	}
+	first := ps.focused()
+	if first.kind != panePath {
+		t.Fatalf("the focus starts on %s", first.kind)
+	}
+	n := len(ps.root.leaves())
+	press("D", key.ModShortcut)
+	if len(ps.root.leaves()) != n+1 || ps.focused() == first {
+		t.Fatalf("⌘D made %d panes, focus on %d", len(ps.root.leaves()), ps.focused().id)
+	}
+	split := ps.focused()
+	press(key.NameLeftArrow, key.ModShortcut|key.ModAlt)
+	if ps.focused() != first {
+		t.Errorf("⌥⌘← from the new pane focused %s, not the one it was split from", ps.focused().kind)
+	}
+	press("]", key.ModShortcut)
+	if ps.focused() != split {
+		t.Errorf("⌘] from the first pane focused %s", ps.focused().kind)
+	}
+	press("[", key.ModShortcut)
+	if ps.focused() != first {
+		t.Errorf("⌘[ went to %s", ps.focused().kind)
+	}
+	press(key.NameReturn, key.ModShortcut|key.ModShift)
+	if ps.maxed != first {
+		t.Error("⇧⌘Enter did not maximise the focused pane")
+	}
+	press(key.NameReturn, key.ModShortcut|key.ModShift)
+	press("W", key.ModShortcut)
+	if slices.Contains(ps.root.leaves(), first) {
+		t.Error("⌘W did not close the focused pane")
+	}
+	for len(ps.root.leaves()) > 1 {
+		press("W", key.ModShortcut)
+	}
+	press("W", key.ModShortcut)
+	if len(u.tabs) != 0 || inTask(p) {
+		t.Errorf("⌘W on the last pane left %d tabs, %q on view", len(u.tabs), p.selected)
+	}
+}
+
+// ⌃Tab shows the next tab, round the end; ⌃⇧Tab the one before.
+func TestControlTabMovesAlongTheTabs(t *testing.T) {
+	u := testUI(t, nil, exampleDir(t))
+	p := u.cur
+	waitFor(t, "the gate", func() bool { return p.checkedCount() == len(p.ws.Changes) })
+	a, b := p.order[0].Change.Dir, p.order[1].Change.Dir
+	held(p).show(a, p.order[0])
+	draw(u)
+	held(p).show(b, p.order[1])
+	draw(u)
+	tabKey := func(mods key.Modifiers) {
+		if !u.shortcut(key.Event{Name: key.NameTab, State: key.Press, Modifiers: mods}) {
+			t.Fatal("⌃Tab was not taken")
+		}
+		draw(u)
+	}
+	tabKey(key.ModCtrl)
+	if p.selected != a {
+		t.Errorf("⌃Tab from the last tab showed %q, not the first", p.selected)
+	}
+	tabKey(key.ModCtrl | key.ModShift)
+	if p.selected != b {
+		t.Errorf("⌃⇧Tab showed %q", p.selected)
 	}
 }
