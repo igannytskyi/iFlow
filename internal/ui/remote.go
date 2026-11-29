@@ -10,6 +10,16 @@ import (
 	"github.com/igannytskyi/iflow/internal/service"
 )
 
+// carriedRun is a run as the window holds it: what it shows of the run,
+// and what the person can answer it. The service's is a remoteRun; a test
+// holds one still at a view of its own, with no service, model or executor.
+type carriedRun interface {
+	View() flow.View
+	Accept()
+	Refuse(why string)
+	Stop()
+}
+
 // remoteRun is a run the service carries, as the window was last told it.
 // The window holds it as any screen does: by its id, through the protocol.
 type remoteRun struct {
