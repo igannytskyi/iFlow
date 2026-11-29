@@ -65,9 +65,10 @@ type UI struct {
 	cur        *project
 	preferring bool // the settings are open in place of a project
 
-	adding widget.Editor // a project's path, typed when no folder chooser can be called
-	typing bool          // the path field is shown
-	chosen chan chosen   // what the system's folder chooser answered
+	adding widget.Editor  // a project's path, typed when no folder chooser can be called
+	typing bool           // the path field is shown
+	chosen chan chosen    // what the system's folder chooser answered
+	found  chan []carried // runs the service carries that the window did not start
 
 	clicks clicks
 	// acted is set when anything a person did this frame changed what is to
@@ -116,6 +117,10 @@ func newUI(ctx context.Context, o Options, s *settings) *UI {
 		} else {
 			u.client, u.serviceErr = c, ""
 		}
+	}
+	u.found = make(chan []carried, 1)
+	if u.client != nil {
+		go u.overhear()
 	}
 	u.chosen = make(chan chosen, 1)
 	u.setTheme(s.Dark)
@@ -174,6 +179,7 @@ func Run(ctx context.Context, o Options) error {
 // intake starts reading again every project that went stale and takes in
 // what was read, and reports whether any task is running.
 func (u *UI) intake() (running bool) {
+	u.takeCarried()
 	for _, p := range u.projects {
 		if p.stale.Swap(false) {
 			u.reload(p)

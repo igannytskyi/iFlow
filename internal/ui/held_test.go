@@ -1,7 +1,11 @@
 package ui
 
 import (
+	"context"
 	"image"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -11,8 +15,11 @@ import (
 	"gioui.org/op"
 	"gioui.org/unit"
 
+	"github.com/igannytskyi/iflow/internal/estate"
 	"github.com/igannytskyi/iflow/internal/flow"
+	"github.com/igannytskyi/iflow/internal/gate"
 	"github.com/igannytskyi/iflow/internal/harness"
+	"github.com/igannytskyi/iflow/internal/protocol"
 )
 
 // This file is how a test puts the window in a state of a run: the run is
@@ -143,4 +150,44 @@ func TestAHeldRunIsDrawnAsTheServicesIs(t *testing.T) {
 	if h.accepted != 0 || h.stopped != 0 || len(h.refused) != 0 {
 		t.Errorf("drawing answered the run: %+v", h)
 	}
+}
+
+// A run the service carries that the window did not start — the bench's,
+// a terminal's — is shown: in a project of its own, named as the service
+// names it and not kept among the person's, on view at the run.
+func TestARunStartedElsewhereIsShown(t *testing.T) {
+	est := estate.NewLocal()
+	cfg := flow.Config{Model: cannedModel{}, Executor: cannedExecutor{}, Estate: est, Gate: gate.New(est), Person: "a test"}
+	u := testUI(t, &cfg, exampleDir(t))
+	elsewhere := filepath.Join(t.TempDir(), "greet")
+	if err := os.MkdirAll(elsewhere, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	id, err := u.client.Start(context.Background(), protocol.StartParams{Project: elsewhere, Statement: "make it possible to shout"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p *project
+	waitFor(t, "the run started elsewhere", func() bool {
+		draw(u)
+		i := slices.IndexFunc(u.projects, func(p *project) bool { return p.path == elsewhere })
+		if i < 0 {
+			return false
+		}
+		p = u.projects[i]
+		return p.run != nil
+	})
+	if !p.visiting || slices.Contains(u.settings.Projects, elsewhere) {
+		t.Errorf("the run's project is kept among the person's: visiting %v, %v", p.visiting, u.settings.Projects)
+	}
+	if p.selected != runKey {
+		t.Errorf("the run's project is not on view at the run: %q", p.selected)
+	}
+	u.runsMu.Lock()
+	held := u.runOf[id] == p
+	u.runsMu.Unlock()
+	if !held {
+		t.Error("the run is not held as the project's: what it moves would not be told")
+	}
+	waitFor(t, "the run's view", func() bool { v, ok := p.view(); return ok && v.Statement != "" })
 }

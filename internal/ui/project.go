@@ -32,6 +32,10 @@ const (
 // about it. Each has its own run, which goes on while another is looked at.
 type project struct {
 	path, name string
+	// visiting says the project is on view only for a run the service
+	// carries in it — the bench's copy of an estate — not kept among the
+	// person's projects.
+	visiting bool
 
 	ws      *workspace.Workspace
 	order   []*workspace.Change // the changes, newest first

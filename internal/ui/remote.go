@@ -3,10 +3,14 @@ package ui
 import (
 	"context"
 	"errors"
+	"path/filepath"
+	"slices"
+	"time"
 
 	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/harness"
 	"github.com/igannytskyi/iflow/internal/model"
+	"github.com/igannytskyi/iflow/internal/protocol"
 	"github.com/igannytskyi/iflow/internal/service"
 )
 
@@ -88,11 +92,18 @@ func (u *UI) begin(p *project, area int, call func(ctx context.Context) (string,
 	if err != nil {
 		return err
 	}
+	u.attach(p, id)
+	p.area = area
+	return nil
+}
+
+// attach gives p the service's run id, on view as its task.
+func (u *UI) attach(p *project, id string) {
 	p.run = &remoteRun{ctx: u.ctx, client: u.client, id: id, failed: func(err error) {
 		p.failed.Store(new(err.Error()))
 		u.invalidate()
 	}}
-	p.live, p.seen, p.item, p.area, p.selected = nil, 0, nil, area, runKey
+	p.live, p.seen, p.item, p.selected = nil, 0, nil, runKey
 	p.failed.Store(nil)
 	u.runsMu.Lock()
 	if u.runOf == nil {
@@ -100,7 +111,100 @@ func (u *UI) begin(p *project, area int, call func(ctx context.Context) (string,
 	}
 	u.runOf[id] = p
 	u.runsMu.Unlock()
-	return nil
+}
+
+// carried is a run the service carries that this window did not start —
+// from a terminal, the bench, another screen — and the project's name, as
+// the service names it.
+type carried struct {
+	run  protocol.RunSummary
+	name string
+}
+
+// overhear asks the service, now and every few seconds, for the runs it
+// carries, and watches each the window does not hold yet; intake gives it
+// a project. A window shows every run the service carries, not only those
+// it started.
+func (u *UI) overhear() {
+	for {
+		u.listRuns()
+		select {
+		case <-u.ctx.Done():
+			return
+		case <-time.After(3 * time.Second):
+		}
+	}
+}
+
+func (u *UI) listRuns() {
+	runs, err := u.client.Runs(u.ctx)
+	if err != nil {
+		return
+	}
+	var found []carried
+	for _, r := range runs {
+		u.runsMu.Lock()
+		_, held := u.runOf[r.Run]
+		u.runsMu.Unlock()
+		if held || r.Finished || r.Project == "" {
+			continue
+		}
+		if err := u.client.Watch(u.ctx, r.Run); err != nil {
+			continue
+		}
+		found = append(found, carried{run: r, name: filepath.Base(r.Project)})
+	}
+	if len(found) == 0 {
+		return
+	}
+	if ps, err := u.client.Projects(u.ctx); err == nil {
+		for i := range found {
+			if j := slices.IndexFunc(ps, func(p protocol.Project) bool { return p.Path == found[i].run.Project }); j >= 0 {
+				found[i].name = ps[j].Name
+			}
+		}
+	}
+	select {
+	case u.found <- found: // taken by the next frame; until then, nothing new is asked
+		u.invalidate()
+	case <-u.ctx.Done():
+	}
+}
+
+// takeCarried gives each run found its project — one the window has, or
+// one of its own for the run alone, not kept among the person's — on the
+// frame's goroutine. A project already on a run of its own keeps it.
+func (u *UI) takeCarried() {
+	var found []carried
+	select {
+	case found = <-u.found:
+	default:
+		return
+	}
+	for _, c := range found {
+		i := slices.IndexFunc(u.projects, func(p *project) bool { return p.path == c.run.Project })
+		var p *project
+		if i >= 0 {
+			p = u.projects[i]
+		} else {
+			p = newProject(c.run.Project)
+			p.name, p.visiting = c.name, true
+			u.projects = append(u.projects, p)
+			u.load(p)
+		}
+		if p.run != nil && !p.run.View().Finished {
+			continue
+		}
+		// A project the person has open on a task of its own stays on it:
+		// the run is there for them to choose.
+		was, item := p.selected, p.item
+		u.attach(p, c.run.Run)
+		if i >= 0 && was != "" {
+			p.selected, p.item = was, item
+		} else {
+			p.area = current(p.run.View(), 0)
+		}
+	}
 }
 
 // moved is told, on the client's goroutine, that a run moved: the window is
