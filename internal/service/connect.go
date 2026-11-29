@@ -17,7 +17,7 @@ import (
 // replaced first, its runs kept and carried on by the new one.
 func Connect(ctx context.Context, socket, client string, changed func(run string)) (*Client, error) {
 	if c, err := Dial(ctx, socket, client, changed); err == nil {
-		if !Older(c.Server()) {
+		if speaksTo(c.Server()) {
 			return c, nil
 		}
 		if err := Replace(ctx, c, socket); err != nil {
@@ -117,3 +117,11 @@ func LogFile(socket string) string { return filepath.Join(filepath.Dir(socket), 
 // KeepFile is where the service at socket keeps the runs it was asked to
 // keep when it ended, for the next one.
 func KeepFile(socket string) string { return filepath.Join(filepath.Dir(socket), "kept.json") }
+
+// speaksTo says whether a screen speaks to the service that answered srv as
+// it is: one not older than the screen, or an older one carrying runs its
+// replacement would lose — the bench's — where it speaks this protocol. A
+// screen opened must not end a measurement.
+func speaksTo(srv protocol.InitializeResult) bool {
+	return !Older(srv) || srv.Unkept > 0 && srv.Version == protocol.Version
+}

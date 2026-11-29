@@ -66,6 +66,9 @@ type InitializeResult struct {
 	PID     int       `json:"pid,omitempty"`
 	Since   time.Time `json:"since,omitzero"`
 	Running int       `json:"running"`
+	// Unkept is how many of the runs it carries would be lost to its
+	// replacement: varied runs, the bench's, which are not carried on.
+	Unkept int `json:"unkept,omitempty"`
 }
 
 // ShutdownParams asks the service to end: Keep, to stop the runs it

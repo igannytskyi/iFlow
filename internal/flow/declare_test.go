@@ -91,6 +91,27 @@ func TestAFieldWithoutItsTypeIsRefused(t *testing.T) {
 	}
 }
 
+// A type declared whole, its fields with it, and those fields named again
+// as provisions of their own, is declared once (the live feed run of
+// 11-29: feedLine's words and fail were written twice, and the estate did
+// not build); a field the type does not hold is added to it.
+func TestAFieldTheTypeHoldsIsDeclaredOnce(t *testing.T) {
+	t.Parallel()
+	out, err := goDeclare("x.go", []byte("package x\n"), []meta.Provision{
+		{File: "x.go", Name: "line", Kind: meta.TypeDecl, Signature: "type line struct { words string; fail bool }"},
+		{File: "x.go", Name: "words", Kind: meta.Field, Of: "line", Signature: "words string"},
+		{File: "x.go", Name: "fail", Kind: meta.Field, Of: "line", Signature: "fail bool"},
+		{File: "x.go", Name: "at", Kind: meta.Field, Of: "line", Signature: "at int"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	words := strings.Join(strings.Fields(string(out)), " ")
+	if strings.Count(words, "words") != 1 || strings.Count(words, "fail") != 1 || !strings.Contains(words, "at int") {
+		t.Errorf("declared as:\n%s", out)
+	}
+}
+
 // Python: a function, a class, a method and a field of an existing class,
 // declared without behaviour, in a module that imports.
 func TestPythonIsDeclaredWithoutBehaviour(t *testing.T) {

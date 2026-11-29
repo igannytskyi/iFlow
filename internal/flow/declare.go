@@ -199,17 +199,25 @@ func goDeclare(path string, src []byte, ps []meta.Provision) ([]byte, error) {
 		}
 		var ins []insertion
 		for _, p := range fields {
-			closing := -1
+			closing, has := -1, false
 			ast.Inspect(f, func(n ast.Node) bool {
 				if ts, ok := n.(*ast.TypeSpec); ok && ts.Name.Name == p.Of {
 					if st, ok := ts.Type.(*ast.StructType); ok {
 						closing = fset.Position(st.Fields.Closing).Offset
+						for _, fl := range st.Fields.List {
+							has = has || slices.ContainsFunc(fl.Names, func(n *ast.Ident) bool { return n.Name == p.Name })
+						}
 					}
 				}
 				return closing < 0
 			})
 			if closing < 0 {
 				return nil, fmt.Errorf("the field %s belongs to %s, which is no struct of this file", p.Name, p.Of)
+			}
+			if has {
+				// The type was declared whole, this field with it: a plan
+				// that names the field again names what is declared.
+				continue
 			}
 			ins = append(ins, insertion{closing, "\n\t" + bodyless(p.Signature) + "\n"})
 		}

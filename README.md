@@ -61,7 +61,7 @@ iflow settle <change> <n> <decision>    # close an escalation the change raised 
 iflow service status                    # the service: which build, since when, how many runs
 ```
 
-Every run is carried by one service, whichever screen started it: the window, the terminal and `iflow run` see the same runs, and a run goes on when its screen closes. The first screen opened starts the service; a screen of a later build replaces it, stopping its runs where they can be carried on and carrying them on in the new one — so a new build never needs the service killed by hand. `iflow service status|start|stop|restart|log` does the same by hand.
+Every run is carried by one service, whichever screen started it: the window, the terminal and `iflow run` see the same runs, and a run goes on when its screen closes. The first screen opened starts the service; a screen of a later build replaces it, stopping its runs where they can be carried on and carrying them on in the new one — so a new build never needs the service killed by hand. A service carrying the bench's runs, which are not carried on, is left as it is until they end; a build is its code, so the copy signed into the app bundle is the same build as `bin/iflow`. `iflow service status|start|stop|restart|log` does the same by hand.
 
 The workbench shows each area as the task passes through it, every object it hands on, what the gate said at each boundary, what the agent did step by step, and what each step cost — model, tokens and money.
 
