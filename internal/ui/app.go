@@ -387,14 +387,13 @@ func (u *UI) sidebar(gtx C) D {
 	}
 	l := u.lists.of("projects")
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(inset(gutter-4, pad, column(2,
-			u.strong(sizeHead, u.p.Text, "iFlow"),
-			u.text(sizeSmall, u.p.Muted, "acceptance of change on evidence")))),
-		layout.Rigid(inset(4, pad, func(gtx C) D {
+		// The window's name is its own title; the sidebar is the projects,
+		// as a terminal's is its sessions.
+		layout.Rigid(inset(14, pad, func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, u.text(sizeSmall, u.p.Faint, "PROJECTS")),
+				layout.Flexed(1, u.text(sizeSmall, u.p.Faint, "Projects")),
 				layout.Rigid(func(gtx C) D {
-					return u.pressable(gtx, plus, u.typing, 6, inset(0, 9, u.strong(sizeHead, u.p.Accent, "+")))
+					return u.pressable(gtx, plus, u.typing, 6, inset(0, 7, u.strong(sizeTitle, u.p.Muted, "+")))
 				}),
 			)
 		})),

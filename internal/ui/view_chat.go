@@ -171,16 +171,17 @@ func (u *UI) modes(p *project, key string) W {
 			set(true)
 		}
 		on := u.asking(p, key)
+		// One switch of two, in a line: ask about it, or run an intent.
 		chip := func(btn *widget.Clickable, label string, sel bool) W {
 			return func(gtx C) D {
-				c := u.p.Muted
+				c := u.p.Faint
 				if sel {
-					c = u.p.Accent
+					c = u.p.Text
 				}
-				return u.pressable(gtx, btn, sel, 6, inset(5, 10, u.text(sizeSmall, c, label)))
+				return u.pressable(gtx, btn, sel, 6, inset(4, 8, u.text(sizeSmall, c, label)))
 			}
 		}
-		return column(4, chip(ask, "Chat", on), chip(run, "Intent", !on))(gtx)
+		return box(u.p.Sunken, colorNRGBA{}, 8, 2, row(2, chip(ask, "Ask", on), chip(run, "Run", !on)))(gtx)
 	}
 }
 
