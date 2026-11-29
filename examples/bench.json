@@ -53,6 +53,12 @@
       "estate": ".",
       "commit": "6c9e67b",
       "statement": "In the workbench's right panel, directly under the cost window, show a live feed of what the agent carrying the task writes, step by step, while a task is being carried."
+    },
+    {
+      "name": "iflow-execution-feed-held",
+      "estate": ".",
+      "commit": "511a895",
+      "statement": "In the workbench's right panel, directly under the cost window, show a live feed of what the agent carrying the task writes, step by step, while a task is being carried."
     }
   ]
 }
