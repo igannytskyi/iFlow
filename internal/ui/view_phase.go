@@ -12,18 +12,25 @@ import (
 	"github.com/igannytskyi/iflow/internal/workspace"
 )
 
-// A phase's window keeps apart what the phase produced and what its agents
-// did, as an editor of agents keeps the files apart from the agents'
-// terminals. On the left, the artifacts — the intent, the specification,
-// the criteria, the plan, the units, the candidates, the verdicts — by
-// kind; a click opens one to read, in a tab of its own on the right. The
-// first tab is always the work: what the phase's agents did, step by step,
-// each call with what it cost and what it was handed, and the reviews.
+// What a phase produced and what its agents did are windows apart, as an
+// editor of agents keeps the files apart from the agents' terminals: the
+// phase's window lists the artifacts — the intent, the specification, the
+// criteria, the plan, the units, the candidates, the verdicts — by kind,
+// and a click opens one in a window of its own; the work's window is what
+// the phase's agents did, step by step, each call with what it cost and,
+// opened, what it was handed, and the reviews.
 
 // artifacts is the list of what the phase produced, by kind.
-func (u *UI) artifacts(p *project, s shown, n int) W {
+func (u *UI) artifacts(p *project, s shown, n int, ws *windows) W {
 	return func(gtx C) D {
 		var rows []W
+		if n == 1 {
+			// How the specification stands, and what the person can do with
+			// it, heads what the first phase produced.
+			for _, w := range u.specState(p, s) {
+				rows = append(rows, inset(6, 0, w))
+			}
+		}
 		if s.c != nil {
 			kind := ""
 			for _, it := range s.c.InArea(n) {
@@ -31,7 +38,7 @@ func (u *UI) artifacts(p *project, s shown, n int) W {
 					kind = it.Kind
 					rows = append(rows, inset(8, 0, u.text(sizeSmall, u.p.Faint, kindName(kind))))
 				}
-				rows = append(rows, u.artifactRow(p, it))
+				rows = append(rows, u.artifactRow(p, it, ws))
 			}
 		}
 		if len(rows) == 0 {
@@ -57,96 +64,18 @@ func kindName(kind string) string {
 }
 
 // artifactRow is one artifact: its id and what says most about it; a click
-// opens it to read.
-func (u *UI) artifactRow(p *project, it *workspace.Item) W {
+// opens it to read in the artifact's window.
+func (u *UI) artifactRow(p *project, it *workspace.Item, ws *windows) W {
 	return func(gtx C) D {
 		btn := u.clicks.of("item/" + p.path + "/" + it.Kind + "/" + it.ID)
 		if u.clicked(gtx, btn) {
-			p.item, p.handedView = it, ""
+			ws.do(func() { ws.openArtifact(it) })
 		}
-		return u.pressable(gtx, btn, p.item == it, 6, stretch(inset(4, 6, column(1,
+		open := slices.ContainsFunc(ws.root.leaves(), func(w *window) bool { return w.item == it })
+		return u.pressable(gtx, btn, open, 6, stretch(inset(4, 6, column(1,
 			u.monoLine(sizeSmall, u.p.Text, it.ID),
 			u.oneLine(sizeSmall, u.p.Muted, summary(it))))))
 	}
-}
-
-// viewer is the right of the phase's window: a strip of tabs — the work,
-// then each artifact open — over the one chosen.
-func (u *UI) viewer(p *project, s shown, n int) W {
-	return func(gtx C) D {
-		if p.item != nil && !slices.Contains(p.views, p.item) {
-			p.views = append(p.views, p.item)
-		}
-		tab := func(name, label string, on bool, closer func()) W {
-			btn := u.clicks.of("phase/tab/" + p.path + "/" + name)
-			cls := u.clicks.of("phase/tab/close/" + p.path + "/" + name)
-			return func(gtx C) D {
-				if u.clicked(gtx, btn) {
-					if closer == nil {
-						p.item, p.handedView = nil, ""
-					} else {
-						p.item = viewNamed(p.views, name)
-						p.handedView = ""
-					}
-				}
-				if closer != nil && u.clicked(gtx, cls) {
-					closer()
-				}
-				fg := u.p.Muted
-				if on {
-					fg = u.p.Text
-				}
-				parts := []W{u.text(sizeSmall, fg, label)}
-				if closer != nil {
-					parts = append(parts, func(gtx C) D {
-						return u.pressable(gtx, cls, false, 4, inset(1, 1, u.icon("close", 10, u.p.Faint)))
-					})
-				}
-				return u.pressable(gtx, btn, on, 6, inset(4, 8, row(6, parts...)))
-			}
-		}
-		tabs := []W{tab("work", "Work", p.item == nil && p.handedView == "", nil)}
-		for _, it := range p.views {
-			it := it
-			tabs = append(tabs, tab(it.Kind+"/"+it.ID, it.ID, p.item == it && p.handedView == "", func() {
-				i := slices.Index(p.views, it)
-				p.views = slices.Delete(p.views, i, i+1)
-				if p.item == it {
-					p.item = nil
-					if len(p.views) > 0 {
-						p.item = p.views[max(0, i-1)]
-					}
-				}
-			}))
-		}
-		if p.handedView != "" {
-			tabs = append(tabs, tab("handed", "handed: "+filepath.Base(p.handedView), true, func() { p.handedView = "" }))
-		}
-		var body W
-		switch {
-		case p.handedView != "" && s.c != nil:
-			body = u.rows("phase/handed/"+p.path, u.handedPanel(p, s))
-		case p.item != nil:
-			body = u.rows("phase/item/"+p.path, u.artifactView(p, s, p.item))
-		case n == 4:
-			body = u.execution(p, s)
-		default:
-			body = u.rows("phase/work/"+p.path+fmt.Sprint(n), u.work(p, s, n))
-		}
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(inset(6, 10, u.wrap(4, tabs))),
-			layout.Flexed(1, body))
-	}
-}
-
-// viewNamed is the open artifact a tab is named for.
-func viewNamed(views []*workspace.Item, name string) *workspace.Item {
-	for _, it := range views {
-		if it.Kind+"/"+it.ID == name {
-			return it
-		}
-	}
-	return nil
 }
 
 // rows lays rows in a list of their own.
@@ -205,7 +134,7 @@ func (u *UI) callRow(p *project, i int, c artifact.Cost) W {
 	return func(gtx C) D {
 		btn := u.clicks.of(fmt.Sprintf("phase/call/%s/%d/%s", p.path, i, c.Kept))
 		if c.Kept != "" && u.clicked(gtx, btn) {
-			p.handedView, p.item = c.Kept, nil
+			p.handedView = c.Kept // opened in the artifact's window, next frame
 		}
 		line := row(10,
 			u.strong(sizeSmall, u.p.Text, roleOf(c)),
