@@ -5,6 +5,8 @@ import (
 	"context"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strings"
 	"syscall"
 
 	"github.com/igannytskyi/iflow/internal/cli"
@@ -13,6 +15,11 @@ import (
 
 func main() {
 	args := os.Args[1:]
+	if len(args) == 0 && inAppBundle() {
+		// Opened as an app — a double click, the Dock — the program is the
+		// window: an app is started with nothing to say what to run.
+		args = []string{"desk"}
+	}
 	if len(args) > 0 && args[0] == "desk" {
 		// A window needs the main thread on some platforms, so the program
 		// runs beside it and ends the process when it is done.
@@ -28,4 +35,16 @@ func run(args []string) int {
 	app, closeApp := cli.New(os.Stdout, os.Stderr)
 	defer closeApp()
 	return app.Run(ctx, args)
+}
+
+// inAppBundle says whether the program runs from inside a macOS app bundle,
+// as its executable: <name>.app/Contents/MacOS/<program>.
+func inAppBundle() bool {
+	exe, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	dir := filepath.Dir(exe)
+	return filepath.Base(dir) == "MacOS" && filepath.Base(filepath.Dir(dir)) == "Contents" &&
+		strings.HasSuffix(filepath.Dir(filepath.Dir(dir)), ".app")
 }
