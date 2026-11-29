@@ -156,6 +156,7 @@ func Run(ctx context.Context, o Options) error {
 	u := newUI(ctx, o, loadSettings())
 	u.win = new(app.Window)
 	u.win.Option(app.Title("iFlow"), app.Size(unit.Dp(1440), unit.Dp(900)), app.MinSize(unit.Dp(1000), unit.Dp(620)))
+	go showIcon()
 	// A signal to stop closes the window, which ends the loop below.
 	go func() {
 		<-ctx.Done()
