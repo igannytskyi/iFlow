@@ -1,0 +1,523 @@
+package ui
+
+import (
+	"fmt"
+	"image"
+	"slices"
+	"strings"
+
+	"gioui.org/gesture"
+	"gioui.org/io/event"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
+	"gioui.org/widget/material"
+
+	"github.com/igannytskyi/iflow/internal/harness"
+	"github.com/igannytskyi/iflow/internal/protocol"
+	"github.com/igannytskyi/iflow/internal/service"
+	"github.com/igannytskyi/iflow/internal/workspace"
+)
+
+// A task is shown in panes, as a terminal of panes shows its sessions: the
+// window under the task is divided into titled panes side by side, each
+// showing one thing — the path, a unit's agent, what a unit changed, the
+// costs — and each split, maximised or closed in place. Which pane shows
+// what, and how they are divided, is kept per task while the window is
+// open.
+
+// paneKind is what a pane shows.
+type paneKind string
+
+const (
+	panePath  paneKind = "Path"  // the path's areas, and the one open
+	paneAgent paneKind = "Agent" // what a unit's agent did, step by step
+	paneDiff  paneKind = "Diff"  // what a unit changed, file by file
+	paneCosts paneKind = "Costs" // what the task cost, and the panel beside it
+	paneChat  paneKind = "Chat"  // the conversation about the task
+)
+
+// paneKinds is every kind, in the order a pane's title offers them.
+var paneKinds = []paneKind{panePath, paneAgent, paneDiff, paneCosts, paneChat}
+
+// pane is one leaf: what it shows, and for a unit's pane which unit — ""
+// for the one at work, or the last.
+type pane struct {
+	id   int
+	kind paneKind
+	unit string
+}
+
+// tile is a pane, or two tiles divided side by side (Horizontal) or one
+// over the other (Vertical), the first taking ratio of the room.
+type tile struct {
+	pane  *pane
+	axis  layout.Axis
+	ratio float32
+	a, b  *tile
+
+	drag  gesture.Drag
+	from  float32
+	start float32
+}
+
+// panes is how one task's panes stand: the tiles, and the pane maximised
+// over them, if any.
+type panes struct {
+	root   *tile
+	maxed  *pane
+	nextID int
+}
+
+func (ps *panes) leaf(kind paneKind) *tile {
+	ps.nextID++
+	return &tile{pane: &pane{id: ps.nextID, kind: kind}}
+}
+
+// defaultPanes is a task's panes when first shown: the path over the
+// agent at work on the left; what it changed, the costs and the
+// conversation on the right.
+func defaultPanes() *panes {
+	ps := &panes{}
+	left := &tile{axis: layout.Vertical, ratio: 0.45, a: ps.leaf(panePath), b: ps.leaf(paneAgent)}
+	lower := &tile{axis: layout.Vertical, ratio: 0.5, a: ps.leaf(paneCosts), b: ps.leaf(paneChat)}
+	right := &tile{axis: layout.Vertical, ratio: 0.5, a: ps.leaf(paneDiff), b: lower}
+	ps.root = &tile{axis: layout.Horizontal, ratio: 0.55, a: left, b: right}
+	return ps
+}
+
+// shows says whether a pane of the task's shows kind.
+func (ps *panes) shows(kind paneKind) bool {
+	return slices.ContainsFunc(ps.root.leaves(), func(p *pane) bool { return p.kind == kind })
+}
+
+// open shows kind in a pane of its own, split off the last pane, where no
+// pane shows it.
+func (ps *panes) open(kind paneKind) {
+	if ps.shows(kind) {
+		return
+	}
+	last := ps.root.leaves()
+	id := last[len(last)-1].id
+	ps.split(id, layout.Vertical)
+	if t, _ := ps.root.find(ps.nextID, nil); t != nil {
+		t.pane.kind = kind
+	}
+}
+
+// find is the tile holding pane id, and its parent.
+func (t *tile) find(id int, parent *tile) (*tile, *tile) {
+	if t.pane != nil {
+		if t.pane.id == id {
+			return t, parent
+		}
+		return nil, nil
+	}
+	if f, par := t.a.find(id, t); f != nil {
+		return f, par
+	}
+	return t.b.find(id, t)
+}
+
+// leaves is every pane, in reading order.
+func (t *tile) leaves() []*pane {
+	if t.pane != nil {
+		return []*pane{t.pane}
+	}
+	return append(t.a.leaves(), t.b.leaves()...)
+}
+
+// split divides the pane id in two along axis; the new pane, after it,
+// shows the next kind the task's panes do not show, or the same.
+func (ps *panes) split(id int, axis layout.Axis) {
+	t, _ := ps.root.find(id, nil)
+	if t == nil {
+		return
+	}
+	shown := map[paneKind]bool{}
+	for _, p := range ps.root.leaves() {
+		shown[p.kind] = true
+	}
+	kind := t.pane.kind
+	for _, k := range paneKinds {
+		if !shown[k] {
+			kind = k
+			break
+		}
+	}
+	old := &tile{pane: t.pane}
+	next := ps.leaf(kind)
+	next.pane.unit = t.pane.unit
+	t.pane, t.axis, t.ratio, t.a, t.b = nil, axis, 0.5, old, next
+	ps.maxed = nil
+}
+
+// close takes the pane id away, its neighbour taking its room; the last
+// pane stays.
+func (ps *panes) close(id int) {
+	t, parent := ps.root.find(id, nil)
+	if t == nil || parent == nil {
+		return
+	}
+	other := parent.a
+	if other == t {
+		other = parent.b
+	}
+	*parent = tile{pane: other.pane, axis: other.axis, ratio: other.ratio, a: other.a, b: other.b}
+	if ps.maxed != nil && ps.maxed.id == id {
+		ps.maxed = nil
+	}
+}
+
+// maximise shows the pane id alone, or, maximised already, as it stood.
+func (ps *panes) maximise(id int) {
+	if ps.maxed != nil && ps.maxed.id == id {
+		ps.maxed = nil
+		return
+	}
+	if t, _ := ps.root.find(id, nil); t != nil {
+		ps.maxed = t.pane
+	}
+}
+
+// panesOf is the panes of the task p has on view.
+func (u *UI) panesOf(p *project) *panes {
+	if p.panes == nil {
+		p.panes = map[string]*panes{}
+	}
+	key := p.selected
+	ps, ok := p.panes[key]
+	if !ok {
+		ps = defaultPanes()
+		p.panes[key] = ps
+	}
+	return ps
+}
+
+// taskPanes lays the task's panes out.
+func (u *UI) taskPanes(gtx C, p *project, s shown) D {
+	ps := u.panesOf(p)
+	fill(gtx, u.p.Bg)
+	if ps.maxed != nil {
+		return u.paneFrame(gtx, p, s, ps, ps.maxed)
+	}
+	return u.tileLayout(gtx, p, s, ps, ps.root)
+}
+
+func (u *UI) tileLayout(gtx C, p *project, s shown, ps *panes, t *tile) D {
+	if t.pane != nil {
+		return u.paneFrame(gtx, p, s, ps, t.pane)
+	}
+	horizontal := t.axis == layout.Horizontal
+	along := func(pt image.Point) int {
+		if horizontal {
+			return pt.X
+		}
+		return pt.Y
+	}
+	axis := gesture.Vertical
+	if horizontal {
+		axis = gesture.Horizontal
+	}
+	total := along(gtx.Constraints.Max)
+	for {
+		e, ok := t.drag.Update(gtx.Metric, gtx.Source, axis)
+		if !ok {
+			break
+		}
+		pos := e.Position.Y
+		if horizontal {
+			pos = e.Position.X
+		}
+		switch e.Kind {
+		case pointer.Press:
+			t.from, t.start = pos, t.ratio
+		case pointer.Drag:
+			if total > 0 {
+				t.ratio = min(max(t.start+(pos-t.from)/float32(total), 0.15), 0.85)
+			}
+		}
+	}
+	h := gtx.Dp(handle)
+	first := int(float32(total-h) * t.ratio)
+	second := total - h - first
+	size := func(n int) image.Point {
+		if horizontal {
+			return image.Pt(n, gtx.Constraints.Max.Y)
+		}
+		return image.Pt(gtx.Constraints.Max.X, n)
+	}
+	offset := func(n int) image.Point {
+		if horizontal {
+			return image.Pt(n, 0)
+		}
+		return image.Pt(0, n)
+	}
+	ag := gtx
+	ag.Constraints = layout.Exact(size(first))
+	u.tileLayout(ag, p, s, ps, t.a)
+
+	st := op.Offset(offset(first)).Push(gtx.Ops)
+	bar := image.Rectangle{Max: size(h)}
+	area := clip.Rect(bar).Push(gtx.Ops)
+	if horizontal {
+		pointer.CursorColResize.Add(gtx.Ops)
+	} else {
+		pointer.CursorRowResize.Add(gtx.Ops)
+	}
+	t.drag.Add(gtx.Ops)
+	event.Op(gtx.Ops, t)
+	area.Pop()
+	line := u.p.Line
+	if t.drag.Dragging() {
+		line = u.p.Accent
+	}
+	thin := max(gtx.Dp(1), 1)
+	mark := image.Rect(h/2, 0, h/2+thin, bar.Max.Y)
+	if !horizontal {
+		mark = image.Rect(0, h/2, bar.Max.X, h/2+thin)
+	}
+	paint.FillShape(gtx.Ops, line, clip.Rect(mark).Op())
+	st.Pop()
+
+	st = op.Offset(offset(first + h)).Push(gtx.Ops)
+	bg := gtx
+	bg.Constraints = layout.Exact(size(second))
+	u.tileLayout(bg, p, s, ps, t.b)
+	st.Pop()
+	return D{Size: gtx.Constraints.Max}
+}
+
+// paneKey is the prefix of the names of a pane's controls.
+func paneKey(p *project, pn *pane) string {
+	return fmt.Sprintf("pane/%s/%s/%d/", p.path, p.selected, pn.id)
+}
+
+// paneFrame is one pane: its title — the kinds it can show, the unit it
+// shows, and split, maximise and close — over what it shows.
+func (u *UI) paneFrame(gtx C, p *project, s shown, ps *panes, pn *pane) D {
+	key := paneKey(p, pn)
+	control := func(name, label string, act func()) W {
+		btn := u.clicks.of(key + name)
+		if u.clicked(gtx, btn) {
+			act()
+		}
+		return func(gtx C) D {
+			return u.pressable(gtx, btn, false, 4, inset(2, 6, u.text(sizeSmall, u.p.Muted, label)))
+		}
+	}
+	var kinds []W
+	for _, k := range paneKinds {
+		btn := u.clicks.of(key + "kind/" + string(k))
+		if u.clicked(gtx, btn) {
+			pn.kind = k
+		}
+		kinds = append(kinds, func(gtx C) D {
+			fg := u.p.Muted
+			if pn.kind == k {
+				fg = u.p.Text
+			}
+			return u.pressable(gtx, btn, pn.kind == k, 4, inset(2, 7, u.strong(sizeSmall, fg, string(k))))
+		})
+	}
+	// The controls are marks, as a terminal of panes draws them: split to
+	// the right, split below, maximise or restore, close.
+	maxMark := "□"
+	if ps.maxed == pn {
+		maxMark = "▫"
+	}
+	controls := []W{
+		control("right", "→", func() { ps.split(pn.id, layout.Horizontal) }),
+		control("down", "↓", func() { ps.split(pn.id, layout.Vertical) }),
+		control("max", maxMark, func() { ps.maximise(pn.id) }),
+	}
+	if len(ps.root.leaves()) > 1 {
+		controls = append(controls, control("close", "×", func() { ps.close(pn.id) }))
+	}
+	title := func(gtx C) D {
+		fill(gtx, u.p.Surface)
+		return inset(4, 8, func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(row(2, kinds...)),
+				layout.Flexed(1, nothing),
+				layout.Rigid(row(2, controls...)),
+			)
+		})(gtx)
+	}
+	body := func(gtx C) D { return u.paneBody(gtx, p, s, pn, key) }
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(title),
+		layout.Rigid(u.hairline),
+		layout.Flexed(1, body),
+	)
+}
+
+// paneBody is what the pane shows.
+func (u *UI) paneBody(gtx C, p *project, s shown, pn *pane, key string) D {
+	switch pn.kind {
+	case panePath:
+		return u.taskView(gtx, p, s, true)
+	case paneCosts:
+		return u.statsPanel(p, s, true)(gtx)
+	case paneChat:
+		return u.turns(gtx, p)
+	}
+	units := unitsOf(u, s)
+	if len(units) == 0 {
+		return inset(pad, gutter, u.text(sizeSmall, u.p.Faint, "No unit has been carried yet: what each agent does and changes is shown here as it goes."))(gtx)
+	}
+	unit := pn.unit
+	if !slices.Contains(units, unit) {
+		unit = unitAtWork(u, s, units)
+	}
+	var chips []W
+	for _, un := range units {
+		btn := u.clicks.of(key + "unit/" + un)
+		if u.clicked(gtx, btn) {
+			pn.unit = un
+			unit = un
+		}
+		chips = append(chips, func(gtx C) D {
+			fg := u.p.Muted
+			if un == unit {
+				fg = u.p.Accent
+			}
+			return u.pressable(gtx, btn, un == unit, 4, inset(2, 6, u.mono(sizeSmall, fg, un)))
+		})
+	}
+	var rows []W
+	rows = append(rows, u.wrap(4, chips))
+	switch pn.kind {
+	case paneAgent:
+		agent := s.v.Agent
+		if len(agent) == 0 && s.c != nil {
+			agent = u.tracesOf(s.c)
+		}
+		rows = append(rows, u.agentFeed(p, unit, agent[unit], forUnit(inArea(s.costs, 4), unit)))
+	case paneDiff:
+		rows = append(rows, u.diffOf(changeOf(p, s), unit)...)
+	}
+	l := u.lists.of(key + "list")
+	return material.List(u.th, l).Layout(gtx, len(rows), func(gtx C, i int) D {
+		return layout.Inset{Top: 6, Bottom: 2, Left: gutter, Right: gutter}.Layout(gtx, rows[i])
+	})
+}
+
+// unitsOf is the units the task has carried or is carrying, in order.
+func unitsOf(u *UI, s shown) []string {
+	set := map[string]bool{}
+	for un := range s.v.Agent {
+		set[un] = true
+	}
+	if s.c != nil {
+		for un := range u.tracesOf(s.c) {
+			set[un] = true
+		}
+		for _, it := range s.c.Items {
+			if it.Kind == "Candidate" && it.Field("Unit") != "" {
+				set[it.Field("Unit")] = true
+			}
+		}
+	}
+	return sortedStrings(set)
+}
+
+// unitAtWork is the unit an agent is at work on, or the last one.
+func unitAtWork(u *UI, s shown, units []string) string {
+	for _, un := range units {
+		events := s.v.Agent[un]
+		if len(events) > 0 && events[len(events)-1].Kind != harness.Ended {
+			return un
+		}
+	}
+	return units[len(units)-1]
+}
+
+// changeOf is the change the task has on view, as its folder stands.
+func changeOf(p *project, s shown) *workspace.Change {
+	if s.c != nil {
+		return s.c
+	}
+	return p.live
+}
+
+// diffOf is what the unit's candidate changed, file by file: the unified
+// diff, lines added on green, removed on red, each hunk's place in accent.
+func (u *UI) diffOf(c *workspace.Change, unit string) []W {
+	if c == nil {
+		return []W{u.text(sizeSmall, u.p.Faint, "Nothing is written yet.")}
+	}
+	cand := ""
+	for _, it := range c.Items {
+		if it.Kind == "Candidate" && it.Field("Unit") == unit {
+			cand = it.ID
+		}
+	}
+	if cand == "" {
+		return []W{u.text(sizeSmall, u.p.Faint, unit+" has no candidate yet: what it changed is shown once it has one.")}
+	}
+	files := memo(u.docs, "diff|"+c.Change.Dir+"|"+cand, func() []protocol.FileDiff {
+		d, _ := service.CandidateDiff(c.Change.Dir, cand)
+		return d
+	})
+	if len(files) == 0 {
+		return []W{u.text(sizeSmall, u.p.Faint, cand+" changed no file.")}
+	}
+	var out []W
+	for _, f := range files {
+		head := []W{u.mono(sizeSmall, u.p.Text, f.Path)}
+		switch {
+		case f.Unrecorded:
+			head = append(head, u.text(sizeSmall, u.p.Faint, "how it stood before is not known"))
+		default:
+			if f.New {
+				head = append(head, u.chip(u.p.OKSoft, u.p.OK, "new"))
+			}
+			head = append(head, u.mono(sizeSmall, u.p.OK, fmt.Sprintf("+%d", f.Added)), u.mono(sizeSmall, u.p.Fail, fmt.Sprintf("−%d", f.Removed)))
+		}
+		out = append(out, row(8, head...))
+		var lines []W
+		for _, l := range strings.Split(strings.TrimRight(f.Unified, "\n"), "\n") {
+			if l == "" || strings.HasPrefix(l, "---") || strings.HasPrefix(l, "+++") {
+				continue
+			}
+			lines = append(lines, u.diffLine(l))
+		}
+		if len(lines) > 0 {
+			out = append(out, box(u.p.Surface, u.p.Line, 4, 0, column(0, lines...)))
+		}
+	}
+	return out
+}
+
+// diffLine is one line of a unified diff, coloured by what it is.
+func (u *UI) diffLine(l string) W {
+	bg, fg := u.diffColors(l)
+	return func(gtx C) D {
+		macro := op.Record(gtx.Ops)
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		dims := layout.Inset{Left: 6, Right: 6}.Layout(gtx, u.oneLine(sizeSmall, fg, strings.ReplaceAll(l, "\t", "    ")))
+		call := macro.Stop()
+		if bg.A > 0 {
+			paint.FillShape(gtx.Ops, bg, clip.Rect{Max: dims.Size}.Op())
+		}
+		call.Add(gtx.Ops)
+		return dims
+	}
+}
+
+// diffColors is how a line of a unified diff is coloured: a hunk's place in
+// accent, a line added on green, one removed on red, the rest plain.
+func (u *UI) diffColors(l string) (bg, fg colorNRGBA) {
+	switch {
+	case strings.HasPrefix(l, "@@"):
+		return u.p.AccentSoft, u.p.Accent
+	case strings.HasPrefix(l, "+"):
+		return u.p.OKSoft, u.p.OK
+	case strings.HasPrefix(l, "-"):
+		return u.p.FailSoft, u.p.Fail
+	}
+	return colorNRGBA{}, u.p.Text
+}

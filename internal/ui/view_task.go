@@ -226,6 +226,9 @@ func (u *UI) composer(p *project) W {
 func (u *UI) enter(p *project, chatting bool, key, dir, text string) {
 	if chatting {
 		u.ask(p, key, dir, text)
+		if inTask(p) {
+			u.panesOf(p).open(paneChat) // the answer is shown where it is read
+		}
 		return
 	}
 	u.send(p, text)

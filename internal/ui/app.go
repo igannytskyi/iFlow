@@ -3,7 +3,6 @@ package ui
 import (
 	"context"
 	"github.com/igannytskyi/iflow/internal/notify"
-	"image"
 	"os"
 	"path/filepath"
 	"slices"
@@ -661,23 +660,14 @@ func (u *UI) main(gtx C) D {
 		p.selected = ""
 		return u.projectView(gtx, p)
 	}
-	center := func(gtx C) D {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Flexed(1, func(gtx C) D { return u.taskView(gtx, p, s, ok) }),
-			layout.Rigid(u.hairline),
-			layout.Rigid(func(gtx C) D {
-				fill(gtx, u.p.Surface)
-				return inset(pad, gutter, u.composer(p))(gtx)
-			}),
-		)
-	}
-	if u.settings.HideCosts {
-		return layout.Flex{}.Layout(gtx, layout.Flexed(1, center), layout.Rigid(u.costsStrip))
-	}
-	if u.settings.CostsLeft {
-		return u.splitOf("stats/left", 380, 300, 640).layout(gtx, u, u.statsPanel(p, s, ok), center, false)
-	}
-	return u.splitOf("stats", 380, 300, 640).layout(gtx, u, center, u.statsPanel(p, s, ok), true)
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Flexed(1, func(gtx C) D { return u.taskPanes(gtx, p, s) }),
+		layout.Rigid(u.hairline),
+		layout.Rigid(func(gtx C) D {
+			fill(gtx, u.p.Surface)
+			return inset(pad, gutter, u.composer(p))(gtx)
+		}),
+	)
 }
 
 // invalidate asks for a new frame, when there is a window to draw it in.
@@ -691,18 +681,3 @@ func (u *UI) invalidate() {
 // Main hands the main thread to the windowing system, which some platforms
 // require, and does not return. Run is called on another goroutine.
 func Main() { app.Main() }
-
-// costsStrip is the panel of costs folded to its edge; a click unfolds it.
-func (u *UI) costsStrip(gtx C) D {
-	btn := u.clicks.of("costs/show")
-	if u.clicked(gtx, btn) {
-		u.settings.HideCosts = false
-		u.settings.save()
-	}
-	return btn.Layout(gtx, func(gtx C) D {
-		gtx.Constraints.Min = image.Pt(gtx.Dp(30), gtx.Constraints.Max.Y)
-		gtx.Constraints.Max.X = gtx.Constraints.Min.X
-		fill(gtx, u.p.Surface)
-		return layout.N.Layout(gtx, inset(14, 0, u.text(sizeSmall, u.p.Accent, "$ ‹")))
-	})
-}

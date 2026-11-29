@@ -18,12 +18,9 @@ type settings struct {
 	Widths   map[string]float32 `json:"widths"`
 	Dark     bool               `json:"dark"`
 	// ShowLanded lists landed tasks under a project, which are folded away
-	// otherwise; HideCosts folds the panel of what tasks cost.
+	// otherwise.
 	ShowLanded bool `json:"show landed"`
-	HideCosts  bool `json:"hide costs"`
-	// CostsLeft puts the panel of costs on the task's left, not its right.
-	CostsLeft bool `json:"costs left"`
-	path      string
+	path       string
 }
 
 func loadSettings() *settings {

@@ -77,6 +77,13 @@ func trace(p protocol.TraceParams) ([]protocol.Event, error) {
 // diff is what a candidate changed, file by file, against the estate as it
 // stood before the change: the scope's files as the admission kept them,
 // and, for a file the change made, nothing.
+// CandidateDiff is what the candidate of the change in dir changed, file by
+// file, as the service answers it: for a screen that reads the change's
+// folder itself, as the window does.
+func CandidateDiff(dir, candidate string) ([]protocol.FileDiff, error) {
+	return diff(protocol.TraceParams{Dir: dir, Candidate: candidate})
+}
+
 func diff(p protocol.TraceParams) ([]protocol.FileDiff, error) {
 	if filepath.Base(p.Candidate) != p.Candidate || p.Candidate == "" {
 		return nil, &protocol.Error{Code: protocol.InvalidParams, Message: "a candidate is named by its id alone"}

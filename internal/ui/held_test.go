@@ -116,30 +116,35 @@ func controls(u *UI, prefix string) []string {
 	return out
 }
 
-// A run held in execution draws a feed of each unit its agents wrote for,
-// and a click on a feed's control, given as the person's, opens that
-// unit's feed and no other: the window's state is the test's to write, and
-// what the window does with it is what is judged.
+// A run held in execution is shown in panes: the agent pane shows the
+// unit at work and offers every unit the run wrote for; a click on another
+// unit, given as the person's, shows that one. The window's state is the
+// test's to write, and what the window does with it is what is judged.
 func TestAHeldRunIsDrawnAsTheServicesIs(t *testing.T) {
 	u := testUI(t, nil, exampleDir(t))
 	p := u.cur
 	h := holding(p, executing(map[string][]harness.Event{
 		"WU-001-02": {{Kind: harness.Called, Tool: "read_file", Detail: "greet.go"}, {Kind: harness.Got, Detail: "package greet"}},
-		"WU-001-03": {{Kind: harness.Said, Detail: "the tests build"}},
+		"WU-001-03": {{Kind: harness.Said, Detail: "the tests build"}, {Kind: harness.Ended}},
 	}))
 	if p.area != 4 {
 		t.Fatalf("a run in execution opens on area %d", p.area)
 	}
 	draw(u)
+	agent := paneShowing(t, u, p, paneAgent)
 	feeds := controls(u, "feed/"+p.path+"/")
-	if len(feeds) != 2 {
-		t.Fatalf("the feeds laid out are %v, want one for each of the two units", feeds)
+	if !slices.Contains(feeds, "feed/"+p.path+"/WU-001-02") {
+		t.Fatalf("the agent at work is not shown: %v", feeds)
+	}
+	units := controls(u, paneKey(p, agent)+"unit/")
+	if len(units) != 2 {
+		t.Fatalf("the units offered are %v, want both", units)
 	}
 
-	u.clicks.of("feed/" + p.path + "/WU-001-02").Click()
+	u.clicks.of(paneKey(p, agent) + "unit/WU-001-03").Click()
 	draw(u)
-	if !p.open["WU-001-02"] || p.open["WU-001-03"] {
-		t.Errorf("a click on one unit's feed opened %v", p.open)
+	if agent.unit != "WU-001-03" || !slices.Contains(controls(u, "feed/"+p.path+"/"), "feed/"+p.path+"/WU-001-03") {
+		t.Errorf("a click on another unit did not show it: %q", agent.unit)
 	}
 
 	// The run moves as the service would move it, and the window follows.
@@ -150,6 +155,18 @@ func TestAHeldRunIsDrawnAsTheServicesIs(t *testing.T) {
 	if h.accepted != 0 || h.stopped != 0 || len(h.refused) != 0 {
 		t.Errorf("drawing answered the run: %+v", h)
 	}
+}
+
+// paneShowing is the pane of the task on view that shows kind.
+func paneShowing(t *testing.T, u *UI, p *project, kind paneKind) *pane {
+	t.Helper()
+	for _, pn := range u.panesOf(p).root.leaves() {
+		if pn.kind == kind {
+			return pn
+		}
+	}
+	t.Fatalf("no pane shows %s", kind)
+	return nil
 }
 
 // A run the service carries that the window did not start — the bench's,

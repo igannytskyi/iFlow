@@ -81,7 +81,6 @@ func (u *UI) taskStats(p *project, s shown) []W {
 	if who == "" {
 		who = "—"
 	}
-	hide := u.clicks.of("costs/hide")
 	line := func(label, value string, c colorNRGBA) W {
 		return func(gtx C) D {
 			return layout.Flex{Alignment: layout.Baseline, Gap: gtx.Dp(8)}.Layout(gtx,
@@ -93,16 +92,9 @@ func (u *UI) taskStats(p *project, s shown) []W {
 	// then what was read and written. What each area cost is on the graph.
 	return []W{
 		func(gtx C) D {
-			if u.clicked(gtx, hide) {
-				u.settings.HideCosts = true
-				u.settings.save()
-			}
 			return layout.Flex{Alignment: layout.Baseline, Gap: gtx.Dp(10)}.Layout(gtx,
 				layout.Rigid(u.strong(sizeTitle, u.p.Text, money(spentUSD))),
-				layout.Flexed(1, u.oneLine(sizeSmall, u.p.Muted, clock+" · "+plural(len(s.costs), "call"))),
-				layout.Rigid(func(gtx C) D {
-					return u.pressable(gtx, hide, false, 4, inset(2, 6, u.text(sizeSmall, u.p.Muted, "fold ›")))
-				}))
+				layout.Flexed(1, u.oneLine(sizeSmall, u.p.Muted, clock+" · "+plural(len(s.costs), "call"))))
 		},
 		column(3,
 			line("tokens in", tokens(in)+"  ("+tokens(cached)+" cached)", u.p.Text),
