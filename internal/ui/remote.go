@@ -263,7 +263,7 @@ func (u *UI) moved(run string) {
 			// Told once each, looked at or not: what the window showed the
 			// person is not told them again when they look away.
 			if news := u.told.News(run, s); news != "" && !u.focused.Load() {
-				go func() { _ = u.post(u.ctx, "iflow — "+news, s.Statement) }()
+				go func() { _ = u.post(u.ctx, "iflow — "+news, s.Statement, run) }()
 			}
 		}
 	}

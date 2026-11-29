@@ -122,7 +122,7 @@ func testUIServed(t *testing.T, cfg *flow.Config, projects ...string) (*UI, stri
 		}
 	}
 	u := newUI(ctx, o, s)
-	u.post = func(context.Context, string, string) error { return nil } // a test posts nothing to the desktop
+	u.post = func(context.Context, string, string, string) error { return nil } // a test posts nothing to the desktop
 	u.setTheme(os.Getenv("IFLOW_DARK") != "")
 	return u, socket
 }
@@ -273,7 +273,7 @@ func TestRunRenders(t *testing.T) {
 	}
 	var postMu sync.Mutex
 	var posted []string
-	u.post = func(_ context.Context, title, _ string) error {
+	u.post = func(_ context.Context, title, _, _ string) error {
 		postMu.Lock()
 		defer postMu.Unlock()
 		posted = append(posted, title)
