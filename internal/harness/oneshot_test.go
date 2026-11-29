@@ -236,3 +236,42 @@ func TestAFaultNamedAbsoluteIsTheFileWithin(t *testing.T) {
 		t.Errorf("files %v", got)
 	}
 }
+
+// A new file an answer stopped in the middle of is kept to its last whole
+// line, not thrown away: the next attempt goes on from where it stops, with
+// an edit, and what the unit could not finish is said to whoever comes
+// after (the live feed run of 11-29: a test file of thousands of lines,
+// cut at the most a model may write at once, was lost, and the agent after
+// it began again from nothing).
+func TestAFileCutOffIsKeptToGoOnFrom(t *testing.T) {
+	ws := t.TempDir()
+	var asked []string
+	m := scripted{asked: &asked, answers: []string{
+		"=== FILE: a.txt\none\ntwo\nthr",
+		"=== EDIT: a.txt\n<<<<<<< SEARCH\ntwo\n=======\ntwo\nthree\n>>>>>>> REPLACE\n=== END\n=== SUMMARY: finished it",
+	}}
+	check := []string{"sh", "-c", "grep -q three a.txt"}
+	res, err := Oneshot{Model: m, Attempts: 2}.Run(context.Background(),
+		Task{Workspace: ws, Goal: "write a.txt", Scope: []string{"a.txt"}, Check: check}, func(Event) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Terminal != Candidate {
+		t.Fatalf("the run ended %+v", res)
+	}
+	if b, _ := os.ReadFile(filepath.Join(ws, "a.txt")); string(b) != "one\ntwo\nthree\n" {
+		t.Errorf("a.txt holds %q", b)
+	}
+	if !strings.Contains(asked[1], "cut off at line 2") {
+		t.Errorf("the second attempt was not told where the file stops:\n%s", asked[1])
+	}
+
+	ws = t.TempDir()
+	asked = nil
+	m = scripted{asked: &asked, answers: []string{"=== FILE: a.txt\none\ntw"}}
+	res, _ = Oneshot{Model: m, Attempts: 1}.Run(context.Background(),
+		Task{Workspace: ws, Goal: "write a.txt", Scope: []string{"a.txt"}, Check: check}, func(Event) {})
+	if res.Terminal == Candidate || !strings.Contains(res.Summary, "a.txt was cut off at line 1") {
+		t.Errorf("what was not finished is not said to whoever comes after: %+v", res)
+	}
+}
