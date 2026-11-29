@@ -200,7 +200,7 @@ func (u *UI) specEditor(p *project, c *workspace.Change, path string) W {
 			box(u.p.Surface, u.p.Accent, 8, 12, func(gtx C) D {
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
 				ed := material.Editor(u.th, &p.docEdit, "")
-				ed.Font.Typeface = "monospace"
+				ed.Font.Typeface = monoFace
 				ed.TextSize = sizeSmall
 				return ed.Layout(gtx)
 			}),

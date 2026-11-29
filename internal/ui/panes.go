@@ -49,6 +49,8 @@ type pane struct {
 	id   int
 	kind paneKind
 	unit string
+
+	hover gesture.Hover // the pointer on its title
 }
 
 // tile is a pane, or two tiles divided side by side (Horizontal) or one
@@ -255,15 +257,20 @@ func (u *UI) panesOf(p *project) *panes {
 	return ps
 }
 
-// taskPanes lays the task's panes out.
+// taskPanes lays the task's panes out, as cards on the window's ground.
 func (u *UI) taskPanes(gtx C, p *project, s shown) D {
 	ps := u.panesOf(p)
-	fill(gtx, u.p.Bg)
 	ps.rects = map[int]image.Rectangle{}
+	g := gtx.Dp(paneGap)
+	inner := gtx
+	inner.Constraints = layout.Exact(gtx.Constraints.Max.Sub(image.Pt(2*g, 2*g)))
+	defer op.Offset(image.Pt(g, g)).Push(gtx.Ops).Pop()
 	if ps.maxed != nil {
-		return u.paneFrame(gtx, p, s, ps, ps.maxed, image.Point{})
+		u.paneFrame(inner, p, s, ps, ps.maxed, image.Point{})
+	} else {
+		u.tileLayout(inner, p, s, ps, ps.root, image.Point{})
 	}
-	return u.tileLayout(gtx, p, s, ps, ps.root, image.Point{})
+	return D{Size: gtx.Constraints.Max}
 }
 
 // tileLayout lays t out at origin, in the panes' own frame.
@@ -333,16 +340,16 @@ func (u *UI) tileLayout(gtx C, p *project, s shown, ps *panes, t *tile, origin i
 	t.drag.Add(gtx.Ops)
 	event.Op(gtx.Ops, t)
 	area.Pop()
-	line := u.p.Line
+	// The boundary is the ground between two cards; taken hold of, it
+	// shows a short bar where it is.
 	if t.drag.Dragging() {
-		line = u.p.Accent
+		thin := max(gtx.Dp(2), 2)
+		mark := image.Rect(h/2-thin/2, bar.Max.Y/2-gtx.Dp(20), h/2+thin/2, bar.Max.Y/2+gtx.Dp(20))
+		if !horizontal {
+			mark = image.Rect(bar.Max.X/2-gtx.Dp(20), h/2-thin/2, bar.Max.X/2+gtx.Dp(20), h/2+thin/2)
+		}
+		paint.FillShape(gtx.Ops, u.p.Muted, clip.UniformRRect(mark, thin/2).Op(gtx.Ops))
 	}
-	thin := max(gtx.Dp(1), 1)
-	mark := image.Rect(h/2, 0, h/2+thin, bar.Max.Y)
-	if !horizontal {
-		mark = image.Rect(0, h/2, bar.Max.X, h/2+thin)
-	}
-	paint.FillShape(gtx.Ops, line, clip.Rect(mark).Op())
 	st.Pop()
 
 	st = op.Offset(offset(first + h)).Push(gtx.Ops)
@@ -380,14 +387,18 @@ func (u *UI) paneFrame(gtx C, p *project, s shown, ps *panes, pn *pane, origin i
 	event.Op(gtx.Ops, pn)
 	area.Pop()
 	pass.Pop()
-	focused := ps.focused() == pn && len(ps.root.leaves()) > 1
-	control := func(name, label string, act func()) W {
+	active := ps.focused() == pn || len(ps.root.leaves()) == 1
+	control := func(name, mark string, act func()) W {
 		btn := u.clicks.of(key + name)
 		if u.clicked(gtx, btn) {
 			act()
 		}
 		return func(gtx C) D {
-			return u.pressable(gtx, btn, false, 4, inset(2, 6, u.text(sizeSmall, u.p.Muted, label)))
+			fg := u.p.Faint
+			if btn.Hovered() {
+				fg = u.p.Text
+			}
+			return u.pressable(gtx, btn, false, 4, inset(3, 3, u.icon(mark, 13, fg)))
 		}
 	}
 	var kinds []W
@@ -396,57 +407,75 @@ func (u *UI) paneFrame(gtx C, p *project, s shown, ps *panes, pn *pane, origin i
 		if u.clicked(gtx, btn) {
 			pn.kind = k
 		}
+		if k == pn.kind {
+			continue
+		}
 		kinds = append(kinds, func(gtx C) D {
-			fg := u.p.Muted
-			if pn.kind == k {
-				fg = u.p.Text
-			}
-			return u.pressable(gtx, btn, pn.kind == k, 4, inset(2, 7, u.strong(sizeSmall, fg, string(k))))
+			return u.pressable(gtx, btn, false, 4, inset(1, 5, u.text(sizeSmall, u.p.Faint, string(k))))
 		})
 	}
-	// The controls are marks, as a terminal of panes draws them: split to
-	// the right, split below, maximise or restore, close.
-	maxMark := "□"
+	// The controls are drawn marks, as a terminal of panes draws them:
+	// split to the right, split below, maximise or restore, close.
+	maxMark := "maximise"
 	if ps.maxed == pn {
-		maxMark = "▫"
+		maxMark = "restore"
 	}
 	controls := []W{
-		control("right", "→", func() { ps.split(pn.id, layout.Horizontal) }),
-		control("down", "↓", func() { ps.split(pn.id, layout.Vertical) }),
+		control("right", "split-right", func() { ps.split(pn.id, layout.Horizontal) }),
+		control("down", "split-down", func() { ps.split(pn.id, layout.Vertical) }),
 		control("max", maxMark, func() { ps.maximise(pn.id) }),
 	}
 	if len(ps.root.leaves()) > 1 {
-		controls = append(controls, control("close", "×", func() { ps.close(pn.id) }))
+		controls = append(controls, control("close", "close", func() { ps.close(pn.id) }))
 	}
-	title := func(gtx C) D {
-		fill(gtx, u.p.Surface)
-		return inset(4, 8, func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(row(2, kinds...)),
-				layout.Flexed(1, nothing),
-				layout.Rigid(row(2, controls...)),
-			)
-		})(gtx)
-	}
-	body := func(gtx C) D { return u.paneBody(gtx, p, s, pn, key) }
-	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(title),
-		layout.Rigid(u.hairline),
-		layout.Flexed(1, body),
-	)
-	if focused {
-		// The pane the keys act on has its edges in accent, as a terminal
-		// of panes marks the active one.
-		w := max(gtx.Dp(1.5), 1)
-		r := image.Rectangle{Max: size}
-		for _, edge := range []image.Rectangle{
-			{Max: image.Pt(r.Max.X, w)}, {Min: image.Pt(0, r.Max.Y-w), Max: r.Max},
-			{Max: image.Pt(w, r.Max.Y)}, {Min: image.Pt(r.Max.X-w, 0), Max: r.Max},
-		} {
-			paint.FillShape(gtx.Ops, u.p.Accent, clip.Rect(edge).Op())
+	// The title says what the pane shows and of what; what else it could
+	// show is offered while the pointer is on the title, as a terminal of
+	// panes shows its pane headers on hover.
+	hovered := pn.hover.Update(gtx.Source)
+	what := []W{u.strong(sizeSmall, u.p.Text, string(pn.kind))}
+	if pn.kind == paneAgent || pn.kind == paneDiff {
+		if un := u.unitShown(s, pn); un != "" {
+			what = append(what, u.mono(sizeSmall, u.p.Muted, un))
 		}
 	}
-	return dims
+	what = append(what, u.oneLine(sizeSmall, u.p.Faint, "│ "+p.name))
+	title := func(gtx C) D {
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		d := inset(5, 10, func(gtx C) D {
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			children := []layout.FlexChild{layout.Rigid(row(6, what...))}
+			if hovered {
+				children = append(children, layout.Rigid(layout.Spacer{Width: 10}.Layout), layout.Rigid(row(0, kinds...)))
+			}
+			children = append(children, layout.Flexed(1, fillAcross), layout.Rigid(row(1, controls...)))
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+		})(gtx)
+		area := clip.Rect{Max: d.Size}.Push(gtx.Ops)
+		pn.hover.Add(gtx.Ops)
+		area.Pop()
+		return d
+	}
+	body := func(gtx C) D { return u.paneBody(gtx, p, s, pn, key) }
+	return u.paneCard(active, func(gtx C) D {
+		gtx.Constraints.Min = gtx.Constraints.Max
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(title),
+			layout.Flexed(1, body),
+		)
+	})(gtx)
+}
+
+// unitShown is the unit a unit's pane shows: the one chosen, or the one at
+// work, or the last.
+func (u *UI) unitShown(s shown, pn *pane) string {
+	units := unitsOf(u, s)
+	if len(units) == 0 {
+		return ""
+	}
+	if slices.Contains(units, pn.unit) {
+		return pn.unit
+	}
+	return unitAtWork(u, s, units)
 }
 
 // paneBody is what the pane shows.
@@ -581,19 +610,20 @@ func (u *UI) diffOf(c *workspace.Change, unit string) []W {
 			lines = append(lines, u.diffLine(l))
 		}
 		if len(lines) > 0 {
-			out = append(out, box(u.p.Surface, u.p.Line, 4, 0, column(0, lines...)))
+			out = append(out, column(0, lines...))
 		}
 	}
 	return out
 }
 
-// diffLine is one line of a unified diff, coloured by what it is.
+// diffLine is one line of a unified diff, coloured by what it is, in the
+// fixed-width face.
 func (u *UI) diffLine(l string) W {
 	bg, fg := u.diffColors(l)
 	return func(gtx C) D {
 		macro := op.Record(gtx.Ops)
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
-		dims := layout.Inset{Left: 6, Right: 6}.Layout(gtx, u.oneLine(sizeSmall, fg, strings.ReplaceAll(l, "\t", "    ")))
+		dims := layout.Inset{Left: 6, Right: 6}.Layout(gtx, u.monoLine(sizeSmall, fg, strings.ReplaceAll(l, "\t", "    ")))
 		call := macro.Stop()
 		if bg.A > 0 {
 			paint.FillShape(gtx.Ops, bg, clip.Rect{Max: dims.Size}.Op())
@@ -606,13 +636,14 @@ func (u *UI) diffLine(l string) W {
 // diffColors is how a line of a unified diff is coloured: a hunk's place in
 // accent, a line added on green, one removed on red, the rest plain.
 func (u *UI) diffColors(l string) (bg, fg colorNRGBA) {
+	// In colour alone, as a terminal draws a diff: no ground under a line.
 	switch {
 	case strings.HasPrefix(l, "@@"):
-		return u.p.AccentSoft, u.p.Accent
+		return colorNRGBA{}, u.p.Accent
 	case strings.HasPrefix(l, "+"):
-		return u.p.OKSoft, u.p.OK
+		return colorNRGBA{}, u.p.OK
 	case strings.HasPrefix(l, "-"):
-		return u.p.FailSoft, u.p.Fail
+		return colorNRGBA{}, u.p.Fail
 	}
 	return colorNRGBA{}, u.p.Text
 }
