@@ -12,11 +12,13 @@ import (
 
 	"github.com/igannytskyi/iflow/internal/artifact"
 	"github.com/igannytskyi/iflow/internal/meta"
+	"github.com/igannytskyi/iflow/internal/reader"
 )
 
 // Area 4 is a graph of units, carried by one scheduler. Each unit waits
-// for the units it depends on — computed once, from what each writes and
-// shares (dependencies) — and is carried as soon as they are done, at once
+// for the units it depends on — computed from what each writes and shares
+// (dependencies), once the plan is carried and again once its tests are
+// written — and is carried as soon as they are done, at once
 // with every other unit that is ready. What comes of a unit is one of a few
 // outcomes, and what each leads to is the table in next:
 //
@@ -185,7 +187,61 @@ func (r *Run) judgeOf(c string) int {
 			at = max(at, j)
 		}
 	}
+	// A later unit that gives a name the criterion's tests call is one they
+	// pass through: until it is carried the name is the contract's stub.
+	r.mu.Lock()
+	called := r.called[c]
+	r.mu.Unlock()
+	for j := first + 1; j < len(r.units); j++ {
+		u := r.units[j]
+		if !u.isTests() && !u.isContract() && slices.ContainsFunc(u.provides, func(p meta.Provision) bool { return slices.Contains(called, p.Name) }) {
+			at = max(at, j)
+		}
+	}
 	return at
+}
+
+// calledBy is, for each criterion the tests judge, the names its tests
+// call, read in the files under ws: in each test's body, and in the bodies
+// of the helpers of its file it calls, however deep.
+func calledBy(ws string, tests []meta.TestRecord) map[string][]string {
+	files := map[string]reader.File{}
+	out := map[string][]string{}
+	for _, t := range tests {
+		f, ok := files[t.File]
+		if !ok {
+			src, err := os.ReadFile(filepath.Join(ws, t.File))
+			if err != nil {
+				continue
+			}
+			f = reader.Read(t.File, src)
+			files[t.File] = f
+		}
+		name, _, _ := strings.Cut(t.Test, "/") // a subtest is its test's
+		seen := map[string]bool{}
+		var walk func(string)
+		walk = func(fn string) {
+			if seen[fn] {
+				return
+			}
+			seen[fn] = true
+			for _, s := range f.Symbols {
+				if s.Name != fn {
+					continue
+				}
+				for _, call := range f.Calls {
+					if call.Line >= s.Start && call.Line <= s.End {
+						if !slices.Contains(out[t.Criterion], call.Name) {
+							out[t.Criterion] = append(out[t.Criterion], call.Name)
+						}
+						walk(call.Name)
+					}
+				}
+			}
+		}
+		walk(name)
+	}
+	return out
 }
 
 // finished is one carrying ended: which unit, in which of its carryings.
@@ -313,6 +369,11 @@ func (s *scheduler) next(ctx context.Context, f finished) error {
 	switch out, blamed := s.outcomeOf(i, f); out {
 	case outCandidate:
 		s.state[i] = done
+		if r.units[i].isTests() {
+			// What the tests call is known now they are written, and may
+			// move where a criterion is judged, and so who waits for whom.
+			s.deps = r.dependencies()
+		}
 		return s.keep(i)
 	case outHolds:
 		var h *holds
