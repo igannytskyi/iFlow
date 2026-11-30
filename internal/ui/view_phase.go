@@ -24,14 +24,8 @@ import (
 // artifacts is the list of what the phase produced, by kind.
 func (u *UI) artifacts(p *project, s shown, n int, ws *windows) W {
 	return func(gtx C) D {
+		// The phase's objects, and nothing else.
 		var rows []W
-		if n == 1 {
-			// How the specification stands, and what the person can do with
-			// it, heads what the first phase produced.
-			for _, w := range u.specState(p, s) {
-				rows = append(rows, inset(6, 0, w))
-			}
-		}
 		if s.c != nil {
 			kind := ""
 			for _, it := range s.c.InArea(n) {
@@ -164,7 +158,8 @@ func (u *UI) artifactView(p *project, s shown, it *workspace.Item) []W {
 	c := changeOf(p, s)
 	switch it.Kind {
 	case "Specification":
-		return u.specDoc(p, s)
+		// What can be done with the specification stands with it.
+		return append(u.specState(p, s), u.specDoc(p, s)...)
 	case "WorkUnit":
 		if c != nil {
 			if doc := u.prose(filepath.Join(c.Change.Dir, artifact.UnitsDir, it.ID+".md"), ""); len(doc) > 0 {
