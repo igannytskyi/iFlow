@@ -149,6 +149,19 @@ func (u *UI) segmented(choices ...W) W {
 	}
 }
 
+// button is a pressable label, and every button of the window is one: the
+// action a window is for on the accent, any other on the sunken ground,
+// both the size of the text around them.
+func (u *UI) button(btn *widget.Clickable, label string, primary bool) W {
+	bg, fg := u.p.Sunken, u.p.Text
+	if primary {
+		bg, fg = u.p.Accent, u.p.Surface
+	}
+	return func(gtx C) D {
+		return u.pressable(gtx, btn, false, 6, box(bg, color.NRGBA{}, 6, 0, inset(4, 10, u.text(sizeSmall, fg, label))))
+	}
+}
+
 // pressable makes a widget clickable with a hover tint and a hand cursor.
 func (u *UI) pressable(gtx C, btn *widget.Clickable, selected bool, radius unit.Dp, w W) D {
 	return btn.Layout(gtx, func(gtx C) D {

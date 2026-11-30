@@ -7,7 +7,6 @@ import (
 
 	"gioui.org/io/key"
 	"gioui.org/layout"
-	"gioui.org/widget"
 	"gioui.org/widget/material"
 
 	"github.com/igannytskyi/iflow/internal/artifact"
@@ -54,27 +53,64 @@ func (u *UI) waitingBar(p *project, s shown) W {
 		}
 		// The specification asks whether it is the change wanted; assurance
 		// whether the finished change holds what only the person can judge.
-		title, or := "Waiting for you — is this the change you want?", "or write below what to change"
-		buttons := []W{
-			u.button(yes, "Accept — run the rest", u.p.OK, u.p.Surface),
-			u.button(edit, "Change it myself", u.p.AccentSoft, u.p.Accent),
+		// Either is answered here, or sent back from the box below.
+		question := "Is this the change you want?"
+		buttons := []W{u.button(yes, "Accept", true), u.button(edit, "Change it myself", false)}
+		if assuring(s) {
+			question = "Does the finished change hold?"
+			whole := u.clicks.of("review/whole/" + p.path)
+			if it := itemOf(s.c, "Diff"); it != nil && u.clicked(gtx, whole) {
+				p.item = it
+			}
+			buttons = []W{u.button(whole, "Read the whole change", false), u.button(yes, "It holds — land it", true)}
 		}
-		if s.status[5] == flow.Waiting {
-			title, or = "Waiting for you — does the finished change hold?", "or write below what does not"
-			buttons = []W{u.button(yes, "It holds — land it", u.p.OK, u.p.Surface)}
+		judged := u.judged(s)
+		head := func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(8)}.Layout(gtx,
+				layout.Rigid(dot(u.p.Note, 7)),
+				layout.Rigid(u.strong(sizeBody, u.p.Text, "Waiting for you")),
+				layout.Flexed(1, u.oneLine(sizeBody, u.p.Muted, question)),
+				layout.Rigid(row(8, buttons...)))
 		}
-		return box(u.p.NoteSoft, colorNRGBA{}, 8, 10, func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(12)}.Layout(gtx,
-				layout.Flexed(1, column(2,
-					u.strong(sizeBody, u.p.Note, title),
-					u.oneLine(sizeSmall, u.p.Muted, s.v.Question))),
-				layout.Rigid(row(8, buttons...)),
-				layout.Rigid(u.text(sizeSmall, u.p.Note, or+" ↓")))
-		})(gtx)
+		return column(6, append([]W{head}, judged...)...)(gtx)
 	}
 }
 
-// specActions is what can be done with a specification no longer waiting.
+// judged is what the person is asked to judge of the finished change: each
+// criterion only they can, by what it says should then be so.
+func (u *UI) judged(s shown) []W {
+	if !assuring(s) {
+		return nil
+	}
+	var out []W
+	for _, cr := range byPerson(s.c) {
+		out = append(out, func(gtx C) D {
+			return layout.Flex{Gap: gtx.Dp(8), Alignment: layout.Baseline}.Layout(gtx,
+				layout.Rigid(u.idChip(u.p.Sunken, u.p.Muted, cr.ID)),
+				layout.Flexed(1, u.text(sizeSmall, u.p.Text, cr.Field("Then"))))
+		})
+	}
+	return out
+}
+
+// assuring says whether what the task waits on is the person's judgement
+// of the finished change, not of its specification.
+func assuring(s shown) bool { return s.status[5] == flow.Waiting }
+
+// byPerson is the criteria of the task c that only the person can judge.
+func byPerson(c *workspace.Change) []*workspace.Item {
+	if c == nil {
+		return nil
+	}
+	var out []*workspace.Item
+	for _, it := range c.Items {
+		if it.Kind == "Criterion" && it.Field("Procedure") == "human" {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
 // specEditor is the change described, in a person's hands before they
 // accept it. What they write becomes the description the agents build from;
 // the criteria that judge it are the specification's record, and stay as
@@ -109,21 +145,11 @@ func (u *UI) specEditor(p *project, c *workspace.Change, path string) W {
 				ed.TextSize = sizeSmall
 				return ed.Layout(gtx)
 			}),
-			row(10, u.button(save, "Accept with my edits", u.p.OK, u.p.Surface), u.button(cancel, "Cancel", u.p.Sunken, u.p.Text)),
+			row(10, u.button(save, "Accept with my edits", true), u.button(cancel, "Cancel", false)),
 		)(gtx)
 	}
 }
 
-// reviewLeft is what the reviewing agent still found, its questions for
-// the person apart from its findings.
-// button is a pressable label on a colour.
-func (u *UI) button(btn *widget.Clickable, label string, bg, fg colorNRGBA) W {
-	return func(gtx C) D {
-		return u.pressable(gtx, btn, false, 8, box(bg, colorNRGBA{}, 8, 0, inset(8, 16, u.strong(sizeBody, fg, label))))
-	}
-}
-
-// small is a pressable label on a colour, sized for a line of actions.
 // noSpec is a task carried before its specification was written whole:
 // what it has — the intent and, where there is one, the short description
 // its record held — and the offer to write the whole of it, after the fact.
@@ -153,7 +179,7 @@ func (u *UI) noSpec(p *project, s shown) W {
 			parts = append(parts, u.text(sizeSmall, u.p.Accent, "writing the specification from what was asked, its record and the code as it stands…"))
 		case u.flowConfig == nil:
 		default:
-			parts = append(parts, u.button(write, "Write the full specification", u.p.AccentSoft, u.p.Accent),
+			parts = append(parts, u.button(write, "Write the full specification", true),
 				u.text(sizeSmall, u.p.Faint, "An author is handed what was asked, its record and the code its scope holds now, and describes the change as it was meant and built; it is recorded as written after the fact."))
 		}
 		if p.describeErr != "" {

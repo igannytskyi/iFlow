@@ -204,7 +204,7 @@ func (u *UI) laterRow(p *project, c *workspace.Change, i int, text string) W {
 			layout.Rigid(width(200, u.oneLine(sizeSmall, u.p.Faint, "after "+c.Name()))),
 			layout.Flexed(1, u.text(sizeBody, u.p.Text, text)),
 			layout.Rigid(func(gtx C) D {
-				return u.pressable(gtx, btn, false, 6, box(u.p.AccentSoft, colorNRGBA{}, 6, 0, inset(5, 12, u.text(sizeSmall, u.p.Accent, "Start"))))
+				return u.button(btn, "Start", false)(gtx)
 			}),
 		)
 	}

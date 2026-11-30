@@ -88,6 +88,9 @@ type project struct {
 	// change, docEdit the text, editLoaded the file it was read from.
 	editing, editLoaded string
 	docEdit             widget.Editor
+	// lookedAway is the question the person chose another phase than its
+	// own while it was asked.
+	lookedAway string
 	// closing is the change whose closing is being written, and why.
 	closing  string
 	closeWhy widget.Editor

@@ -46,7 +46,7 @@ func (u *UI) resolveActions(p *project, c *workspace.Change, ref, ground string)
 				}
 			}
 			on := p.resolving == key && p.resolveMode == mode
-			return u.pressable(gtx, btn, on, 6, box(u.p.AccentSoft, colorNRGBA{}, 6, 0, inset(4, 10, u.text(sizeSmall, u.p.Accent, label))))
+			return u.button(btn, label, on)(gtx)
 		}
 	}
 	newIntent := u.clicks.of("resolve/new/" + key)
@@ -64,7 +64,7 @@ func (u *UI) resolveActions(p *project, c *workspace.Change, ref, ground string)
 				p.selected, p.item = newKey, nil
 				gtx.Execute(keyFocus(&p.task))
 			}
-			return u.pressable(gtx, newIntent, false, 6, box(u.p.Sunken, colorNRGBA{}, 6, 0, inset(4, 10, u.text(sizeSmall, u.p.Text, "New intent"))))
+			return u.button(newIntent, "New intent", false)(gtx)
 		},
 	}
 	if ref != "" {
@@ -119,7 +119,7 @@ func (u *UI) resolveForm(p *project, c *workspace.Change, ref string) W {
 					return material.Editor(u.th, &p.resolveText, hint).Layout(gtx)
 				})),
 				layout.Rigid(func(gtx C) D {
-					return u.pressable(gtx, do, false, 6, box(u.p.Accent, colorNRGBA{}, 6, 0, inset(6, 14, u.strong(sizeSmall, u.p.Surface, label))))
+					return u.button(do, label, true)(gtx)
 				}))
 		}}
 		if p.resolveErr != "" {

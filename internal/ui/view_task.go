@@ -95,11 +95,11 @@ func (u *UI) composer(p *project) W {
 			hint = "A task is running in " + p.name + " — wait for it to end, or stop it, before the next."
 		}
 		button := func(gtx C) D {
-			return u.pressable(gtx, send, false, 8, box(u.p.Accent, colorNRGBA{}, 8, 0, inset(6, 12, u.strong(sizeSmall, u.p.Surface, label))))
+			return u.button(send, label, true)(gtx)
 		}
 		if busy {
 			button = func(gtx C) D {
-				return u.pressable(gtx, stop, false, 8, box(u.p.FailSoft, colorNRGBA{}, 8, 0, inset(6, 12, u.strong(sizeSmall, u.p.Fail, "Stop"))))
+				return u.button(stop, "Stop", false)(gtx)
 			}
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
@@ -179,7 +179,7 @@ func (u *UI) closeForm(p *project, c *workspace.Change) W {
 				}
 			}
 			by = append(by, func(gtx C) D {
-				return u.pressable(gtx, btn, false, 6, box(u.p.OKSoft, colorNRGBA{}, 6, 0, inset(4, 10, u.text(sizeSmall, u.p.OK, "Superseded by "+later.Name()))))
+				return u.button(btn, "Superseded by "+later.Name(), false)(gtx)
 			})
 		}
 		if len(by) > 0 {
@@ -194,7 +194,7 @@ func (u *UI) closeForm(p *project, c *workspace.Change) W {
 					return e.Layout(gtx)
 				})),
 				layout.Rigid(func(gtx C) D {
-					return u.pressable(gtx, confirm, false, 6, box(u.p.Sunken, colorNRGBA{}, 6, 0, inset(5, 12, u.text(sizeSmall, u.p.Text, "Close task"))))
+					return u.button(confirm, "Close task", true)(gtx)
 				}),
 				layout.Rigid(func(gtx C) D {
 					return u.pressable(gtx, cancel, false, 6, inset(5, 8, u.text(sizeSmall, u.p.Muted, "Cancel")))
