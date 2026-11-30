@@ -29,7 +29,7 @@ func (u *UI) specState(p *project, s shown) []W {
 	state := s.state(p)
 	facts := []W{row(6, dot(u.stateColor(state), 8), u.text(sizeSmall, u.stateColor(state), state))}
 	if c != nil {
-		facts = append(facts, u.mono(sizeSmall, u.p.Faint, c.Name()))
+		facts = append(facts, u.text(sizeSmall, u.p.Faint, c.Name()))
 		if !s.live || s.v.Finished {
 			facts = append(facts, u.mattersChip(p, c))
 		}

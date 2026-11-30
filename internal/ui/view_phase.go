@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 
 	"gioui.org/layout"
@@ -51,12 +52,14 @@ func (u *UI) artifacts(p *project, s shown, n int, ws *windows) W {
 	}
 }
 
-// kindName is an artifact's kind as a heading: its words apart.
+// kindName is an artifact's kind as a heading: its words apart, in
+// sentence case.
 func kindName(kind string) string {
 	var out []rune
 	for i, r := range kind {
 		if i > 0 && r >= 'A' && r <= 'Z' {
-			out = append(out, ' ')
+			out = append(out, ' ', r-'A'+'a') // sentence case: the first word's capital only
+			continue
 		}
 		out = append(out, r)
 	}
@@ -73,8 +76,13 @@ func (u *UI) artifactRow(p *project, it *workspace.Item, ws *windows) W {
 		}
 		open := slices.ContainsFunc(ws.root.leaves(), func(w *window) bool { return w.item == it })
 		return u.pressable(gtx, btn, open, 6, stretch(inset(5, 6, func(gtx C) D {
+			// A name that is its own summary — a file, a condition — is said
+			// once.
+			if sum := summary(it); !isID(it.ID) && (sum == "" || sum == it.ID) {
+				return u.oneLine(sizeBody, u.p.Text, it.ID)(gtx)
+			}
 			return layout.Flex{Alignment: layout.Baseline, Gap: gtx.Dp(8)}.Layout(gtx,
-				layout.Rigid(u.monoLine(sizeSmall, u.p.Muted, it.ID)),
+				layout.Rigid(u.idLine(it.ID)),
 				layout.Flexed(1, u.oneLine(sizeBody, u.p.Text, summary(it))))
 		})))
 	}
@@ -105,7 +113,7 @@ func (u *UI) work(p *project, s shown, n int) []W {
 			}
 			out = append(out, func(gtx C) D {
 				return layout.Flex{Gap: gtx.Dp(10)}.Layout(gtx,
-					layout.Rigid(u.mono(sizeSmall, u.p.Faint, st.At.Format("15:04:05"))),
+					layout.Rigid(u.text(sizeSmall, u.p.Faint, st.At.Format("15:04:05"))),
 					layout.Flexed(1, u.text(sizeSmall, c, st.Text)))
 			})
 		}
@@ -170,4 +178,17 @@ func (u *UI) artifactView(p *project, s shown, it *workspace.Item) []W {
 		return []W{u.text(sizeSmall, u.p.Faint, "not written yet")}
 	}
 	return u.itemDetail(p, c, it)
+}
+
+// isID says whether a name is an object's identifier — letters, a dash and
+// a number, as CR-001-01 — and not words, a file or a path.
+var isID = regexp.MustCompile(`^[A-Z]{2,}-\d`).MatchString
+
+// idLine is an artifact's name in its row: an identifier in the fixed face,
+// anything else in the window's own.
+func (u *UI) idLine(id string) W {
+	if isID(id) {
+		return u.monoLine(sizeSmall, u.p.Muted, id)
+	}
+	return u.oneLine(sizeBody, u.p.Text, id)
 }

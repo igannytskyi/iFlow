@@ -142,7 +142,7 @@ func (u *UI) diffOf(c *workspace.Change, unit string) []W {
 			if f.New {
 				head = append(head, u.chip(u.p.OKSoft, u.p.OK, "new"))
 			}
-			head = append(head, u.mono(sizeSmall, u.p.OK, fmt.Sprintf("+%d", f.Added)), u.mono(sizeSmall, u.p.Fail, fmt.Sprintf("−%d", f.Removed)))
+			head = append(head, u.text(sizeSmall, u.p.OK, fmt.Sprintf("+%d", f.Added)), u.text(sizeSmall, u.p.Fail, fmt.Sprintf("−%d", f.Removed)))
 		}
 		out = append(out, row(8, head...))
 		var lines []W

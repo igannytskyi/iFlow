@@ -198,7 +198,7 @@ func (u *UI) agentFeed(p *project, unit string, events []harness.Event, costs []
 			e := e
 			rows = append(rows, func(gtx C) D {
 				return layout.Flex{Gap: gtx.Dp(8)}.Layout(gtx,
-					layout.Rigid(u.mono(sizeSmall, u.p.Faint, e.At.Format("15:04:05"))),
+					layout.Rigid(u.text(sizeSmall, u.p.Faint, e.At.Format("15:04:05"))),
 					layout.Rigid(width(70, u.oneLine(sizeSmall, c, label))),
 					layout.Flexed(1, u.oneLine(sizeSmall, u.p.Muted, strings.ReplaceAll(e.Detail, "\n", " "))),
 					layout.Rigid(width(150, u.oneLine(sizeSmall, u.p.Faint, cost))),

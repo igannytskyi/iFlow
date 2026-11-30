@@ -26,7 +26,7 @@ func (u *UI) foundationView(gtx C, p *project) D {
 			}
 			return u.pressable(gtx, back, false, 4, inset(3, 6, u.text(sizeSmall, u.p.Muted, "← "+p.name)))
 		},
-		row(10, u.mono(sizeSmall, u.p.Accent, fmt.Sprintf("%02d", n)), u.strong(sizeHead, u.p.Text, a.Name)),
+		row(10, u.mono(sizeSmall, u.p.Accent, fmt.Sprintf("%02d", n)), u.strong(sizeTitle, u.p.Text, a.Name)),
 		u.text(sizeSmall, u.p.Muted, a.Aim),
 		u.hairline,
 	}
