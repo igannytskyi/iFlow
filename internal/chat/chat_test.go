@@ -204,35 +204,60 @@ func TestAnAnswerKeepsThePagesItCites(t *testing.T) {
 	}
 }
 
-// A task that could not go on says why in its conversation, unasked: the
-// model is handed how it ended, and only its explanation is kept; another
-// screen reading the same conversation takes it in.
+// stoppedRecord writes a record into dir that ends on a stop.
+func stoppedRecord(t *testing.T, dir, note string) {
+	t.Helper()
+	line := `{"n":1,"at":"2026-11-30","stage":"intent","object":"INT-1","note":"make x"}` + "\n" +
+		`{"n":2,"at":"2026-11-30","stage":"stopped","object":"INT-1","note":"` + note + `"}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "record.jsonl"), []byte(line), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A task that could not go on says why in its conversation, unasked and
+// once: the model is handed why it stopped, and only its explanation is
+// kept; another screen reading the same conversation takes it in.
 func TestATaskThatStoppedSaysWhyInItsConversation(t *testing.T) {
 	dir := t.TempDir()
+	stoppedRecord(t, dir, "stopped in area 6: the landing's tests failed; it can be resumed from where it stopped")
+	stop, ok := StopOf(dir)
+	if !ok || stop.N != 2 {
+		t.Fatalf("the stop read as %+v, %v", stop, ok)
+	}
 	path := filepath.Join(dir, File)
 	var sent []model.Message
 	screen := Open(path, nil)
-	if n := len(screen.Messages()); n != 0 {
-		t.Fatalf("a new conversation holds %d turns", n)
-	}
 	service := Open(path, nil)
-	if err := service.Explain(context.Background(), chatting{&sent}, "It ended with: the landing's tests failed"); err != nil {
+	if err := service.Explain(context.Background(), chatting{&sent}, stop); err != nil {
 		t.Fatal(err)
 	}
 	if last := sent[len(sent)-1].Content; !strings.Contains(last, "the landing's tests failed") || !strings.Contains(last, "theirs to decide") {
-		t.Errorf("the model was not handed how the task ended:\n%s", last)
+		t.Errorf("the model was not handed why the task stopped:\n%s", last)
 	}
 	got := service.Messages()
-	if len(got) != 1 || got[0].Role != "model" || got[0].Text != "turned" {
+	if len(got) != 1 || got[0].Role != "model" || got[0].Text != "turned" || got[0].Explains != 2 {
 		t.Fatalf("kept %+v, want the explanation alone", got)
 	}
 	screen.Reread()
-	if got := screen.Messages(); len(got) != 1 || got[0].Text != "turned" {
-		t.Fatalf("the screen holds %+v after rereading", got)
+	if !screen.Explained(2) {
+		t.Fatal("the screen did not take in the explanation")
+	}
+	sent = nil
+	if err := screen.Explain(context.Background(), chatting{&sent}, stop); err != nil || sent != nil {
+		t.Errorf("a stop explained already was explained again (%v)", err)
 	}
 	askAndWait(t, screen, chatting{&sent}, "and now?")
 	screen.Reread()
 	if n := len(screen.Messages()); n != 3 {
 		t.Errorf("the screen holds %d turns after its own question, want 3", n)
+	}
+}
+
+// A person who stopped a task knows why; nothing is explained to them.
+func TestAStopByAPersonIsNotExplained(t *testing.T) {
+	dir := t.TempDir()
+	stoppedRecord(t, dir, "stopped by Illia; it can be resumed from where it stopped")
+	if _, ok := StopOf(dir); ok {
+		t.Error("a person's stop was taken for a failure")
 	}
 }

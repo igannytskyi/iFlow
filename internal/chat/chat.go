@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/igannytskyi/iflow/internal/artifact"
 	"github.com/igannytskyi/iflow/internal/harness"
 	"github.com/igannytskyi/iflow/internal/model"
 )
@@ -35,6 +36,9 @@ type Message struct {
 	// Sources are the pages a search of the web found that the answer
 	// cites.
 	Sources []model.Citation `json:"sources,omitempty"`
+	// Explains is the crossing of the task's record, a stop, that this
+	// turn says the why of, unasked.
+	Explains int `json:"explains,omitempty"`
 }
 
 // Thread is one conversation. Its methods may be called from any goroutine.
@@ -330,14 +334,46 @@ func (t *Thread) keep(m Message) {
 // the words the screens give them.
 const stoppedWays = `carry it on from where it stopped (the task's play button); carry it again from its specification or from its plan, with words on what is to change (in Costs, under what it leaves you); start a new intent for it; settle an escalation with a decision, when there is nothing to change and something to decide; or close the task`
 
+// Stop is how a task's record ends when the task could not go on: the
+// crossing, and why it stopped.
+type Stop struct {
+	N   int
+	Why string
+}
+
+// StopOf is the stop the record of the task in dir ends on, when it could
+// not go on — not when a person stopped it, who knows why.
+func StopOf(dir string) (Stop, bool) {
+	rec, err := artifact.ReadRecord(dir)
+	if err != nil || len(rec) == 0 {
+		return Stop{}, false
+	}
+	last := rec[len(rec)-1]
+	if last.Stage != "stopped" || strings.HasPrefix(last.Note, "stopped by ") {
+		return Stop{}, false
+	}
+	return Stop{N: last.N, Why: last.Note}, true
+}
+
+// Explained says whether the conversation says the why of the stop n.
+func (t *Thread) Explained(n int) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.ContainsFunc(t.msgs, func(m Message) bool { return m.Explains == n })
+}
+
 // Explain writes into the conversation, unasked, why the task could not go
-// on and what is now the person's to decide; ended is what the framework
-// knows of how it ended. It returns once the turn is kept.
-func (t *Thread) Explain(ctx context.Context, m model.Model, ended string) error {
+// on and what is now the person's to decide, once for each stop. It returns
+// once the turn is kept.
+func (t *Thread) Explain(ctx context.Context, m model.Model, stop Stop) error {
 	t.mu.Lock()
 	if t.waiting {
 		t.mu.Unlock()
 		return ErrBusy
+	}
+	if slices.ContainsFunc(t.msgs, func(m Message) bool { return m.Explains == stop.N }) {
+		t.mu.Unlock()
+		return nil
 	}
 	t.waiting = true
 	history := slices.Clone(t.msgs)
@@ -346,19 +382,19 @@ func (t *Thread) Explain(ctx context.Context, m model.Model, ended string) error
 	if t.About != nil {
 		about = t.About()
 	}
-	brief := Message{Role: "person", Text: "The task has stopped and cannot go on by itself. How it ended, as the framework knows it:\n\n" + ended +
+	brief := Message{Role: "person", Text: "The task has stopped and cannot go on by itself. Its record says:\n\n" + stop.Why +
 		"\n\nWrite to the person, unasked, in plain words a person reads at a glance, with no markup, no tool calls and no file contents:" +
 		" first what happened — which step stopped and why, in terms of the work and not of the machinery;" +
 		" then what is now theirs to decide, among the ways they have: " + stoppedWays + "." +
 		" Name the way you would take, and why. Three short paragraphs at most." +
 		" Write in the language the person has written in in this conversation, in English if they have not written."}
 	answer, _, u, err := ask(ctx, m, about, "", append(recent(history), brief), nil)
-	a := Message{At: time.Now(), Role: "model", Text: strings.TrimSpace(answer), Usage: u}
+	a := Message{At: time.Now(), Role: "model", Text: strings.TrimSpace(answer), Usage: u, Explains: stop.N}
 	if err == nil && a.Text == "" {
 		err = errors.New("the model gave no answer")
 	}
 	if err != nil {
-		a.Text, a.Err = "The task stopped: "+ended+"\n\nIt could not be explained: "+err.Error(), true
+		a.Text, a.Err = "The task stopped: "+stop.Why+"\n\nIt could not be explained: "+err.Error(), true
 	}
 	t.mu.Lock()
 	t.msgs = append(t.msgs, a)

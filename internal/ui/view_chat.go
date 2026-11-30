@@ -18,7 +18,9 @@ import (
 // one about each task, each its own, opened when first shown.
 type talk struct {
 	threads map[string]*chat.Thread // by the folder of what it is about; "" is the project
-	box     widget.Editor
+	// explaining is the stops of tasks being explained now, by the folder.
+	explaining map[string]bool
+	box        widget.Editor
 	// intent says the box at the foot starts a task rather than asks; it is
 	// chosen per subject, and a new task's view starts in it.
 	intent map[string]bool
@@ -120,6 +122,7 @@ func inTask(p *project) bool { return p.selected != "" && p.selected != newKey }
 func (u *UI) turns(gtx C, p *project) D {
 	key, dir := u.subject(p)
 	t := u.thread(p, key, dir)
+	u.explainStop(p, key, t)
 	msgs := t.Messages()
 	var turns []W
 	for i, m := range msgs {
@@ -248,4 +251,32 @@ func (u *UI) ask(p *project, key, dir, text string) {
 	if err := t.Ask(u.ctx, u.flowConfig.Model, text, u.invalidate); err == nil {
 		p.talk.box.SetText("")
 	}
+}
+
+// explainStop has the model say in the conversation of a task that could
+// not go on why it stopped and what is the person's to decide, when the
+// service did not: the task stopped before it did so, or without it. A run
+// the service carries says it itself, before it is shown ended.
+func (u *UI) explainStop(p *project, dir string, t *chat.Thread) {
+	if dir == "" || p.talk.explaining[dir] || u.flowConfig == nil || u.flowConfig.Model == nil || p.at(dir) {
+		return
+	}
+	if p.run != nil {
+		if v := p.run.View(); v.Dir == dir && !v.Finished {
+			return
+		}
+	}
+	stop, ok := chat.StopOf(dir)
+	if !ok || t.Explained(stop.N) || t.Waiting() {
+		return
+	}
+	if p.talk.explaining == nil {
+		p.talk.explaining = map[string]bool{}
+	}
+	p.talk.explaining[dir] = true
+	m := u.flowConfig.Model
+	go func() {
+		_ = t.Explain(u.ctx, m, stop)
+		u.invalidate()
+	}()
 }

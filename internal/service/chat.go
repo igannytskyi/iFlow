@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -129,28 +128,15 @@ func (s *Service) explain(v flow.View, err error, stopped bool) {
 	if v.Dir == "" || s.model == nil || outcomeOf(areas, err, stopped) != protocol.EndFailed {
 		return
 	}
+	stop, ok := chat.StopOf(v.Dir)
 	m := s.model()
-	if m == nil {
+	if !ok || m == nil {
 		return
-	}
-	var b strings.Builder
-	if err != nil {
-		fmt.Fprintf(&b, "It ended with: %s\n", err)
-	}
-	for n := 1; n <= 6; n++ {
-		fmt.Fprintf(&b, "Area %d: %s\n", n, areas[n])
-	}
-	for _, st := range v.Steps[max(0, len(v.Steps)-8):] {
-		bad := ""
-		if st.Bad {
-			bad = " (bad)"
-		}
-		fmt.Fprintf(&b, "Step in area %d%s: %s\n", st.Area, bad, st.Text)
 	}
 	ctx, cancel := context.WithTimeout(s.ctx, explainBound)
 	defer cancel()
 	r := protocol.ChatRef{Project: v.Repo, Dir: v.Dir}
-	if s.talk.thread(r).Explain(ctx, m, strings.TrimSpace(b.String())) == nil {
+	if s.talk.thread(r).Explain(ctx, m, stop) == nil {
 		s.talk.told(r)
 	}
 }

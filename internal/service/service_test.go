@@ -426,6 +426,10 @@ func TestAFailedTaskSaysWhyInItsConversation(t *testing.T) {
 		return chat.Open(filepath.Join(dir, chat.File), nil).Messages()
 	}
 	failed := t.TempDir()
+	stop := `{"n":1,"at":"2026-11-30","stage":"stopped","object":"INT-1","note":"stopped in area 6: landing: the tests failed"}` + "\n"
+	if err := os.WriteFile(filepath.Join(failed, "record.jsonl"), []byte(stop), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	s.explain(flow.View{Repo: filepath.Dir(failed), Dir: failed}, errors.New("landing: the tests failed"), false)
 	if got := kept(failed); len(got) != 1 || got[0].Text != "the tests failed; carry it on" {
 		t.Errorf("a failed task's conversation holds %+v", got)

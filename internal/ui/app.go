@@ -758,8 +758,12 @@ func waitingFor(v flow.View) string {
 }
 
 // taskTitle is what a task is called where it is listed: what it was
-// for, its intent, or, where none was written, its folder's name.
+// for in the person's own words, its intent, or, where neither was
+// written, its folder's name.
 func taskTitle(c *workspace.Change) string {
+	if said := saidOf(c); said != "" {
+		return said
+	}
 	if i := intentOf(c); i != "" {
 		return i
 	}
