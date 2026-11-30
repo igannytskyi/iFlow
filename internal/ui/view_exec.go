@@ -59,10 +59,10 @@ func (u *UI) execution(p *project, s shown) W {
 			}
 		}
 		transcript := list("agent", []W{
-			u.text(sizeSmall, u.p.Faint, "WHAT ITS AGENT DID"),
+			u.text(sizeSmall, u.p.Faint, "What its agent did"),
 			u.agentFeed(p, unit, agent[unit], forUnit(inArea(s.costs, 4), unit)),
 		})
-		changed := list("diff", append([]W{u.text(sizeSmall, u.p.Faint, "WHAT IT CHANGED")}, u.diffOf(changeOf(p, s), unit)...))
+		changed := list("diff", append([]W{u.text(sizeSmall, u.p.Faint, "What it changed")}, u.diffOf(changeOf(p, s), unit)...))
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(inset(4, gutter, u.wrap(4, chips))),
 			layout.Flexed(1, func(gtx C) D {

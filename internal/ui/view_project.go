@@ -52,7 +52,7 @@ func (u *UI) projectView(gtx C, p *project) D {
 			u.cell(fmt.Sprint(owed), "escalations open", u.p.Note),
 		}),
 		u.hairline,
-		row(8, u.text(sizeSmall, u.p.Faint, "TASKS — newest first"),
+		row(8, u.text(sizeSmall, u.p.Faint, "Tasks — newest first"),
 			u.choice("filter/all/"+p.path, "All", p.filter == "", func() { p.filter = "" }),
 			u.choice("filter/active/"+p.path, "Active", p.filter == "active", func() { p.filter = "active" }),
 			u.choice("filter/landed/"+p.path, "Done", p.filter == "landed", func() { p.filter = "landed" })),
@@ -75,10 +75,10 @@ func (u *UI) projectView(gtx C, p *project) D {
 		}
 	}
 	if len(next) > 0 {
-		body = append(body, u.hairline, u.text(sizeSmall, u.p.Faint, "NEXT — parts of earlier tasks too large for one change, each a task of its own"))
+		body = append(body, u.hairline, u.text(sizeSmall, u.p.Faint, "Next — parts of earlier tasks too large for one change, each a task of its own"))
 		body = append(body, next...)
 	}
-	body = append(body, u.hairline, u.text(sizeSmall, u.p.Faint, "FOUNDATIONS — what holds for every task, not for one"))
+	body = append(body, u.hairline, u.text(sizeSmall, u.p.Faint, "Foundations — what holds for every task, not for one"))
 	var cards []func(int) W
 	e := p.estate.Load()
 	for _, f := range memo(u.docs, "foundations|"+p.path, func() []foundation { return foundationsOf(p, e) }) {

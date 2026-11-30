@@ -36,7 +36,7 @@ func (u *UI) artifacts(p *project, s shown, n int, ws *windows) W {
 			for _, it := range s.c.InArea(n) {
 				if it.Kind != kind {
 					kind = it.Kind
-					rows = append(rows, inset(8, 0, u.text(sizeSmall, u.p.Faint, kindName(kind))))
+					rows = append(rows, inset(10, 6, u.text(sizeSmall, u.p.Faint, kindName(kind))))
 				}
 				rows = append(rows, u.artifactRow(p, it, ws))
 			}
@@ -72,9 +72,11 @@ func (u *UI) artifactRow(p *project, it *workspace.Item, ws *windows) W {
 			ws.do(func() { ws.openArtifact(it) })
 		}
 		open := slices.ContainsFunc(ws.root.leaves(), func(w *window) bool { return w.item == it })
-		return u.pressable(gtx, btn, open, 6, stretch(inset(4, 6, column(1,
-			u.monoLine(sizeSmall, u.p.Text, it.ID),
-			u.oneLine(sizeSmall, u.p.Muted, summary(it))))))
+		return u.pressable(gtx, btn, open, 6, stretch(inset(5, 6, func(gtx C) D {
+			return layout.Flex{Alignment: layout.Baseline, Gap: gtx.Dp(8)}.Layout(gtx,
+				layout.Rigid(u.monoLine(sizeSmall, u.p.Muted, it.ID)),
+				layout.Flexed(1, u.oneLine(sizeBody, u.p.Text, summary(it))))
+		})))
 	}
 }
 
@@ -109,7 +111,7 @@ func (u *UI) work(p *project, s shown, n int) []W {
 		}
 	}
 	if calls := inArea(s.costs, n); len(calls) > 0 {
-		out = append(out, u.text(sizeSmall, u.p.Faint, "THE AGENTS' CALLS — open one to read what it was handed"))
+		out = append(out, u.text(sizeSmall, u.p.Faint, "The agents' calls — open one to read what it was handed"))
 		for i, c := range calls {
 			out = append(out, u.callRow(p, i, c))
 		}
@@ -162,7 +164,7 @@ func (u *UI) artifactView(p *project, s shown, it *workspace.Item) []W {
 			}
 		}
 	case "Candidate":
-		return append([]W{u.text(sizeSmall, u.p.Faint, "WHAT "+it.Field("Unit")+" CHANGED")}, u.diffOf(c, it.Field("Unit"))...)
+		return append([]W{u.text(sizeSmall, u.p.Faint, "What "+it.Field("Unit")+" changed")}, u.diffOf(c, it.Field("Unit"))...)
 	}
 	if c == nil {
 		return []W{u.text(sizeSmall, u.p.Faint, "not written yet")}

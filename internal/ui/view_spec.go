@@ -193,11 +193,11 @@ func (u *UI) reviewLeft(reviewed string) []W {
 	var out []W
 	if len(questions) > 0 {
 		out = append(out, box(u.p.AccentSoft, colorNRGBA{}, 8, 10, column(6,
-			append([]W{u.text(sizeSmall, u.p.Accent, "QUESTIONS ONLY YOU CAN ANSWER — answer them in your notes, or accept it as it is")}, questions...)...)))
+			append([]W{u.text(sizeSmall, u.p.Accent, "Questions only you can answer — answer them in your notes, or accept it as it is")}, questions...)...)))
 	}
 	if len(left) > 0 {
 		out = append(out, box(u.p.NoteSoft, colorNRGBA{}, 8, 10, column(6,
-			append([]W{u.text(sizeSmall, u.p.Note, "WHAT THE REVIEWER STILL FINDS — decide whether it matters")}, left...)...)))
+			append([]W{u.text(sizeSmall, u.p.Note, "What the reviewer still finds — decide whether it matters")}, left...)...)))
 	}
 	return out
 }

@@ -33,6 +33,10 @@ func (u *UI) cell(value, label string, c colorNRGBA) W {
 	return width(150, column(1, u.strong(sizeTitle, c, value), u.text(sizeSmall, u.p.Faint, label)))
 }
 
+// taskStats is what a task cost: the money, the time and the calls, at a
+// glance; under it, each opened by a click, what each phase took and
+// cost, the tokens and the models, and what each agent cost and was
+// handed.
 func (u *UI) taskStats(p *project, s shown) []W {
 	t := artifact.Total(s.costs)
 	spentUSD, in, cached, out := t.CostUSD, t.Input+t.CacheRead+t.CacheWrite, t.CacheRead, t.Output
@@ -69,22 +73,41 @@ func (u *UI) taskStats(p *project, s shown) []W {
 				layout.Rigid(u.oneLine(sizeSmall, c, value)))
 		}
 	}
-	// What the task cost, in a few lines: the money and the time first,
-	// then what was read and written. What each area cost is on the graph.
+	var phases []W
+	for n := 1; n <= 6; n++ {
+		mine := inArea(s.costs, n)
+		took := ""
+		if s.live {
+			if first, last := areaTimes(s.v, n); !first.IsZero() {
+				took = elapsed(last.Sub(first).Milliseconds())
+			}
+		} else if ms := artifact.Total(mine).ElapsedMS; ms > 0 {
+			took = elapsed(ms)
+		}
+		spent := artifact.Total(mine).CostUSD
+		if took == "" && spent == 0 {
+			continue
+		}
+		phases = append(phases, line(fmt.Sprintf("%02d %s", n, u.model.Area(n).Name), strings.TrimPrefix(took+" · "+money(spent), " · "), u.p.Text))
+	}
+	key := "costs/" + p.path + "/" + p.selected
 	return []W{
 		func(gtx C) D {
 			return layout.Flex{Alignment: layout.Baseline, Gap: gtx.Dp(10)}.Layout(gtx,
 				layout.Rigid(u.strong(sizeTitle, u.p.Text, money(spentUSD))),
 				layout.Flexed(1, u.oneLine(sizeSmall, u.p.Muted, clock+" · "+plural(len(s.costs), "call"))))
 		},
-		column(3,
-			line("tokens in", tokens(in)+"  ("+tokens(cached)+" cached)", u.p.Text),
-			line("tokens out", tokens(out), u.p.Text),
-			line("handed by the framework", tokens(handed(s.costs)), u.p.Accent),
-			line("agent steps", fmt.Sprint(t.Steps), u.p.Text),
-			line("models", who, u.p.Muted),
-		),
-		u.byAgent(p, s),
+		u.fold(p, key+"/phases", "By phase", "", func() []W { return phases }),
+		u.fold(p, key+"/tokens", "Tokens and models", "", func() []W {
+			return []W{
+				line("Tokens in", tokens(in)+"  ("+tokens(cached)+" cached)", u.p.Text),
+				line("Tokens out", tokens(out), u.p.Text),
+				line("Handed by the framework", tokens(handed(s.costs)), u.p.Accent),
+				line("Agent steps", fmt.Sprint(t.Steps), u.p.Text),
+				line("Models", who, u.p.Muted),
+			}
+		}),
+		u.fold(p, key+"/agents", "By agent", "", func() []W { return []W{u.byAgent(p, s)} }),
 	}
 }
 
@@ -167,9 +190,9 @@ func (u *UI) byAgent(p *project, s shown) W {
 	if len(rows) == 0 {
 		return nothing
 	}
-	out := append([]W{u.text(sizeSmall, u.p.Faint, "BY AGENT")}, rows...)
+	out := append([]W{u.text(sizeSmall, u.p.Faint, "By agent")}, rows...)
 	if len(handovers) > 0 {
-		out = append(out, u.text(sizeSmall, u.p.Faint, "WHAT EACH WAS HANDED — open one to read it, word for word"))
+		out = append(out, u.text(sizeSmall, u.p.Faint, "What each was handed — open one to read it, word for word"))
 		out = append(out, handovers...)
 	}
 	return column(4, out...)
@@ -181,7 +204,7 @@ func (u *UI) handedRows(s shown, kept string) []W {
 	path := filepath.Join(s.c.Change.Dir, filepath.FromSlash(kept))
 	lines := u.docs.read(path)
 	text := strings.Join(lines, "\n")
-	head := u.text(sizeSmall, u.p.Faint, "HANDED — "+tokens((len(text)+3)/4)+" tokens, word for word")
+	head := u.text(sizeSmall, u.p.Faint, "Handed — "+tokens((len(text)+3)/4)+" tokens, word for word")
 	if len(lines) == 0 {
 		return []W{head, u.text(sizeSmall, u.p.Faint, "not kept: work carried before handovers were kept")}
 	}
@@ -207,7 +230,7 @@ func (u *UI) meter(share float64) W {
 func (u *UI) projectStats(p *project) []W {
 	t := tallyOf(p.ws)
 	out := []W{
-		u.text(sizeSmall, u.p.Faint, "PROJECT"),
+		u.text(sizeSmall, u.p.Faint, "Project"),
 		u.wrap(8, []W{
 			u.cell(money(t.spent), "spent on it", u.p.Text),
 			u.cell(tokens(t.tokens), "tokens", u.p.Text),
@@ -226,7 +249,7 @@ func (u *UI) escalations(p *project) W {
 	if p.led == nil || len(p.led.Owed) == 0 {
 		return u.text(sizeSmall, u.p.Muted, "Nothing is owed: no escalation is open.")
 	}
-	rows := []W{u.text(sizeSmall, u.p.Faint, "OPEN ESCALATIONS — what a task left for a person")}
+	rows := []W{u.text(sizeSmall, u.p.Faint, "Open escalations — what a task left for a person")}
 	for _, o := range p.led.Owed {
 		name, _, _ := strings.Cut(o.Ref, "#")
 		var c *workspace.Change

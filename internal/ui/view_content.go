@@ -38,7 +38,7 @@ func (u *UI) content(p *project, s shown, n int) []W {
 }
 
 func (u *UI) planContent(p *project, dir string) []W {
-	out := []W{u.text(sizeSmall, u.p.Faint, "THE PLAN — how the change is built, and every unit as its agent is told it")}
+	out := []W{u.text(sizeSmall, u.p.Faint, "The plan — how the change is built, and every unit as its agent is told it")}
 	doc := u.prose(filepath.Join(dir, artifact.PlanFile), "")
 	if len(doc) == 0 {
 		doc = u.prose(filepath.Join(dir, "02-plan.md"), "") // written before the plan had a document of its own
@@ -56,7 +56,7 @@ func (u *UI) planContent(p *project, dir string) []W {
 }
 
 func (u *UI) admissionContent(p *project, dir string) []W {
-	out := []W{u.text(sizeSmall, u.p.Faint, "PRIOR STATE — every file the change may touch, as it stood before, to compare against")}
+	out := []W{u.text(sizeSmall, u.p.Faint, "Prior state — every file the change may touch, as it stood before, to compare against")}
 	files := u.docs.glob(filepath.Join(dir, "baseline", "*"))
 	if len(files) == 0 {
 		out = append(out, u.text(sizeSmall, u.p.Faint, "nothing captured"))
@@ -73,7 +73,7 @@ func (u *UI) admissionContent(p *project, dir string) []W {
 }
 
 func (u *UI) executionContent(p *project, dir string) []W {
-	out := []W{u.text(sizeSmall, u.p.Faint, "WHAT EACH UNIT CHANGED — against the prior state, line by line")}
+	out := []W{u.text(sizeSmall, u.p.Faint, "What each unit changed — against the prior state, line by line")}
 	cands := u.docs.glob(filepath.Join(dir, "candidates", "CA-*"))
 	for _, ca := range cands {
 		id := filepath.Base(ca)
@@ -110,7 +110,7 @@ func (u *UI) executionContent(p *project, dir string) []W {
 }
 
 func (u *UI) assuranceContent(p *project, dir string) []W {
-	out := []W{u.text(sizeSmall, u.p.Faint, "WHAT THE VERDICTS REST ON — the output of every run, as it was")}
+	out := []W{u.text(sizeSmall, u.p.Faint, "What the verdicts rest on — the output of every run, as it was")}
 	runs := u.docs.glob(filepath.Join(dir, "evidence", "*.txt"))
 	before := u.docs.glob(filepath.Join(dir, "candidates", "*", "failing-before.txt"))
 	for _, f := range append(before, runs...) {
@@ -134,7 +134,7 @@ func (u *UI) assuranceContent(p *project, dir string) []W {
 }
 
 func (u *UI) landingContent(p *project, dir string) []W {
-	out := []W{u.text(sizeSmall, u.p.Faint, "WHAT ENTERED THE PROJECT")}
+	out := []W{u.text(sizeSmall, u.p.Faint, "What entered the project")}
 	var files []string
 	for _, ca := range u.docs.glob(filepath.Join(dir, "candidates", "CA-*")) {
 		for _, f := range u.candidateFiles(ca) {
