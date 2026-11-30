@@ -178,7 +178,7 @@ func (u *UI) newIntentView(p *project) W {
 			"Then a planner divides the work into units, a reviewer checks the plan, and one agent per unit carries it out; the checks and the landing run by themselves.",
 		}
 		var ws []W
-		ws = append(ws, u.strong(sizeHead, u.p.Text, "New intent in "+p.name),
+		ws = append(ws, u.strong(sizeTitle, u.p.Text, "New intent in "+p.name),
 			u.text(sizeBody, u.p.Muted, "Say below what should change, in your own words."))
 		for i, s := range steps {
 			ws = append(ws, u.point(fmt.Sprint(i+1)+".", s))

@@ -32,7 +32,7 @@ func rgb(v uint32) color.NRGBA {
 var lightPalette = palette{
 	BgTop: rgb(0xece6f4), BgBottom: rgb(0xf4e9dc), Card: rgb(0xfbfaf8),
 	Bg: rgb(0xf1ede8), Surface: rgb(0xffffff), Sunken: rgb(0xf0efec), Line: rgb(0xe4e2dd),
-	Text: rgb(0x1c1b19), Muted: rgb(0x6f6b64), Faint: rgb(0xa29d94),
+	Text: rgb(0x1c1b19), Muted: rgb(0x6f6b64), Faint: rgb(0x8c877f),
 	Accent: rgb(0x2b59c3), AccentSoft: rgb(0xe6edfa),
 	Fail: rgb(0xc2362b), FailSoft: rgb(0xfbe9e7), Note: rgb(0x9a6a10), NoteSoft: rgb(0xfaf1dc),
 	OK: rgb(0x2f7d4a), OKSoft: rgb(0xe5f2e8),
@@ -41,18 +41,21 @@ var lightPalette = palette{
 var darkPalette = palette{
 	BgTop: rgb(0x1a1820), BgBottom: rgb(0x1f1a17), Card: rgb(0x1a1a19),
 	Bg: rgb(0x161517), Surface: rgb(0x1c1c1a), Sunken: rgb(0x242422), Line: rgb(0x33322f),
-	Text: rgb(0xedebe6), Muted: rgb(0xa39e95), Faint: rgb(0x6f6b64),
+	Text: rgb(0xedebe6), Muted: rgb(0xa39e95), Faint: rgb(0x85807a),
 	Accent: rgb(0x7ea2f0), AccentSoft: rgb(0x22304d),
 	Fail: rgb(0xf0877c), FailSoft: rgb(0x3d2422), Note: rgb(0xe2b75a), NoteSoft: rgb(0x3a3020),
 	OK: rgb(0x7cc795), OKSoft: rgb(0x1f3326),
 }
 
 // Type sizes.
+//
+// Three, and no more: sizeSmall for what is said about something — labels,
+// figures' names, times, states; sizeBody for what is read; sizeTitle for
+// a window's or a view's title only.
 const (
-	sizeSmall = unit.Sp(11.5)
+	sizeSmall = unit.Sp(12)
 	sizeBody  = unit.Sp(13)
 	sizeTitle = unit.Sp(15)
-	sizeHead  = unit.Sp(20)
 )
 
 // Spacing.
