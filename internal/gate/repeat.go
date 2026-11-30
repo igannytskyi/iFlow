@@ -89,24 +89,13 @@ func (g *Gate) RepeatAgainst(ctx context.Context, c *artifact.Change, kept func(
 			if out, ok := keptOutput(kept, id); ok {
 				run := runOnce(ctx, c.Root, argv)
 				rep.Passed = run.code == 0
-				if was, err := testrun.ReadGo([]byte(out), "", ""); err == nil && len(was.Results) > 0 {
-					// A claim kept as the runner's report repeats if every
-					// test ends as it did: its result is its tests' outcomes.
-					now, _ := testrun.ReadGo([]byte(run.raw), "", "")
-					rep.Differs = differentOutcomes(was, now)
-					rep.Same = rep.Differs == ""
-				} else {
-					rep.Same = SameResult(out) == SameResult(run.raw)
-					if !rep.Same {
-						rep.Differs = firstDifference(SameResult(out), SameResult(run.raw))
-					}
-				}
+				rep.Same, rep.Differs = sameRun(out, run.raw)
 			} else {
 				first, second := runOnce(ctx, c.Root, argv), runOnce(ctx, c.Root, argv)
-				rep.Same = first.code == second.code && first.output == second.output
 				rep.Passed = first.code == 0 && second.code == 0
-				if !rep.Same {
-					rep.Differs = firstDifference(first.output, second.output)
+				rep.Same, rep.Differs = sameRun(first.raw, second.raw)
+				if rep.Same && first.code != second.code {
+					rep.Same, rep.Differs = false, fmt.Sprintf("it exited %d, then %d", first.code, second.code)
 				}
 			}
 			if rep.Same {
@@ -143,6 +132,22 @@ func firstDifference(a, b string) string {
 		}
 	}
 	return "the same lines, ended differently"
+}
+
+// sameRun says whether two runs of one command said the same, and where
+// not, how they differ. A run that is the runner's report says the same if
+// every test ends as it did — its result is its tests' outcomes, not the
+// times it was written at; any other says the same if it reads the same.
+func sameRun(was, now string) (bool, string) {
+	if a, err := testrun.ReadGo([]byte(was), "", ""); err == nil && len(a.Results) > 0 {
+		b, _ := testrun.ReadGo([]byte(now), "", "")
+		d := differentOutcomes(a, b)
+		return d == "", d
+	}
+	if SameResult(was) == SameResult(now) {
+		return true, ""
+	}
+	return false, firstDifference(SameResult(was), SameResult(now))
 }
 
 // differentOutcomes is the first test that ended otherwise in now than in
