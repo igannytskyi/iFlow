@@ -49,7 +49,7 @@ func taskOf(p *project, key string) (title, state string, c *workspace.Change, o
 	for n := 1; n <= 6; n++ {
 		s.status[n] = statusOf(c, n)
 	}
-	return c.Name(), s.state(p), c, true
+	return taskTitle(c), s.state(p), c, true
 }
 
 // keepTab opens a tab for the task p has on view, if it has none.

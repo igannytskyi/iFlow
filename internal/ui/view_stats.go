@@ -91,11 +91,17 @@ func (u *UI) taskStats(p *project, s shown) []W {
 		phases = append(phases, line(fmt.Sprintf("%02d %s", n, u.model.Area(n).Name), strings.TrimPrefix(took+" · "+money(spent), " · "), u.p.Text))
 	}
 	key := "costs/" + p.path + "/" + p.selected
+	// A unit's executor that went on to a stronger model says which: the
+	// person sees where the money went.
+	stronger := ""
+	if m := strongerModel(s.costs); m != "" {
+		stronger = " · went on to " + m
+	}
 	return []W{
 		func(gtx C) D {
 			return layout.Flex{Alignment: layout.Baseline, Gap: gtx.Dp(10)}.Layout(gtx,
 				layout.Rigid(u.strong(sizeTitle, u.p.Text, money(spentUSD))),
-				layout.Flexed(1, u.oneLine(sizeSmall, u.p.Muted, clock+" · "+plural(len(s.costs), "call"))))
+				layout.Flexed(1, u.oneLine(sizeSmall, u.p.Muted, clock+" · "+plural(len(s.costs), "call")+stronger)))
 		},
 		u.fold(p, key+"/phases", "By phase", "", func() []W { return phases }),
 		u.fold(p, key+"/tokens", "Tokens and models", "", func() []W {

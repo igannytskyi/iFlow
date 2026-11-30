@@ -550,7 +550,7 @@ func (u *UI) taskRows(p *project) []W {
 		runDir = v.Dir
 		// The run this window carries is shown with the change it is writing,
 		// so that it is stopped, or resumed once it stopped, like any other.
-		out = append(out, u.taskRow(p, runKey, v.Statement, p.state(), money(v.Spent.CostUSD), p.live))
+		out = append(out, u.taskRow(p, runKey, v.Statement, p.state(), p.live))
 	}
 	var done []W
 	for _, c := range p.order {
@@ -561,11 +561,7 @@ func (u *UI) taskRows(p *project) []W {
 		for n := 1; n <= 6; n++ {
 			s.status[n] = statusOf(c, n)
 		}
-		spent := ""
-		if len(c.Costs) > 0 {
-			spent = money(c.Spent.CostUSD)
-		}
-		row := u.taskRow(p, c.Change.Dir, c.Name(), s.state(p), spent, c)
+		row := u.taskRow(p, c.Change.Dir, taskTitle(c), s.state(p), c)
 		if st := s.state(p); st == "landed" || st == "closed" {
 			done = append(done, row)
 		} else {
@@ -610,7 +606,7 @@ func (u *UI) foldRow(p *project, n int) W {
 	}
 }
 
-func (u *UI) taskRow(p *project, key, title, state, spent string, c *workspace.Change) W {
+func (u *UI) taskRow(p *project, key, title, state string, c *workspace.Change) W {
 	return func(gtx C) D {
 		btn := u.clicks.of("task/" + p.path + "/" + key)
 		if u.clicked(gtx, btn) {
@@ -619,11 +615,14 @@ func (u *UI) taskRow(p *project, key, title, state, spent string, c *workspace.C
 		on := p.selected == key
 		line := func(gtx C) D {
 			return u.pressable(gtx, btn, on, 5, stretch(inset(5, 8, func(gtx C) D {
-				return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(8)}.Layout(gtx,
-					layout.Rigid(dot(u.stateColor(state), 7)),
-					layout.Flexed(1, u.oneLine(sizeSmall, u.p.Text, title)),
-					layout.Rigid(u.attention(p, state, c)),
-					layout.Rigid(u.oneLine(sizeSmall, u.p.Faint, spent)),
+				// What the task is for, whole, and how it stands: what it
+				// cost, and by which model, are the costs' to say.
+				return layout.Flex{Alignment: layout.Start, Gap: gtx.Dp(8)}.Layout(gtx,
+					layout.Rigid(inset(5, 0, dot(u.stateColor(state), 7))),
+					layout.Flexed(1, column(2,
+						u.text(sizeBody, u.p.Text, title),
+						u.oneLine(sizeSmall, u.stateColor(state), state))),
+					layout.Rigid(u.mark(p, state, c)),
 				)
 			})))
 		}
@@ -766,6 +765,15 @@ func waitingFor(v flow.View) string {
 		return "judge the finished change"
 	}
 	return "accept the specification"
+}
+
+// taskTitle is what a task is called where it is listed: what it was
+// for, its intent, or, where none was written, its folder's name.
+func taskTitle(c *workspace.Change) string {
+	if i := intentOf(c); i != "" {
+		return i
+	}
+	return c.Name()
 }
 
 // onCard lays w on one card filling the room, with the ground round it.
