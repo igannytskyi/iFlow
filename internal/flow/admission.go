@@ -58,18 +58,25 @@ func (r *Run) admit(ctx context.Context) error {
 				DerivedFrom: "the area of effect of " + strings.Join(r.spec.Scope, ", ") + ", derived, medium", FixedAt: today()})
 		}
 	}
-	base := filepath.Join(r.dir, "baseline")
-	if err := os.MkdirAll(base, 0o755); err != nil {
-		return r.fail(3, "the prior state could not be captured: %v", err)
+	// Every file the change may write has its prior state kept: what it
+	// changes, and the tests it writes or edits, which are its files too.
+	var writes []string
+	for _, s := range slices.Concat(r.spec.Scope, r.spec.NewTests, r.spec.SuiteTests) {
+		if !slices.Contains(writes, s) {
+			writes = append(writes, s)
+		}
 	}
-	for _, s := range r.spec.Scope {
+	for _, s := range writes {
 		src, err := os.ReadFile(filepath.Join(r.repo, s))
-		to, what := "baseline/"+path.Base(s)+".before", s+" as it stood"
+		to, what := artifact.BaselineOf(s)+".before", s+" as it stood"
 		if err != nil {
 			// A file the change creates has a prior state too: it was not
 			// there. Saying so is what keeps the comparison from being made
 			// against something the change itself wrote.
-			src, to, what = nil, "baseline/"+path.Base(s)+".absent", s+": did not exist before this change"
+			src, to, what = nil, artifact.BaselineOf(s)+".absent", s+": did not exist before this change"
+		}
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(r.dir, to)), 0o755); err != nil {
+			return r.fail(3, "the prior state could not be captured: %v", err)
 		}
 		if err := os.WriteFile(filepath.Join(r.dir, to), src, 0o644); err != nil {
 			return r.fail(3, "the prior state could not be captured: %v", err)

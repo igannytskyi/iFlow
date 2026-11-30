@@ -885,6 +885,14 @@ func TestAStoppedChangeIsResumed(t *testing.T) {
 		first := New(cfg, repo, "make it possible to shout the greeting", nil)
 		land(t, cfg, first)
 		dir := first.View().Dir
+		// Every file the change may write had its prior state kept, the
+		// tests it wrote among them: one it made had none.
+		if _, existed, known := artifact.Prior(dir, "shout_test.go"); !known || existed {
+			t.Errorf("the test file the change made: known %v, existed %v", known, existed)
+		}
+		if _, existed, known := artifact.Prior(dir, "greet_test.go"); !known || !existed {
+			t.Errorf("the suite's test file: known %v, existed %v", known, existed)
+		}
 		// As if it had stopped before it was judged: the code back as it
 		// was, no assurance, no landing.
 		for _, name := range []string{"05-assurance.json", "05-assurance.md", "06-landing.json", "06-landing.md"} {
