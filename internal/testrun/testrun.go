@@ -46,6 +46,10 @@ type goEvent struct {
 func ReadGo(out []byte, _, _ string) (Report, error) {
 	res := map[string]Outcome{}
 	said := map[string]*strings.Builder{}
+	// What a build said is kept by what was built, and counts as unbuilt
+	// only where the build then failed: a build that succeeds may still
+	// say something, a linker's warning.
+	built := map[string]*strings.Builder{}
 	var unbuilt strings.Builder
 	sc := bufio.NewScanner(bytes.NewReader(out))
 	sc.Buffer(make([]byte, 1<<20), 1<<26)
@@ -62,7 +66,17 @@ func ReadGo(out []byte, _, _ string) (Report, error) {
 		events++
 		switch {
 		case e.Action == "build-output":
-			unbuilt.WriteString(e.Output)
+			if built[e.ImportPath] == nil {
+				built[e.ImportPath] = &strings.Builder{}
+			}
+			built[e.ImportPath].WriteString(e.Output)
+			continue
+		case e.Action == "build-fail":
+			if b := built[e.ImportPath]; b != nil {
+				unbuilt.WriteString(b.String())
+			} else {
+				unbuilt.WriteString("# " + e.ImportPath + ": the build failed\n")
+			}
 			continue
 		case e.Test == "":
 			continue

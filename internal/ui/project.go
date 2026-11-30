@@ -433,10 +433,7 @@ func (s shown) title() string {
 		return s.v.Statement
 	}
 	if s.c != nil {
-		if t := intentOf(s.c); t != "" {
-			return t
-		}
-		return s.c.Name()
+		return taskTitle(s.c)
 	}
 	return ""
 }

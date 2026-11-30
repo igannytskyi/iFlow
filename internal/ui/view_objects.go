@@ -107,6 +107,17 @@ func intentOf(c *workspace.Change) string {
 	return ""
 }
 
+// saidOf is the task as the person wrote it: what the record kept when the
+// intent was stated, before an author put it in the domain's words.
+func saidOf(c *workspace.Change) string {
+	for _, it := range c.Items {
+		if it.Kind == "Crossing" && it.Field("Stage") == "intent" {
+			return it.Field("Note")
+		}
+	}
+	return ""
+}
+
 // summary is the one value that says most about an item.
 func summary(it *workspace.Item) string {
 	if it.Kind == "CostRecord" {
