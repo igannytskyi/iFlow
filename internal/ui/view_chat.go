@@ -93,7 +93,8 @@ func (u *UI) asking(p *project, key string) bool {
 func (u *UI) conversation(p *project) W {
 	return func(gtx C) D {
 		key, dir := u.subject(p)
-		if !u.asking(p, key) || len(u.thread(p, key, dir).Messages()) == 0 && !u.thread(p, key, dir).Waiting() {
+		// A task's conversation is a window of its own, among the task's.
+		if inTask(p) || !u.asking(p, key) || len(u.thread(p, key, dir).Messages()) == 0 && !u.thread(p, key, dir).Waiting() {
 			return D{}
 		}
 		// The conversation is as tall as the person last dragged it, never

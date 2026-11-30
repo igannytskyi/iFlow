@@ -36,6 +36,7 @@ const (
 	winWork     winKind = "Work"     // what the phase's agents did
 	winArtifact winKind = "Artifact" // one artifact, to read
 	winCosts    winKind = "Costs"    // what the task has cost
+	winChat     winKind = "Chat"     // the conversation about the task
 )
 
 // window is one leaf: what it shows, and for an artifact's which.
@@ -43,6 +44,8 @@ type window struct {
 	id   int
 	kind winKind
 	item *workspace.Item
+	// move is the window taken by its title to be laid elsewhere.
+	move gesture.Drag
 	// handed is, for an artifact's window, what an agent was handed, open
 	// to read in place of an artifact: a path in the change's folder.
 	handed string
@@ -74,6 +77,11 @@ type windows struct {
 	// later is what a click asked of the windows' layout — split, close,
 	// open — done before the next frame lays them, never while one does.
 	later []func()
+	// rects is where each window was last laid, by its id, in the windows'
+	// own frame; moving is the window being carried by its title, to where.
+	rects  map[int]image.Rectangle
+	moving int
+	moveAt image.Point
 }
 
 // do asks for a change to the windows' layout, made before the next frame.
@@ -91,7 +99,7 @@ func defaultWindows() *windows {
 	phase := &tile{axis: layout.Horizontal, ratio: 0.32, a: ws.leaf(winPhase), b: ws.leaf(winWork)}
 	// The progress is as tall as its line of steps, over the phase's
 	// windows only; the costs stand beside all of them.
-	left := &tile{axis: layout.Vertical, fit: true, a: ws.leaf(winProgress), b: phase}
+	left := &tile{axis: layout.Vertical, fit: true, ratio: 0.15, a: ws.leaf(winProgress), b: phase}
 	ws.root = &tile{axis: layout.Horizontal, ratio: 0.8, a: left, b: ws.leaf(winCosts)}
 	return ws
 }
@@ -167,6 +175,104 @@ func (ws *windows) maximise(id int) {
 // work's window — or the phase's, or the last — where there is none.
 func (ws *windows) openArtifact(it *workspace.Item) { ws.open(it, "") }
 
+// openChat shows the conversation in a window of its own, beside the work,
+// where none shows it.
+func (ws *windows) openChat() {
+	leaves := ws.root.leaves()
+	if slices.ContainsFunc(leaves, func(w *window) bool { return w.kind == winChat }) {
+		return
+	}
+	at := leaves[len(leaves)-1]
+	if i := slices.IndexFunc(leaves, func(w *window) bool { return w.kind == winWork }); i >= 0 {
+		at = leaves[i]
+	}
+	ws.split(at.id, layout.Horizontal)
+	t, _ := ws.root.find(ws.nextID, nil)
+	t.win.kind, t.win.item = winChat, nil
+}
+
+// side is where on a window another is laid down: beside it, or over or
+// under it.
+type side int
+
+const (
+	sideLeft side = iota
+	sideRight
+	sideTop
+	sideBottom
+)
+
+// sideOf is the side of r nearest to pt.
+func sideOf(r image.Rectangle, pt image.Point) side {
+	fx := float32(pt.X-r.Min.X) / float32(max(r.Dx(), 1))
+	fy := float32(pt.Y-r.Min.Y) / float32(max(r.Dy(), 1))
+	d := map[side]float32{sideLeft: fx, sideRight: 1 - fx, sideTop: fy, sideBottom: 1 - fy}
+	best := sideLeft
+	for _, k := range []side{sideRight, sideTop, sideBottom} {
+		if d[k] < d[best] {
+			best = k
+		}
+	}
+	return best
+}
+
+// half is the part of r a window laid on side would take.
+func half(r image.Rectangle, sd side) image.Rectangle {
+	switch sd {
+	case sideLeft:
+		r.Max.X = r.Min.X + r.Dx()/2
+	case sideRight:
+		r.Min.X = r.Max.X - r.Dx()/2
+	case sideTop:
+		r.Max.Y = r.Min.Y + r.Dy()/2
+	default:
+		r.Min.Y = r.Max.Y - r.Dy()/2
+	}
+	return r
+}
+
+// target is the window under pt other than the one moved, and the side of
+// it pt is nearest.
+func (ws *windows) target(pt image.Point) (int, side, bool) {
+	for id, r := range ws.rects {
+		if id != ws.moving && pt.In(r) {
+			return id, sideOf(r, pt), true
+		}
+	}
+	return 0, 0, false
+}
+
+// move takes window id from where it stands and lays it on side of window
+// at: the neighbour it leaves takes its room, and at's room is divided
+// between them.
+func (ws *windows) move(id, at int, sd side) {
+	if id == at {
+		return
+	}
+	t, parent := ws.root.find(id, nil)
+	if t == nil || parent == nil {
+		return
+	}
+	w := t.win
+	ws.close(id)
+	target, _ := ws.root.find(at, nil)
+	if target == nil {
+		return
+	}
+	here := &tile{win: target.win}
+	moved := &tile{win: w}
+	axis := layout.Horizontal
+	if sd == sideTop || sd == sideBottom {
+		axis = layout.Vertical
+	}
+	a, b := here, moved
+	if sd == sideLeft || sd == sideTop {
+		a, b = moved, here
+	}
+	*target = tile{axis: axis, ratio: 0.5, a: a, b: b}
+	ws.focus = id
+}
+
 // openHanded shows what an agent was handed in the artifact's window.
 func (ws *windows) openHanded(path string) { ws.open(nil, path) }
 
@@ -227,16 +333,31 @@ func (u *UI) taskWindows(gtx C, p *project, s shown) D {
 			ws.openArtifact(it)
 		}
 	}
+	ws.rects = map[int]image.Rectangle{}
+	var d D
 	if ws.maxed != nil {
-		return u.winFrame(gtx, p, s, ws, ws.maxed)
+		d = u.winFrame(gtx, p, s, ws, ws.maxed, image.Point{})
+	} else {
+		d = u.tileLayout(gtx, p, s, ws, ws.root, image.Point{})
 	}
-	return u.tileLayout(gtx, p, s, ws, ws.root)
+	// A window carried by its title shows where it would be laid: the
+	// half of the window under the pointer it would take.
+	if ws.moving != 0 {
+		if at, sd, ok := ws.target(ws.moveAt); ok {
+			r := half(ws.rects[at], sd)
+			tint := u.p.Accent
+			tint.A = 0x38
+			paint.FillShape(gtx.Ops, tint, clip.UniformRRect(r, gtx.Dp(cardRadius)).Op(gtx.Ops))
+		}
+	}
+	return d
 }
 
-// tileLayout lays t out in the room it is given.
-func (u *UI) tileLayout(gtx C, p *project, s shown, ws *windows, t *tile) D {
+// tileLayout lays t out in the room it is given, at origin in the
+// windows' own frame.
+func (u *UI) tileLayout(gtx C, p *project, s shown, ws *windows, t *tile, origin image.Point) D {
 	if t.win != nil {
-		return u.winFrame(gtx, p, s, ws, t.win)
+		return u.winFrame(gtx, p, s, ws, t.win, origin)
 	}
 	horizontal := t.axis == layout.Horizontal
 	axis := gesture.Vertical
@@ -267,7 +388,7 @@ func (u *UI) tileLayout(gtx C, p *project, s shown, ws *windows, t *tile) D {
 	}
 	h := gtx.Dp(paneGap)
 	first := int(float32(total-h) * t.ratio)
-	if t.fit && !horizontal && t.a.win != nil {
+	if t.fit && !horizontal && t.a.win != nil && t.a.win.kind == winProgress {
 		first = min(gtx.Dp(u.fitHeight(t.a.win, s)), total-h)
 	}
 	second := total - h - first
@@ -285,7 +406,7 @@ func (u *UI) tileLayout(gtx C, p *project, s shown, ws *windows, t *tile) D {
 	}
 	ag := gtx
 	ag.Constraints = layout.Exact(size(first))
-	u.tileLayout(ag, p, s, ws, t.a)
+	u.tileLayout(ag, p, s, ws, t.a, origin)
 
 	// The boundary is the ground between two cards, taken hold of to size
 	// them.
@@ -308,7 +429,7 @@ func (u *UI) tileLayout(gtx C, p *project, s shown, ws *windows, t *tile) D {
 	st = op.Offset(offset(first + h)).Push(gtx.Ops)
 	bg := gtx
 	bg.Constraints = layout.Exact(size(second))
-	u.tileLayout(bg, p, s, ws, t.b)
+	u.tileLayout(bg, p, s, ws, t.b, origin.Add(offset(first+h)))
 	st.Pop()
 	return D{Size: gtx.Constraints.Max}
 }
@@ -320,9 +441,35 @@ func winKey(p *project, w *window) string {
 
 // winFrame is one window: its title — what it shows, and split, maximise
 // and close — over what it shows.
-func (u *UI) winFrame(gtx C, p *project, s shown, ws *windows, w *window) D {
+func (u *UI) winFrame(gtx C, p *project, s shown, ws *windows, w *window, origin image.Point) D {
 	key := winKey(p, w)
 	size := gtx.Constraints.Max
+	ws.rects[w.id] = image.Rectangle{Min: origin, Max: origin.Add(size)}
+	// Taken by its title, the window is carried to where it is let go: laid
+	// on the side of the window there that the pointer is nearest.
+	for {
+		e, ok := w.move.Update(gtx.Metric, gtx.Source, gesture.Both)
+		if !ok {
+			break
+		}
+		at := origin.Add(image.Pt(int(e.Position.X), int(e.Position.Y)))
+		switch e.Kind {
+		case pointer.Press:
+			ws.moving, ws.moveAt = w.id, at
+		case pointer.Drag:
+			ws.moveAt = at
+			u.invalidate()
+		case pointer.Release:
+			if target, sd, ok := ws.target(at); ok && ws.moving == w.id {
+				id := w.id
+				ws.do(func() { ws.move(id, target, sd) })
+			}
+			ws.moving = 0
+			u.acted = true
+		case pointer.Cancel:
+			ws.moving = 0
+		}
+	}
 	// A press anywhere in the window makes it the one last pressed, and
 	// still reaches what it was on.
 	for {
@@ -367,12 +514,25 @@ func (u *UI) winFrame(gtx C, p *project, s shown, ws *windows, w *window) D {
 	}
 	title := func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
-		return inset(5, 10, func(gtx C) D {
+		// The title is laid first and its handle put under it: what the
+		// title holds that is pressed — a step, a control — takes the press,
+		// and the rest of the title carries the window.
+		macro := op.Record(gtx.Ops)
+		d := inset(5, 10, func(gtx C) D {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Flexed(1, u.winTitle(p, s, w)),
 				layout.Rigid(row(1, controls...)))
 		})(gtx)
+		call := macro.Stop()
+		if len(ws.root.leaves()) > 1 && ws.maxed == nil {
+			area := clip.Rect{Max: d.Size}.Push(gtx.Ops)
+			pointer.CursorGrab.Add(gtx.Ops)
+			w.move.Add(gtx.Ops)
+			area.Pop()
+		}
+		call.Add(gtx.Ops)
+		return d
 	}
 	active := ws.focus == w.id
 	return u.paneCard(active, func(gtx C) D {
@@ -435,6 +595,8 @@ func (u *UI) winBody(gtx C, p *project, s shown, ws *windows, w *window) D {
 		return u.rows(winKey(p, w)+"list", u.artifactView(p, s, w.item))(gtx)
 	case winCosts:
 		return u.rows(winKey(p, w)+"list", u.costRows(p, s))(gtx)
+	case winChat:
+		return u.turns(gtx, p)
 	}
 	return D{}
 }
