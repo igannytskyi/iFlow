@@ -615,13 +615,11 @@ func (u *UI) taskRow(p *project, key, title, state string, c *workspace.Change) 
 		on := p.selected == key
 		line := func(gtx C) D {
 			return u.pressable(gtx, btn, on, 5, stretch(inset(5, 8, func(gtx C) D {
-				// What the task is for, whole, and how it stands: what it
-				// cost, and by which model, are the costs' to say.
+				// What the task is for, whole; how it stands is its dot's
+				// colour, and what it cost is the costs' to say.
 				return layout.Flex{Alignment: layout.Start, Gap: gtx.Dp(8)}.Layout(gtx,
 					layout.Rigid(inset(5, 0, dot(u.stateColor(state), 7))),
-					layout.Flexed(1, column(2,
-						u.text(sizeBody, u.p.Text, title),
-						u.oneLine(sizeSmall, u.stateColor(state), state))),
+					layout.Flexed(1, u.text(sizeBody, u.p.Text, title)),
 					layout.Rigid(u.mark(p, state, c)),
 				)
 			})))
