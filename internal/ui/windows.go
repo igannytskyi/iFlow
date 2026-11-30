@@ -12,6 +12,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
+	"gioui.org/unit"
 
 	"github.com/igannytskyi/iflow/internal/workspace"
 )
@@ -30,6 +31,7 @@ import (
 type winKind string
 
 const (
+	winProgress winKind = "Progress" // the phases, one line of steps, and what waits for the person
 	winPhase    winKind = "Phase"    // what the phase produced, its artifacts
 	winWork     winKind = "Work"     // what the phase's agents did
 	winArtifact winKind = "Artifact" // one artifact, to read
@@ -53,6 +55,9 @@ type tile struct {
 	axis  layout.Axis
 	ratio float32
 	a, b  *tile
+	// fit says the first is as tall as what it shows, not a share of the
+	// room: the progress over the phase's windows.
+	fit bool
 
 	drag  gesture.Drag
 	from  float32
@@ -84,7 +89,10 @@ func (ws *windows) leaf(kind winKind) *tile {
 func defaultWindows() *windows {
 	ws := &windows{}
 	phase := &tile{axis: layout.Horizontal, ratio: 0.32, a: ws.leaf(winPhase), b: ws.leaf(winWork)}
-	ws.root = &tile{axis: layout.Horizontal, ratio: 0.74, a: phase, b: ws.leaf(winCosts)}
+	// The progress is as tall as its line of steps, over the phase's
+	// windows only; the costs stand beside all of them.
+	left := &tile{axis: layout.Vertical, fit: true, a: ws.leaf(winProgress), b: phase}
+	ws.root = &tile{axis: layout.Horizontal, ratio: 0.74, a: left, b: ws.leaf(winCosts)}
 	return ws
 }
 
@@ -119,6 +127,9 @@ func (ws *windows) split(id int, axis layout.Axis) {
 	}
 	old := &tile{win: t.win}
 	next := ws.leaf(t.win.kind)
+	if t.win.kind == winProgress {
+		next.win.kind = winPhase // one progress is enough; its split is a phase
+	}
 	next.win.item = t.win.item
 	t.win, t.axis, t.ratio, t.a, t.b = nil, axis, 0.5, old, next
 	ws.maxed = nil
@@ -135,7 +146,7 @@ func (ws *windows) close(id int) {
 	if other == t {
 		other = parent.b
 	}
-	*parent = tile{win: other.win, axis: other.axis, ratio: other.ratio, a: other.a, b: other.b}
+	*parent = tile{win: other.win, axis: other.axis, ratio: other.ratio, a: other.a, b: other.b, fit: other.fit}
 	if ws.maxed != nil && ws.maxed.id == id {
 		ws.maxed = nil
 	}
@@ -256,6 +267,9 @@ func (u *UI) tileLayout(gtx C, p *project, s shown, ws *windows, t *tile) D {
 	}
 	h := gtx.Dp(paneGap)
 	first := int(float32(total-h) * t.ratio)
+	if t.fit && !horizontal && t.a.win != nil {
+		first = min(gtx.Dp(u.fitHeight(t.a.win, s)), total-h)
+	}
 	second := total - h - first
 	size := func(n int) image.Point {
 		if horizontal {
@@ -374,6 +388,8 @@ func (u *UI) winTitle(p *project, s shown, w *window) W {
 	n := u.phaseOf(p, s)
 	phase := fmt.Sprintf("%02d %s", n, u.model.Area(n).Name)
 	switch w.kind {
+	case winProgress:
+		return row(6, u.strong(sizeSmall, u.p.Text, "Progress"), u.oneLine(sizeSmall, u.p.Faint, "│ "+s.title()))
 	case winPhase:
 		return row(6, u.strong(sizeSmall, u.p.Text, phase), u.oneLine(sizeSmall, u.p.Faint, "│ what it produced"))
 	case winWork:
@@ -393,6 +409,13 @@ func (u *UI) winTitle(p *project, s shown, w *window) W {
 func (u *UI) winBody(gtx C, p *project, s shown, ws *windows, w *window) D {
 	n := u.phaseOf(p, s)
 	switch w.kind {
+	case winProgress:
+		// While the task waits on the person, what it waits for stands over
+		// its steps.
+		if s.live && s.v.Question != "" {
+			return inset(2, 8, column(6, u.waitingBar(p, s), u.stepper(p, s)))(gtx)
+		}
+		return inset(2, 8, u.stepper(p, s))(gtx)
 	case winPhase:
 		return u.artifacts(p, s, n, ws)(gtx)
 	case winWork:
@@ -412,4 +435,15 @@ func (u *UI) winBody(gtx C, p *project, s shown, ws *windows, w *window) D {
 		return u.rows(winKey(p, w)+"list", u.costRows(p, s))(gtx)
 	}
 	return D{}
+}
+
+// fitHeight is how tall a window fitted to what it shows is: the
+// progress, its title over its line of steps, and over them, while the
+// task waits on the person, what it waits for.
+func (u *UI) fitHeight(w *window, s shown) unit.Dp {
+	h := unit.Dp(66)
+	if s.live && s.v.Question != "" {
+		h += 60
+	}
+	return h
 }
