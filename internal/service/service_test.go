@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/igannytskyi/iflow/internal/chat"
 	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/harness"
 	"github.com/igannytskyi/iflow/internal/model"
@@ -414,5 +415,28 @@ func TestOnlyAnOlderServiceIsReplaced(t *testing.T) {
 		if got := Older(c.res); got != c.want {
 			t.Errorf("%+v is older: %v, want %v", c.res, got, c.want)
 		}
+	}
+}
+
+// A task that failed says why in its conversation before it is shown
+// ended; one stopped by a person, or that landed, says nothing unasked.
+func TestAFailedTaskSaysWhyInItsConversation(t *testing.T) {
+	s := New(context.Background(), Config{Maker: fakeMaker{}, Person: "a test", Model: func() model.Model { return saying("the tests failed; carry it on") }})
+	kept := func(dir string) []chat.Message {
+		return chat.Open(filepath.Join(dir, chat.File), nil).Messages()
+	}
+	failed := t.TempDir()
+	s.explain(flow.View{Repo: filepath.Dir(failed), Dir: failed}, errors.New("landing: the tests failed"), false)
+	if got := kept(failed); len(got) != 1 || got[0].Text != "the tests failed; carry it on" {
+		t.Errorf("a failed task's conversation holds %+v", got)
+	}
+	stopped := t.TempDir()
+	s.explain(flow.View{Repo: filepath.Dir(stopped), Dir: stopped}, context.Canceled, true)
+	landed := t.TempDir()
+	var v flow.View
+	v.Repo, v.Dir, v.Areas[6] = filepath.Dir(landed), landed, flow.Done
+	s.explain(v, nil, false)
+	if len(kept(stopped)) != 0 || len(kept(landed)) != 0 {
+		t.Error("a task that did not fail was explained")
 	}
 }

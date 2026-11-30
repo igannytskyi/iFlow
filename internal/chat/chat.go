@@ -52,6 +52,7 @@ type Thread struct {
 	msgs    []Message
 	waiting bool
 	partial strings.Builder // the answer so far, while it is written
+	size    int64           // how much of the file the conversation holds
 }
 
 // Partial is the answer being written now, as far as it has come.
@@ -69,20 +70,44 @@ type streamer interface {
 // Open reads the conversation kept at path, or starts one.
 func Open(path string, about func() string) *Thread {
 	t := &Thread{Path: path, About: about}
+	t.msgs, t.size = readTurns(path)
+	return t
+}
+
+// Reread takes in what another writer — the service, saying why a task
+// could not go on — added to the file since it was read.
+func (t *Thread) Reread() {
+	fi, err := os.Stat(t.Path)
+	if err != nil {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.waiting || fi.Size() == t.size {
+		return
+	}
+	t.msgs, t.size = readTurns(t.Path)
+}
+
+// readTurns is the turns kept at path, and how much of the file they are.
+func readTurns(path string) ([]Message, int64) {
 	f, err := os.Open(path)
 	if err != nil {
-		return t
+		return nil, 0
 	}
 	defer f.Close()
+	var msgs []Message
+	var size int64
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 0, 1<<20), 16<<20)
 	for sc.Scan() {
+		size += int64(len(sc.Bytes())) + 1
 		var m Message
 		if json.Unmarshal(sc.Bytes(), &m) == nil {
-			t.msgs = append(t.msgs, m)
+			msgs = append(msgs, m)
 		}
 	}
-	return t
+	return msgs, size
 }
 
 // Messages is the conversation so far.
@@ -254,6 +279,12 @@ func look(turn func([]model.Message, []model.Tool) (model.Message, model.Usage, 
 		if err != nil || len(reply.ToolCalls) == 0 {
 			return reply.Content, model.Sources(cited), total, err
 		}
+		if tools == nil { // it would read on, and may read no more
+			if reply.Content == "" {
+				return "", model.Sources(cited), total, errors.New("the model read as much as it may and gave no answer")
+			}
+			return reply.Content, model.Sources(cited), total, nil
+		}
 		reply.Role, reply.Annotations = "assistant", nil // what the server attached is not sent back to it
 		msgs = append(msgs, reply)
 		for _, call := range reply.ToolCalls {
@@ -288,5 +319,51 @@ func (t *Thread) keep(m Message) {
 		return
 	}
 	defer f.Close()
-	_, _ = f.Write(append(b, '\n'))
+	if _, err := f.Write(append(b, '\n')); err == nil {
+		t.mu.Lock()
+		t.size += int64(len(b)) + 1
+		t.mu.Unlock()
+	}
+}
+
+// stoppedWays is what a person can do with a task that could not go on, in
+// the words the screens give them.
+const stoppedWays = `carry it on from where it stopped (the task's play button); carry it again from its specification or from its plan, with words on what is to change (in Costs, under what it leaves you); start a new intent for it; settle an escalation with a decision, when there is nothing to change and something to decide; or close the task`
+
+// Explain writes into the conversation, unasked, why the task could not go
+// on and what is now the person's to decide; ended is what the framework
+// knows of how it ended. It returns once the turn is kept.
+func (t *Thread) Explain(ctx context.Context, m model.Model, ended string) error {
+	t.mu.Lock()
+	if t.waiting {
+		t.mu.Unlock()
+		return ErrBusy
+	}
+	t.waiting = true
+	history := slices.Clone(t.msgs)
+	t.mu.Unlock()
+	about := ""
+	if t.About != nil {
+		about = t.About()
+	}
+	brief := Message{Role: "person", Text: "The task has stopped and cannot go on by itself. How it ended, as the framework knows it:\n\n" + ended +
+		"\n\nWrite to the person, unasked, in plain words a person reads at a glance, with no markup, no tool calls and no file contents:" +
+		" first what happened — which step stopped and why, in terms of the work and not of the machinery;" +
+		" then what is now theirs to decide, among the ways they have: " + stoppedWays + "." +
+		" Name the way you would take, and why. Three short paragraphs at most." +
+		" Write in the language the person has written in in this conversation, in English if they have not written."}
+	answer, _, u, err := ask(ctx, m, about, "", append(recent(history), brief), nil)
+	a := Message{At: time.Now(), Role: "model", Text: strings.TrimSpace(answer), Usage: u}
+	if err == nil && a.Text == "" {
+		err = errors.New("the model gave no answer")
+	}
+	if err != nil {
+		a.Text, a.Err = "The task stopped: "+ended+"\n\nIt could not be explained: "+err.Error(), true
+	}
+	t.mu.Lock()
+	t.msgs = append(t.msgs, a)
+	t.waiting = false
+	t.mu.Unlock()
+	t.keep(a)
+	return nil
 }

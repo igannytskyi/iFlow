@@ -28,6 +28,7 @@ func (o OpenAI) Stream(ctx context.Context, msgs []Message, tools []Tool, said f
 		calls []ToolCall
 		notes []Annotation
 		use   *served
+		shown int // how much of text the person has been handed
 	)
 	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 0, 64<<10), 8<<20)
@@ -75,8 +76,10 @@ func (o OpenAI) Stream(ctx context.Context, msgs []Message, tools []Tool, said f
 			notes = append(notes, c.Delta.Annotations...)
 			if c.Delta.Content != "" {
 				text.WriteString(c.Delta.Content)
-				if said != nil {
-					said(c.Delta.Content)
+				// Tool calls written as text are not handed to the person.
+				if upTo := heldBack(text.String()); said != nil && upTo > shown {
+					said(text.String()[shown:upTo])
+					shown = upTo
 				}
 			}
 			for _, d := range c.Delta.ToolCalls {
@@ -94,7 +97,10 @@ func (o OpenAI) Stream(ctx context.Context, msgs []Message, tools []Tool, said f
 		return Message{}, Usage{}, fmt.Errorf("model: %s: %w", o.BaseURL, err)
 	}
 	calls = slices.DeleteFunc(calls, func(c ToolCall) bool { return c.Function.Name == "" })
-	m := Message{Role: "assistant", Content: text.String(), ToolCalls: calls, Annotations: notes}
+	m := readLeaked(Message{Role: "assistant", Content: text.String(), ToolCalls: calls, Annotations: notes})
+	if !strings.Contains(text.String(), leakMark) && said != nil && len(m.Content) > shown {
+		said(m.Content[shown:]) // a tail held back that did not open the format
+	}
 	if use == nil {
 		if m.Content == "" && len(calls) == 0 {
 			return m, Usage{Model: o.Name()}, errors.New("model: the answer was empty")

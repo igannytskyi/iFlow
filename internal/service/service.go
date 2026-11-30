@@ -141,6 +141,12 @@ func (s *Service) start(project string, varied bool, make func(changed func()) (
 	go func() {
 		err := run.Start(ctx)
 		e.mu.Lock()
+		stopped := e.stopped
+		e.mu.Unlock()
+		// A task that could not go on says why in its conversation before
+		// it is shown ended, so that whoever opens it reads why there.
+		s.explain(run.View(), err, stopped)
+		e.mu.Lock()
 		e.finished, e.err = true, err
 		e.mu.Unlock()
 		e.changed()
