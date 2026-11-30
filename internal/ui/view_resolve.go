@@ -154,27 +154,6 @@ var (
 // lifecycle is, under a task that stopped, the other ways on: carried again
 // with something changed, from its specification or its plan, or a new
 // intent; and what stopped a stop or a resume, if anything did.
-func (u *UI) lifecycle(p *project, s shown) W {
-	c := s.c
-	if c == nil {
-		return nothing
-	}
-	state := s.state(p)
-	return func(gtx C) D {
-		var parts []W
-		if state == "stopped" {
-			parts = append(parts, u.resolveActions(p, c, "", "it stopped"))
-		}
-		if p.resolveErr != "" && p.resolving == "" {
-			parts = append(parts, u.text(sizeSmall, u.p.Fail, p.resolveErr))
-		}
-		if len(parts) == 0 {
-			return D{}
-		}
-		return column(8, parts...)(gtx)
-	}
-}
-
 // resume carries a stopped task on from where it stopped, and shows its run.
 func (u *UI) resume(p *project, c *workspace.Change) error {
 	if u.flowConfig == nil {

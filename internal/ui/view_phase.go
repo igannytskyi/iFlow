@@ -158,8 +158,7 @@ func (u *UI) artifactView(p *project, s shown, it *workspace.Item) []W {
 	c := changeOf(p, s)
 	switch it.Kind {
 	case "Specification":
-		// What can be done with the specification stands with it.
-		return append(u.specState(p, s), u.specDoc(p, s)...)
+		return u.specDoc(p, s)
 	case "WorkUnit":
 		if c != nil {
 			if doc := u.prose(filepath.Join(c.Change.Dir, artifact.UnitsDir, it.ID+".md"), ""); len(doc) > 0 {

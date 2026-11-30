@@ -2,7 +2,6 @@ package ui
 
 import (
 	"fmt"
-	"image"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -222,17 +221,6 @@ func (u *UI) handedRows(s shown, kept string) []W {
 }
 
 // meter is a thin bar filled to a share of its width.
-func (u *UI) meter(share float64) W {
-	return func(gtx C) D {
-		w, h := gtx.Constraints.Max.X, gtx.Dp(3)
-		box(u.p.Sunken, colorNRGBA{}, 2, 0, func(gtx C) D { return D{Size: image.Pt(w, h)} })(gtx)
-		if share > 0 {
-			box(u.p.Accent, colorNRGBA{}, 2, 0, func(gtx C) D { return D{Size: image.Pt(max(int(float64(w)*share), h), h)} })(gtx)
-		}
-		return D{Size: image.Pt(w, h)}
-	}
-}
-
 func (u *UI) projectStats(p *project) []W {
 	t := tallyOf(p.ws)
 	out := []W{

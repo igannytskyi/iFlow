@@ -3,7 +3,6 @@ package ui
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"gioui.org/io/key"
@@ -15,35 +14,6 @@ import (
 	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/workspace"
 )
-
-// specBlock is the specification as an object of its own: the change
-// described — what is wanted, how, with what, judged how — and what a person
-// can do with it. While it waits for them they accept it, change it with
-// their own hands, or send it back with notes; once it is accepted it is
-// fixed, and a changed intent is a new one. specState is how it stands and
-// what the person can do with it, over the phase's window; the question
-// it waits on is over the task's progress (waitingBar).
-func (u *UI) specState(p *project, s shown) []W {
-	c := s.c
-	waiting := s.live && s.v.Question != ""
-	state := s.state(p)
-	facts := []W{row(6, dot(u.stateColor(state), 8), u.text(sizeSmall, u.stateColor(state), state))}
-	if c != nil {
-		facts = append(facts, u.text(sizeSmall, u.p.Faint, c.Name()))
-		if !s.live || s.v.Finished {
-			facts = append(facts, u.mattersChip(p, c))
-		}
-	}
-	out := []W{u.wrap(12, facts), u.mattersPanel(p, c), u.lifecycle(p, s)}
-	if waiting {
-		if s.v.Reviewed != "" {
-			out = append(out, u.reviewLeft(s.v.Reviewed)...)
-		}
-	} else if !(s.live && !s.v.Finished) {
-		out = append(out, u.specActions(p, s))
-	}
-	return out
-}
 
 // specDoc is the specification as a document: its words, or the person's
 // editor while they change it with their own hands.
@@ -105,40 +75,6 @@ func (u *UI) waitingBar(p *project, s shown) W {
 }
 
 // specActions is what can be done with a specification no longer waiting.
-func (u *UI) specActions(p *project, s shown) W {
-	return func(gtx C) D {
-		again := u.clicks.of("intent/again/" + p.path)
-		if u.clicked(gtx, again) {
-			p.task.SetText(s.title())
-			p.selected, p.item = newKey, nil
-			gtx.Execute(key.FocusCmd{Tag: &p.task})
-		}
-		ws := []W{u.small(again, "New intent from this", u.p.AccentSoft, u.p.Accent)}
-		state := s.state(p)
-		if state == "stopped" && s.c != nil {
-			closer := u.clicks.of("intent/close/" + s.c.Change.Dir)
-			if u.clicked(gtx, closer) {
-				if p.closing == s.c.Change.Dir {
-					p.closing = ""
-				} else {
-					p.closing = s.c.Change.Dir
-				}
-			}
-			ws = append(ws, u.small(closer, "Close this task…", u.p.Sunken, u.p.Text))
-		}
-		parts := []W{row(8, ws...)}
-		if s.c != nil {
-			if closed, note := s.c.Closed(); closed {
-				parts = append(parts, u.text(sizeSmall, u.p.Muted, note))
-			}
-			if p.closing == s.c.Change.Dir {
-				parts = append(parts, u.closeForm(p, s.c))
-			}
-		}
-		return column(8, parts...)(gtx)
-	}
-}
-
 // specEditor is the change described, in a person's hands before they
 // accept it. What they write becomes the description the agents build from;
 // the criteria that judge it are the specification's record, and stay as
@@ -180,28 +116,6 @@ func (u *UI) specEditor(p *project, c *workspace.Change, path string) W {
 
 // reviewLeft is what the reviewing agent still found, its questions for
 // the person apart from its findings.
-func (u *UI) reviewLeft(reviewed string) []W {
-	var left, questions []W
-	for _, l := range strings.Split(strings.TrimSpace(reviewed), "\n") {
-		l = strings.TrimPrefix(l, "- ")
-		if q, ok := strings.CutPrefix(l, "[question for the person] "); ok {
-			questions = append(questions, u.point("?", q))
-		} else {
-			left = append(left, u.point("!", l))
-		}
-	}
-	var out []W
-	if len(questions) > 0 {
-		out = append(out, box(u.p.AccentSoft, colorNRGBA{}, 8, 10, column(6,
-			append([]W{u.text(sizeSmall, u.p.Accent, "Questions only you can answer — answer them in your notes, or accept it as it is")}, questions...)...)))
-	}
-	if len(left) > 0 {
-		out = append(out, box(u.p.NoteSoft, colorNRGBA{}, 8, 10, column(6,
-			append([]W{u.text(sizeSmall, u.p.Note, "What the reviewer still finds — decide whether it matters")}, left...)...)))
-	}
-	return out
-}
-
 // button is a pressable label on a colour.
 func (u *UI) button(btn *widget.Clickable, label string, bg, fg colorNRGBA) W {
 	return func(gtx C) D {
@@ -210,12 +124,6 @@ func (u *UI) button(btn *widget.Clickable, label string, bg, fg colorNRGBA) W {
 }
 
 // small is a pressable label on a colour, sized for a line of actions.
-func (u *UI) small(btn *widget.Clickable, label string, bg, fg colorNRGBA) W {
-	return func(gtx C) D {
-		return u.pressable(gtx, btn, false, 6, box(bg, colorNRGBA{}, 6, 0, inset(5, 12, u.text(sizeSmall, fg, label))))
-	}
-}
-
 // noSpec is a task carried before its specification was written whole:
 // what it has — the intent and, where there is one, the short description
 // its record held — and the offer to write the whole of it, after the fact.
