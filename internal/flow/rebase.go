@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/igannytskyi/iflow/internal/artifact"
 	"github.com/igannytskyi/iflow/internal/harness"
 )
 
@@ -40,11 +40,10 @@ func (r *Run) rebased(ctx context.Context) (merged map[string][]byte, moved []st
 			if !slices.Contains(r.spec.Scope, rel) {
 				return nil
 			}
-			base := filepath.Join(r.dir, "baseline", path.Base(rel))
+			was, existed, known := artifact.Prior(r.dir, rel)
 			now, nowErr := os.ReadFile(filepath.Join(r.repo, filepath.FromSlash(rel)))
 			switch {
-			case fileExists(base + ".before"):
-				was, _ := os.ReadFile(base + ".before")
+			case known && existed:
 				if nowErr != nil {
 					moved = append(moved, rel+" was removed")
 					conflicts = append(conflicts, rel+" was removed under it")
@@ -64,7 +63,7 @@ func (r *Run) rebased(ctx context.Context) (merged map[string][]byte, moved []st
 				default:
 					merged[rel] = m
 				}
-			case fileExists(base + ".absent"):
+			case known:
 				if nowErr == nil {
 					moved = append(moved, rel+" was created by something else")
 					conflicts = append(conflicts, rel+" was created by something else")

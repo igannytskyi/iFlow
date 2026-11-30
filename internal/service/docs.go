@@ -122,12 +122,8 @@ func diff(p protocol.TraceParams) ([]protocol.FileDiff, error) {
 // landed. Once it has, the estate holds what the change made, and how the
 // file stood before is not known.
 func beforeChange(dir, rel string) (before []byte, existed, known bool) {
-	base := filepath.Join(dir, "baseline", filepath.Base(rel))
-	if b, err := os.ReadFile(base + ".before"); err == nil {
-		return b, true, true
-	}
-	if _, err := os.Stat(base + ".absent"); err == nil {
-		return nil, false, true
+	if b, existed, known := artifact.Prior(dir, rel); known {
+		return b, existed, true
 	}
 	if _, err := os.Stat(filepath.Join(dir, string(artifact.Landing)+".json")); err == nil {
 		return nil, false, false
