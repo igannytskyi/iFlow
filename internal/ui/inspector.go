@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"gioui.org/layout"
+	"gioui.org/widget/material"
 
 	"github.com/igannytskyi/iflow/internal/artifact"
 	"github.com/igannytskyi/iflow/internal/gate"
@@ -148,9 +149,11 @@ func (u *UI) agentFeed(p *project, unit string, events []harness.Event, costs []
 			p.open[unit] = !p.open[unit]
 		}
 		open := p.open[unit]
+		// A running account of cost is no step: what the steps cost is
+		// said once, over them.
 		var steps []harness.Event
 		for _, e := range events {
-			if e.Kind != harness.Spent || !e.Usage.Zero() {
+			if e.Kind != harness.Spent {
 				steps = append(steps, e)
 			}
 		}
@@ -170,43 +173,79 @@ func (u *UI) agentFeed(p *project, unit string, events []harness.Event, costs []
 				summary = usageLine(live) + " so far"
 			}
 		}
-		label := "show every step"
-		if open {
-			label = "show the last steps"
+		// The unit is named where it is chosen, or by its window's title;
+		// over its steps stands only what they cost.
+		head := []layout.FlexChild{
+			layout.Flexed(1, u.oneLine(sizeSmall, u.p.Muted, summary)),
 		}
-		rows := []W{row(8, u.mono(sizeSmall, u.p.Accent, unit), u.text(sizeSmall, u.p.Text, summary),
-			func(gtx C) D {
-				return u.pressable(gtx, toggle, false, 4, inset(2, 6, u.text(sizeSmall, u.p.Accent, fmt.Sprintf("%s (%d)", label, len(steps)))))
-			})}
+		if len(steps) > 14 {
+			label := fmt.Sprintf("all %d steps", len(steps))
+			if open {
+				label = "the last steps"
+			}
+			head = append(head, layout.Rigid(func(gtx C) D {
+				return u.pressable(gtx, toggle, false, 4, inset(1, 6, u.oneLine(sizeSmall, u.p.Accent, label)))
+			}))
+		}
+		rows := []W{func(gtx C) D {
+			return layout.Flex{Alignment: layout.Baseline, Gap: gtx.Dp(10)}.Layout(gtx, head...)
+		}}
 		for _, e := range steps[start:] {
-			c, label := u.p.Muted, string(e.Kind)
-			switch e.Kind {
-			case harness.Called:
-				c, label = u.p.Text, e.Tool
-			case harness.Refused:
-				c = u.p.Fail
-			case harness.Spent:
-				label = "turn"
-			}
-			cost := ""
-			if !e.Usage.Zero() && e.Kind != harness.Ended {
-				cost = "in " + tokens(e.Usage.In()) + " · out " + tokens(e.Usage.Output)
-				if e.Usage.CostUSD > 0 {
-					cost += " · " + money(e.Usage.CostUSD)
-				}
-			}
-			e := e
-			rows = append(rows, func(gtx C) D {
-				return layout.Flex{Gap: gtx.Dp(8)}.Layout(gtx,
-					layout.Rigid(u.text(sizeSmall, u.p.Faint, e.At.Format("15:04:05"))),
-					layout.Rigid(width(70, u.oneLine(sizeSmall, c, label))),
-					layout.Flexed(1, u.oneLine(sizeSmall, u.p.Muted, strings.ReplaceAll(e.Detail, "\n", " "))),
-					layout.Rigid(width(150, u.oneLine(sizeSmall, u.p.Faint, cost))),
-				)
-			})
+			rows = append(rows, u.agentStep(e))
 		}
-		return box(u.p.Bg, colorNRGBA{}, 6, 8, column(3, rows...))(gtx)
+		return column(8, rows...)(gtx)
 	}
+}
+
+// agentStep is one step of an agent's, as a transcript says it: when, what it
+// did — read, wrote, ran the check, said — and what of: its words whole
+// where it said something, what a tool answered quieter and short.
+func (u *UI) agentStep(e harness.Event) W {
+	verb, fg, lines := string(e.Kind), u.p.Text, 2
+	detail := strings.TrimSpace(e.Detail)
+	switch e.Kind {
+	case harness.Called:
+		verb = toolVerb(e.Tool)
+		detail = strings.SplitN(detail, "\n", 2)[0]
+		lines = 1
+	case harness.Got:
+		verb, fg = "got", u.p.Muted
+	case harness.Said:
+		verb, lines = "said", 6
+	case harness.Refused:
+		verb, fg, lines = "refused", u.p.Fail, 4
+	case harness.Ended:
+		verb, fg = "ended", u.p.Muted
+	}
+	return func(gtx C) D {
+		return layout.Flex{Gap: gtx.Dp(10)}.Layout(gtx,
+			layout.Rigid(width(52, u.text(sizeSmall, u.p.Faint, e.At.Format("15:04:05")))),
+			layout.Rigid(width(76, u.strong(sizeSmall, u.p.Muted, verb))),
+			layout.Flexed(1, func(gtx C) D {
+				l := material.Label(u.th, sizeSmall, detail)
+				l.Color, l.MaxLines = fg, lines
+				return l.Layout(gtx)
+			}))
+	}
+}
+
+// toolVerb is what an agent did by calling a tool, in a word or two.
+func toolVerb(tool string) string {
+	switch strings.ToLower(tool) {
+	case "read", "read_file":
+		return "read"
+	case "write", "write_file", "edit", "edit_file":
+		return "wrote"
+	case "check", "run_check":
+		return "ran the check"
+	case "search", "grep":
+		return "searched"
+	case "list_dir", "ls":
+		return "listed"
+	case "cannot":
+		return "said it cannot"
+	}
+	return strings.ReplaceAll(tool, "_", " ")
 }
 
 // tracesOf reads the steps each unit's executor kept beside its candidate.

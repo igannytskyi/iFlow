@@ -9,7 +9,6 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
-	"gioui.org/widget/material"
 
 	"github.com/igannytskyi/iflow/internal/harness"
 	"github.com/igannytskyi/iflow/internal/protocol"
@@ -50,24 +49,17 @@ func (u *UI) execution(p *project, s shown) W {
 		if len(agent) == 0 && s.c != nil {
 			agent = u.tracesOf(s.c)
 		}
-		list := func(name string, rows []W) W {
-			return func(gtx C) D {
-				l := u.lists.of("exec/" + p.path + "/" + name)
-				return material.List(u.th, l).Layout(gtx, len(rows), func(gtx C, i int) D {
-					return layout.Inset{Top: 6, Bottom: 2, Left: gutter, Right: gutter}.Layout(gtx, rows[i])
-				})
-			}
-		}
-		transcript := list("agent", []W{
-			u.text(sizeSmall, u.p.Faint, "What its agent did"),
+		// What its agent did, and under it, the whole width, what it
+		// changed: a transcript, then its diff.
+		rows := []W{
 			u.agentFeed(p, unit, agent[unit], forUnit(inArea(s.costs, 4), unit)),
-		})
-		changed := list("diff", append([]W{u.text(sizeSmall, u.p.Faint, "What it changed")}, u.diffOf(changeOf(p, s), unit)...))
+			u.label("What it changed"),
+		}
+		rows = append(rows, u.diffOf(changeOf(p, s), unit)...)
+		body := u.rows("exec/"+p.path+"/list", rows)
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(inset(4, gutter, u.wrap(4, chips))),
-			layout.Flexed(1, func(gtx C) D {
-				return u.splitOf("exec/agent", 460, 260, 900).layout(gtx, u, transcript, changed, false)
-			}),
+			layout.Flexed(1, body),
 		)
 	}
 }
