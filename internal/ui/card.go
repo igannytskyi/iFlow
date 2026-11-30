@@ -49,7 +49,8 @@ func (u *UI) paneCard(active bool, w W) W {
 }
 
 // icon is a mark drawn in strokes, size dp square: a window's controls —
-// split right, split below, maximise, restore, close — and play and stop.
+// split right, split below, maximise, restore, close — and a task's: play,
+// stop, and close the task.
 func (u *UI) icon(kind string, size unit.Dp, c colorNRGBA) W {
 	return func(gtx C) D {
 		s := float32(gtx.Dp(size))
@@ -91,6 +92,11 @@ func (u *UI) icon(kind string, size unit.Dp, c colorNRGBA) W {
 		case "close":
 			line(m*1.5, m*1.5, s-m*1.5, s-m*1.5)
 			line(s-m*1.5, m*1.5, m*1.5, s-m*1.5)
+		case "close-task":
+			// A box crossed out: the task ended where it stands.
+			box(m, m, s-m, s-m)
+			line(s*0.32, s*0.32, s*0.68, s*0.68)
+			line(s*0.68, s*0.32, s*0.32, s*0.68)
 		}
 		filled := false
 		switch kind {
