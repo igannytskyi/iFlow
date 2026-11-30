@@ -156,7 +156,7 @@ func (u *UI) markdown(lines []string) []W {
 			flush()
 		case strings.HasPrefix(l, "## "):
 			flush()
-			heading = inset(6, 0, u.text(sizeSmall, u.p.Faint, strings.ToUpper(strings.TrimPrefix(l, "## "))))
+			heading = inset(6, 0, u.strong(sizeSmall, u.p.Muted, strings.TrimPrefix(l, "## ")))
 		case strings.HasPrefix(l, "### "), strings.HasPrefix(l, "#### "):
 			flush()
 			emit(u.strong(sizeBody, u.p.Text, strings.TrimLeft(l, "# ")))

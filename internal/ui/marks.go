@@ -7,39 +7,33 @@ import (
 	"strings"
 	"time"
 
-	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 
-	"github.com/igannytskyi/iflow/internal/artifact"
 	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/harness"
 )
 
-// stepper is the path as one line of its six areas, as compact as a line
+// stepper is the path as one line of its six phases, as compact as a line
 // of text: for each, a mark — done, at work, waiting for the person,
-// stopped, not yet — its name and, quieter, what it took and cost, then a
-// track to the next, filled once the area is crossed. The one shown below
-// is on a tint. Too narrow for the names, the marks still say how each
-// stands, and the one shown is named.
+// stopped, not yet — and its name, joined by a short track that fills
+// once the phase is crossed. The one shown below is on a tint. What each
+// took and cost is the costs' to say.
 func (u *UI) stepper(p *project, s shown) W {
 	return func(gtx C) D {
-		narrow := gtx.Constraints.Max.X < gtx.Dp(6*stepMin)
-		var children []layout.FlexChild
+		var steps []W
 		for n := 1; n <= 6; n++ {
-			children = append(children, layout.Flexed(1, u.step(p, s, n, narrow)))
+			steps = append(steps, u.step(p, s, n))
 		}
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+		return row(0, steps...)(gtx)
 	}
 }
 
-// stepMin is the narrowest a step is drawn with its name.
-const stepMin = 120
-
-// step is one area on the stepper: its mark and name, then the track.
-func (u *UI) step(p *project, s shown, n int, narrow bool) W {
+// step is one phase on the stepper: its mark and name, then the track to
+// the next.
+func (u *UI) step(p *project, s shown, n int) W {
 	return func(gtx C) D {
 		btn := u.clicks.of(fmt.Sprintf("graph/%s/%d", p.path, n))
 		if u.clicked(gtx, btn) {
@@ -47,26 +41,6 @@ func (u *UI) step(p *project, s shown, n int, narrow bool) W {
 		}
 		status := s.status[n]
 		chosen := u.phaseOf(p, s) == n
-		mine := inArea(s.costs, n)
-		spent := 0.0
-		for _, c := range mine {
-			spent += c.CostUSD
-		}
-		took := ""
-		if s.live {
-			if first, last := areaTimes(s.v, n); !first.IsZero() {
-				took = elapsed(last.Sub(first).Milliseconds())
-			}
-		} else if ms := artifact.Total(mine).ElapsedMS; ms > 0 {
-			took = elapsed(ms)
-		}
-		var meta []string
-		if took != "" {
-			meta = append(meta, took)
-		}
-		if spent > 0 {
-			meta = append(meta, money(spent))
-		}
 		name, _, _ := strings.Cut(u.model.Area(n).Name, " ")
 		fg := u.p.Muted
 		if chosen {
@@ -77,30 +51,22 @@ func (u *UI) step(p *project, s shown, n int, narrow bool) W {
 			u.stepMark(gtx, status, size)
 			return D{Size: image.Pt(size, size)}
 		}
-		label := []W{mark}
-		if !narrow || chosen {
-			label = append(label, u.centredName(fg, name, chosen))
-			if len(meta) > 0 && !narrow {
-				label = append(label, u.oneLine(sizeSmall, u.p.Faint, strings.Join(meta, " · ")))
-			}
-		}
 		track := u.p.Line
 		if status == flow.Done {
 			track = u.p.OK
 		}
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(func(gtx C) D {
-				return u.pressable(gtx, btn, chosen, 6, inset(3, 6, row(6, label...)))
-			}),
-			layout.Flexed(1, func(gtx C) D {
+		return row(0,
+			func(gtx C) D {
+				return u.pressable(gtx, btn, chosen, 6, inset(3, 7, row(6, mark, u.centredName(fg, name, chosen))))
+			},
+			func(gtx C) D {
 				if n == 6 {
-					return D{Size: image.Pt(gtx.Constraints.Max.X, 0)}
+					return D{}
 				}
-				w, h := gtx.Constraints.Max.X, max(gtx.Dp(1.5), 1)
-				pad := gtx.Dp(4)
-				paint.FillShape(gtx.Ops, track, clip.Rect(image.Rect(pad, 0, max(pad, w-pad), h)).Op())
+				w, h := gtx.Dp(18), max(gtx.Dp(1.5), 1)
+				paint.FillShape(gtx.Ops, track, clip.Rect(image.Rect(gtx.Dp(3), 0, w-gtx.Dp(3), h)).Op())
 				return D{Size: image.Pt(w, h)}
-			}))
+			})(gtx)
 	}
 }
 

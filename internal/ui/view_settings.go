@@ -14,7 +14,7 @@ import (
 // task out, and which projects it remembers.
 func (u *UI) settingsView(gtx C) D {
 	section := func(title, note string, ws ...W) W {
-		head := []W{u.text(sizeSmall, u.p.Faint, strings.ToUpper(title))}
+		head := []W{u.strong(sizeSmall, u.p.Muted, title)}
 		if note != "" {
 			head = append(head, u.text(sizeSmall, u.p.Muted, note))
 		}

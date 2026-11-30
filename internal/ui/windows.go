@@ -92,7 +92,7 @@ func defaultWindows() *windows {
 	// The progress is as tall as its line of steps, over the phase's
 	// windows only; the costs stand beside all of them.
 	left := &tile{axis: layout.Vertical, fit: true, a: ws.leaf(winProgress), b: phase}
-	ws.root = &tile{axis: layout.Horizontal, ratio: 0.74, a: left, b: ws.leaf(winCosts)}
+	ws.root = &tile{axis: layout.Horizontal, ratio: 0.8, a: left, b: ws.leaf(winCosts)}
 	return ws
 }
 
@@ -389,7 +389,9 @@ func (u *UI) winTitle(p *project, s shown, w *window) W {
 	phase := fmt.Sprintf("%02d %s", n, u.model.Area(n).Name)
 	switch w.kind {
 	case winProgress:
-		return row(6, u.strong(sizeSmall, u.p.Text, "Progress"), u.oneLine(sizeSmall, u.p.Faint, "│ "+s.title()))
+		// The steps are the progress's title: the window is one line, and
+		// grows only by what the task waits on the person for.
+		return u.stepper(p, s)
 	case winPhase:
 		return row(6, u.strong(sizeSmall, u.p.Text, phase), u.oneLine(sizeSmall, u.p.Faint, "│ what it produced"))
 	case winWork:
@@ -410,12 +412,12 @@ func (u *UI) winBody(gtx C, p *project, s shown, ws *windows, w *window) D {
 	n := u.phaseOf(p, s)
 	switch w.kind {
 	case winProgress:
-		// While the task waits on the person, what it waits for stands over
+		// While the task waits on the person, what it waits for stands under
 		// its steps.
 		if s.live && s.v.Question != "" {
-			return inset(2, 8, column(6, u.waitingBar(p, s), u.stepper(p, s)))(gtx)
+			return inset(0, 8, u.waitingBar(p, s))(gtx)
 		}
-		return inset(2, 8, u.stepper(p, s))(gtx)
+		return D{}
 	case winPhase:
 		return u.artifacts(p, s, n, ws)(gtx)
 	case winWork:
@@ -438,12 +440,12 @@ func (u *UI) winBody(gtx C, p *project, s shown, ws *windows, w *window) D {
 }
 
 // fitHeight is how tall a window fitted to what it shows is: the
-// progress, its title over its line of steps, and over them, while the
-// task waits on the person, what it waits for.
+// progress, its line of steps, and under it, while the task waits on the
+// person, what it waits for.
 func (u *UI) fitHeight(w *window, s shown) unit.Dp {
-	h := unit.Dp(66)
+	h := unit.Dp(36)
 	if s.live && s.v.Question != "" {
-		h += 60
+		h += 64
 	}
 	return h
 }

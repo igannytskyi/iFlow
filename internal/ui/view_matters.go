@@ -133,13 +133,13 @@ func (u *UI) mattersPanel(p *project, c *workspace.Change) W {
 	problems := false
 	for _, m := range ms {
 		if m.kind == "escalation" {
-			rows = append(rows, column(4, u.text(sizeSmall, u.p.Faint, "RESOLVE "+m.ref), u.resolveActions(p, c, m.ref, m.text)))
+			rows = append(rows, column(4, u.text(sizeSmall, u.p.Faint, "Resolve "+m.ref), u.resolveActions(p, c, m.ref, m.text)))
 		} else {
 			problems = true
 		}
 	}
 	if problems {
-		rows = append(rows, column(4, u.text(sizeSmall, u.p.Faint, "RESOLVE THE PROBLEMS"), u.resolveActions(p, c, "", "its problems")))
+		rows = append(rows, column(4, u.text(sizeSmall, u.p.Faint, "Resolve the problems"), u.resolveActions(p, c, "", "its problems")))
 	}
 	return box(u.p.Surface, u.p.Line, 8, 12, column(8, rows...))
 }

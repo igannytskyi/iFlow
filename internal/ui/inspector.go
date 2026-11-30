@@ -27,47 +27,51 @@ func (u *UI) itemDetail(p *project, c *workspace.Change, it *workspace.Item) []W
 	case "CostRecord":
 		where = artifact.CostFile
 	}
-	out := []W{column(4,
-		u.text(sizeSmall, u.p.Faint, strings.ToUpper(it.Kind)),
-		u.strong(sizeHead, u.p.Text, it.ID),
-		u.text(sizeSmall, u.p.Muted, "produced in "+areaName+" · "+where),
-	)}
+	// One form for every object: what it is and what it is called, what it
+	// is for, its cells as a table, what the gate says of it, and what it
+	// cites and is cited by, each opened by a click.
+	out := []W{column(2,
+		u.text(sizeSmall, u.p.Faint, kindName(it.Kind)+" · produced in "+areaName+" · "+where),
+		u.strong(sizeTitle, u.p.Text, it.ID))}
 	if o := u.model.Object(it.Kind); o != nil {
-		out = append(out, box(u.p.Sunken, colorNRGBA{}, 6, 10, column(4,
-			u.text(sizeSmall, u.p.Text, o.What),
-			u.text(sizeSmall, u.p.Muted, "valid: "+o.Validity))))
+		out = append(out, u.text(sizeSmall, u.p.Muted, o.What))
 	}
+	var cells []W
+	for _, f := range it.Fields {
+		if f.Value == "" {
+			continue
+		}
+		cells = append(cells, func(gtx C) D {
+			return layout.Flex{Gap: gtx.Dp(12)}.Layout(gtx,
+				layout.Rigid(width(130, u.text(sizeSmall, u.p.Faint, f.Name))),
+				layout.Flexed(1, u.text(sizeBody, u.p.Text, method.Plain(f.Value))))
+		})
+	}
+	out = append(out, column(6, cells...))
 	if len(it.Findings) > 0 {
 		var fs []W
 		for _, f := range it.Findings {
 			fs = append(fs, u.finding(f))
 		}
-		out = append(out, column(8, append([]W{u.text(sizeSmall, u.p.Faint, "THE GATE SAYS")}, fs...)...))
+		out = append(out, column(8, append([]W{u.text(sizeSmall, u.p.Faint, "The gate says")}, fs...)...))
 	} else if c.State == workspace.Checked {
-		out = append(out, row(6, dot(u.p.OK, 7), u.text(sizeSmall, u.p.Muted, "the gate says nothing against this object")))
+		out = append(out, row(6, dot(u.p.OK, 7), u.text(sizeSmall, u.p.Muted, "The gate says nothing against it")))
 	}
-	var fields []W
-	for _, f := range it.Fields {
-		if f.Value != "" {
-			fields = append(fields, column(2, u.text(sizeSmall, u.p.Faint, f.Name), u.text(sizeBody, u.p.Text, method.Plain(f.Value))))
-		}
-	}
-	out = append(out, column(10, append([]W{u.text(sizeSmall, u.p.Faint, "CELLS")}, fields...)...))
 	if it.Kind == "Candidate" || it.Kind == "Trace" {
 		unit := it.Field("Unit")
 		if events, ok := u.tracesOf(c)[unit]; ok {
-			out = append(out, column(6, u.text(sizeSmall, u.p.Faint, "WHAT THE EXECUTOR DID"),
+			out = append(out, column(6, u.text(sizeSmall, u.p.Faint, "What the executor did"),
 				u.agentFeed(p, unit, events, forUnit(inArea(c.Costs, 4), unit))))
 		}
 	}
-	out = append(out, u.links(p, "CITES", c, it.Refs))
+	out = append(out, u.links(p, "Cites", c, it.Refs))
 	var citedBy []string
 	for _, l := range c.Links() {
 		if l[1] == it {
 			citedBy = append(citedBy, l[0].ID)
 		}
 	}
-	out = append(out, u.links(p, "CITED BY", c, citedBy))
+	out = append(out, u.links(p, "Cited by", c, citedBy))
 	return out
 }
 
@@ -101,7 +105,7 @@ func (u *UI) links(p *project, title string, c *workspace.Change, ids []string) 
 		to, id := c.Item(id), id
 		ws = append(ws, func(gtx C) D {
 			if to == nil {
-				return u.chip(u.p.Sunken, u.p.Faint, id+" (not defined here)")(gtx)
+				return u.chip(u.p.Sunken, u.p.Faint, id)(gtx)
 			}
 			btn := u.clicks.of("link/" + p.path + title + id)
 			if u.clicked(gtx, btn) {
