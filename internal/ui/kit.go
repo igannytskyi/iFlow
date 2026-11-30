@@ -93,10 +93,6 @@ func box(bg, border color.NRGBA, radius unit.Dp, inset unit.Dp, w W) W {
 }
 
 // fill paints the whole of the constraints in a colour.
-func fill(gtx C, c color.NRGBA) {
-	paint.FillShape(gtx.Ops, c, clip.Rect{Max: gtx.Constraints.Max}.Op())
-}
-
 // rule is a hairline across the available width.
 func (u *UI) hairline(gtx C) D {
 	h := max(gtx.Dp(1), 1)
@@ -238,8 +234,6 @@ func nothing(gtx C) D { return D{} }
 
 // fillAcross takes all the width it is given and draws nothing: what a
 // flexed gap is, so that what follows it stands at the far end.
-func fillAcross(gtx C) D { return D{Size: image.Pt(gtx.Constraints.Max.X, 0)} }
-
 // wrap lays widgets out left to right, starting a new line when the next one
 // would not fit.
 func (u *UI) wrap(space unit.Dp, ws []W) W {

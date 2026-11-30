@@ -1,14 +1,12 @@
 package ui
 
 import (
-	"fmt"
 	"strings"
 
 	"gioui.org/layout"
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 
-	"github.com/igannytskyi/iflow/internal/gate"
 	"github.com/igannytskyi/iflow/internal/method"
 	"github.com/igannytskyi/iflow/internal/workspace"
 )
@@ -107,38 +105,6 @@ func intentOf(c *workspace.Change) string {
 		}
 	}
 	return ""
-}
-
-func (u *UI) itemRow(p *project, it *workspace.Item) W {
-	return func(gtx C) D {
-		btn := u.clicks.of("item/" + p.path + "/" + it.Kind + "/" + it.ID)
-		if u.clicked(gtx, btn) {
-			p.item, p.handedView = it, ""
-		}
-		fails, notes := 0, 0
-		for _, f := range it.Findings {
-			if f.Severity == gate.Fail {
-				fails++
-			} else {
-				notes++
-			}
-		}
-		badge := nothing
-		switch {
-		case fails > 0:
-			badge = u.chip(u.p.FailSoft, u.p.Fail, fmt.Sprint(fails))
-		case notes > 0:
-			badge = u.chip(u.p.NoteSoft, u.p.Note, fmt.Sprint(notes))
-		}
-		return u.pressable(gtx, btn, p.item == it, 6, stretch(inset(6, 8, func(gtx C) D {
-			return layout.Flex{Gap: gtx.Dp(10), Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(width(130, u.oneLine(sizeSmall, u.p.Muted, it.Kind))),
-				layout.Rigid(width(150, u.oneLine(sizeSmall, u.p.Text, it.ID))),
-				layout.Flexed(1, u.oneLine(sizeSmall, u.p.Muted, summary(it))),
-				layout.Rigid(badge),
-			)
-		})))
-	}
 }
 
 // summary is the one value that says most about an item.

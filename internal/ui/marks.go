@@ -125,31 +125,7 @@ func (u *UI) stepMark(gtx C, status flow.Status, size int) {
 	}
 }
 
-func (u *UI) stateText(s flow.Status) colorNRGBA {
-	switch s {
-	case flow.Working:
-		return u.p.Accent
-	case flow.Waiting:
-		return u.p.Note
-	case flow.Failed:
-		return u.p.Fail
-	case flow.Done:
-		return u.p.OK
-	}
-	return u.p.Faint
-}
-
 // statusWord is how an area stands, said to a person.
-func statusWord(s flow.Status) string {
-	switch s {
-	case flow.Idle:
-		return "not yet"
-	case flow.Waiting:
-		return "waiting" // for you: the node is too narrow to say so
-	}
-	return string(s)
-}
-
 // atWork is each agent still at work, by its unit, and what it did last —
 // a call, a saying, a refusal: a line each, the units in order.
 func atWork(agent map[string][]harness.Event) []string {

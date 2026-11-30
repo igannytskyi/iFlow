@@ -9,7 +9,6 @@ import (
 	"gioui.org/widget/material"
 
 	"github.com/igannytskyi/iflow/internal/flow"
-	"github.com/igannytskyi/iflow/internal/workspace"
 )
 
 // areaTimes is when an area of a live run began and, if it has, ended.
@@ -27,20 +26,6 @@ func areaTimes(v flow.View, n int) (time.Time, time.Time) {
 		last = time.Now()
 	}
 	return first, last
-}
-
-func (u *UI) statusChip(s flow.Status) W {
-	switch s {
-	case flow.Working:
-		return u.chip(u.p.AccentSoft, u.p.Accent, string(s))
-	case flow.Waiting:
-		return u.chip(u.p.NoteSoft, u.p.Note, string(s))
-	case flow.Done:
-		return u.chip(u.p.OKSoft, u.p.OK, string(s))
-	case flow.Failed:
-		return u.chip(u.p.FailSoft, u.p.Fail, string(s))
-	}
-	return u.chip(u.p.Sunken, u.p.Faint, "not reached")
 }
 
 // composer is the box at the foot of every view of a project: it asks a
@@ -171,44 +156,3 @@ func (u *UI) send(p *project, text string) {
 // closeForm is closing a task that will not be finished: why, or which
 // later task does what it was for. Nothing is deleted; the record says it
 // was closed, and by whom.
-func (u *UI) closeForm(p *project, c *workspace.Change) W {
-	return func(gtx C) D {
-		confirm := u.clicks.of("close/confirm/" + c.Change.Dir)
-		if u.clicked(gtx, confirm) {
-			_ = u.close(p, c, p.closeWhy.Text())
-		}
-		var by []W
-		for _, later := range p.order {
-			if later == c {
-				break // only tasks after it can stand in for it
-			}
-			if later.Reached() == 6 {
-				later := later
-				btn := u.clicks.of("close/by/" + c.Change.Dir + "/" + later.Change.Dir)
-				if u.clicked(gtx, btn) {
-					_ = u.close(p, c, "superseded by "+later.Name()+", which landed what it was for")
-				}
-				by = append(by, func(gtx C) D {
-					return u.pressable(gtx, btn, false, 6, box(u.p.OKSoft, colorNRGBA{}, 6, 0, inset(5, 12, u.text(sizeSmall, u.p.OK, "Superseded by "+later.Name()))))
-				})
-			}
-		}
-		parts := []W{
-			u.text(sizeSmall, u.p.Muted, "Closing keeps everything it wrote and says it will not be finished; nothing it made entered the project."),
-		}
-		if len(by) > 0 {
-			parts = append(parts, u.wrap(8, by))
-		}
-		parts = append(parts, func(gtx C) D {
-			return layout.Flex{Gap: gtx.Dp(8), Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, box(u.p.Bg, u.p.Line, 6, 8, func(gtx C) D {
-					gtx.Constraints.Min.X = gtx.Constraints.Max.X
-					return material.Editor(u.th, &p.closeWhy, "why it is closed").Layout(gtx)
-				})),
-				layout.Rigid(func(gtx C) D {
-					return u.pressable(gtx, confirm, false, 6, box(u.p.Sunken, colorNRGBA{}, 6, 0, inset(6, 14, u.text(sizeSmall, u.p.Text, "Close"))))
-				}))
-		})
-		return box(u.p.Bg, colorNRGBA{}, 6, 10, column(8, parts...))(gtx)
-	}
-}
