@@ -71,6 +71,7 @@ func (u *UI) thread(p *project, key, dir string) *chat.Thread {
 		p.talk.threads = map[string]*chat.Thread{}
 	}
 	if t, ok := p.talk.threads[key]; ok {
+		t.Reread() // the service may have said why the task stopped
 		return t
 	}
 	t := chat.Open(filepath.Join(dir, chat.File), func() string { return chat.AboutTask(dir) })

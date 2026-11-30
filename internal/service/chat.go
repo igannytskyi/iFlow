@@ -1,11 +1,15 @@
 package service
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/igannytskyi/iflow/internal/chat"
+	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/protocol"
 )
 
@@ -109,4 +113,44 @@ func (s *Service) ask(p protocol.AskParams) error {
 	}
 	s.talk.told(p.ChatRef)
 	return nil
+}
+
+// explainBound is how long the model is given to say why a task could not
+// go on; a run is not shown ended until it has.
+const explainBound = 2 * time.Minute
+
+// explain writes into the conversation of the task v why it could not go
+// on, when it failed: not when it landed, held already, or was stopped.
+func (s *Service) explain(v flow.View, err error, stopped bool) {
+	var areas [7]protocol.Status
+	for i, a := range v.Areas {
+		areas[i] = protocol.Status(a)
+	}
+	if v.Dir == "" || s.model == nil || outcomeOf(areas, err, stopped) != protocol.EndFailed {
+		return
+	}
+	m := s.model()
+	if m == nil {
+		return
+	}
+	var b strings.Builder
+	if err != nil {
+		fmt.Fprintf(&b, "It ended with: %s\n", err)
+	}
+	for n := 1; n <= 6; n++ {
+		fmt.Fprintf(&b, "Area %d: %s\n", n, areas[n])
+	}
+	for _, st := range v.Steps[max(0, len(v.Steps)-8):] {
+		bad := ""
+		if st.Bad {
+			bad = " (bad)"
+		}
+		fmt.Fprintf(&b, "Step in area %d%s: %s\n", st.Area, bad, st.Text)
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, explainBound)
+	defer cancel()
+	r := protocol.ChatRef{Project: v.Repo, Dir: v.Dir}
+	if s.talk.thread(r).Explain(ctx, m, strings.TrimSpace(b.String())) == nil {
+		s.talk.told(r)
+	}
 }

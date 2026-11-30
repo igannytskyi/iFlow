@@ -203,3 +203,36 @@ func TestAnAnswerKeepsThePagesItCites(t *testing.T) {
 		t.Error("a model that cannot search would be offered the search")
 	}
 }
+
+// A task that could not go on says why in its conversation, unasked: the
+// model is handed how it ended, and only its explanation is kept; another
+// screen reading the same conversation takes it in.
+func TestATaskThatStoppedSaysWhyInItsConversation(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, File)
+	var sent []model.Message
+	screen := Open(path, nil)
+	if n := len(screen.Messages()); n != 0 {
+		t.Fatalf("a new conversation holds %d turns", n)
+	}
+	service := Open(path, nil)
+	if err := service.Explain(context.Background(), chatting{&sent}, "It ended with: the landing's tests failed"); err != nil {
+		t.Fatal(err)
+	}
+	if last := sent[len(sent)-1].Content; !strings.Contains(last, "the landing's tests failed") || !strings.Contains(last, "theirs to decide") {
+		t.Errorf("the model was not handed how the task ended:\n%s", last)
+	}
+	got := service.Messages()
+	if len(got) != 1 || got[0].Role != "model" || got[0].Text != "turned" {
+		t.Fatalf("kept %+v, want the explanation alone", got)
+	}
+	screen.Reread()
+	if got := screen.Messages(); len(got) != 1 || got[0].Text != "turned" {
+		t.Fatalf("the screen holds %+v after rereading", got)
+	}
+	askAndWait(t, screen, chatting{&sent}, "and now?")
+	screen.Reread()
+	if n := len(screen.Messages()); n != 3 {
+		t.Errorf("the screen holds %d turns after its own question, want 3", n)
+	}
+}

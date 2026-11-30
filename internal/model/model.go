@@ -320,7 +320,7 @@ func (o OpenAI) chat(ctx context.Context, msgs []Message, tools []Tool, format m
 	if len(r.Choices) == 0 {
 		return Message{}, Usage{}, errors.New("model: the answer held no choice")
 	}
-	return r.Choices[0].Message, o.usage(r.Usage), nil
+	return readLeaked(r.Choices[0].Message), o.usage(r.Usage), nil
 }
 
 // served is what a server says an answer used.
