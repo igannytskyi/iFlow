@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"image"
 	"slices"
 	"testing"
 
@@ -174,5 +175,50 @@ func TestTheBoxAnswersWhatTheTaskWaitsFor(t *testing.T) {
 	draw(u)
 	if u.answering(p) {
 		t.Error("turned to Ask, the box still answers")
+	}
+}
+
+// A window carried by its title is laid on the side of the window it is
+// let go over, the neighbour it leaves taking its room; the side is the one
+// the pointer is nearest. The conversation opens in a window of its own,
+// once.
+func TestAWindowIsLaidWhereItIsCarried(t *testing.T) {
+	t.Parallel()
+	ws := defaultWindows()
+	byKind := func(k winKind) *window {
+		for _, w := range ws.root.leaves() {
+			if w.kind == k {
+				return w
+			}
+		}
+		t.Fatalf("no window shows %s", k)
+		return nil
+	}
+	kinds := func() []winKind {
+		var out []winKind
+		for _, w := range ws.root.leaves() {
+			out = append(out, w.kind)
+		}
+		return out
+	}
+	ws.move(byKind(winCosts).id, byKind(winPhase).id, sideLeft)
+	if got := kinds(); !slices.Equal(got, []winKind{winProgress, winCosts, winPhase, winWork}) {
+		t.Errorf("the costs laid left of the phase: %v", got)
+	}
+	ws.move(byKind(winWork).id, byKind(winProgress).id, sideTop)
+	if got := kinds(); !slices.Equal(got, []winKind{winWork, winProgress, winCosts, winPhase}) {
+		t.Errorf("the work laid over the progress: %v", got)
+	}
+	r := image.Rect(0, 0, 100, 100)
+	for pt, want := range map[image.Point]side{{5, 50}: sideLeft, {95, 50}: sideRight, {50, 4}: sideTop, {50, 97}: sideBottom} {
+		if got := sideOf(r, pt); got != want {
+			t.Errorf("%v is nearest side %v, want %v", pt, got, want)
+		}
+	}
+	n := len(ws.root.leaves())
+	ws.openChat()
+	ws.openChat()
+	if len(ws.root.leaves()) != n+1 || byKind(winChat) == nil {
+		t.Errorf("the conversation opened %d windows", len(ws.root.leaves())-n)
 	}
 }
