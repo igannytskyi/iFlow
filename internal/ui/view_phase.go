@@ -167,6 +167,10 @@ func (u *UI) artifactView(p *project, s shown, it *workspace.Item) []W {
 		}
 	case "Candidate":
 		return append([]W{u.text(sizeSmall, u.p.Faint, "What "+it.Field("Unit")+" changed")}, u.diffOf(c, it.Field("Unit"))...)
+	case "Diff":
+		// The whole change the person has on view, as one window, read
+		// from the change's folder.
+		return u.diffOfAll(c)
 	}
 	if c == nil {
 		return []W{u.text(sizeSmall, u.p.Faint, "not written yet")}

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/igannytskyi/iflow/internal/artifact"
 	"github.com/igannytskyi/iflow/internal/harness"
@@ -133,4 +134,121 @@ func beforeChange(dir, rel string) (before []byte, existed, known bool) {
 	}
 	b, err := os.ReadFile(filepath.Join(filepath.Dir(filepath.Dir(dir)), filepath.FromSlash(rel)))
 	return b, err == nil, true
+}
+
+func ChangeDiff(dir string) ([]protocol.FileDiff, error) {
+	st, err := os.Stat(dir)
+	if err != nil {
+		return nil, err
+	}
+	if !st.IsDir() {
+		return nil, &protocol.Error{Code: protocol.InvalidParams, Message: dir + " is no change folder"}
+	}
+	entries, err := os.ReadDir(filepath.Join(dir, "candidates"))
+	if err != nil {
+		return nil, err
+	}
+	validPath := func(rel string) bool {
+		c := filepath.Clean(rel)
+		if filepath.IsAbs(rel) || filepath.IsAbs(c) {
+			return false
+		}
+		return c != ".." && !strings.HasPrefix(c, ".."+string(filepath.Separator))
+	}
+	var seen []string
+	named := map[string]bool{}
+	keep := func(rel string) {
+		if !named[rel] {
+			named[rel] = true
+			seen = append(seen, rel)
+		}
+	}
+	last := map[string]string{}
+	gone := map[string]bool{}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		base := filepath.Join(dir, "candidates", entry.Name())
+		files := filepath.Join(base, "files")
+		listing := filepath.Join(base, "CHANGES")
+		b, err := os.ReadFile(listing)
+		if err != nil {
+			if !errors.Is(err, fs.ErrNotExist) {
+				return nil, err
+			}
+			// No listing: the files kept under files/ are the paths changed.
+			err = filepath.WalkDir(files, func(path string, d fs.DirEntry, err error) error {
+				if err != nil {
+					return err
+				}
+				if d.IsDir() || !d.Type().IsRegular() || d.Name() == "CHANGES" {
+					return nil
+				}
+				rel, rerr := filepath.Rel(files, path)
+				if rerr != nil {
+					return rerr
+				}
+				rel = filepath.ToSlash(rel)
+				keep(rel)
+				last[rel] = filepath.Join(files, filepath.FromSlash(rel))
+				delete(gone, rel)
+				return nil
+			})
+			if err != nil {
+				if errors.Is(err, fs.ErrNotExist) {
+					continue // no files/ either: this candidate contributes nothing
+				}
+				return nil, err
+			}
+			continue
+		}
+		for _, line := range strings.Split(string(b), "\n") {
+			word, rest, ok := strings.Cut(line, " ")
+			if !ok {
+				continue
+			}
+			switch word {
+			case "changed":
+				if !validPath(rest) {
+					return nil, &protocol.Error{Code: protocol.InvalidParams, Message: "a path from a listing names " + rest + ", outside the change folder"}
+				}
+				keep(rest)
+				last[rest] = filepath.Join(files, filepath.FromSlash(rest))
+				delete(gone, rest)
+			case "deleted":
+				if !validPath(rest) {
+					return nil, &protocol.Error{Code: protocol.InvalidParams, Message: "a path from a listing names " + rest + ", outside the change folder"}
+				}
+				keep(rest)
+				delete(last, rest)
+				gone[rest] = true
+			}
+		}
+	}
+	for i := 1; i < len(seen); i++ {
+		for j := i; j > 0 && seen[j] < seen[j-1]; j-- {
+			seen[j], seen[j-1] = seen[j-1], seen[j]
+		}
+	}
+	var out []protocol.FileDiff
+	for _, rel := range seen {
+		before, existed, known := beforeChange(dir, rel)
+		if !known {
+			out = append(out, protocol.FileDiff{Path: rel, Unrecorded: true})
+			continue
+		}
+		if gone[rel] {
+			text, _, removed := textdiff.Unified(string(before), "", 3)
+			out = append(out, protocol.FileDiff{Path: rel, Unified: text, Added: 0, Removed: removed})
+			continue
+		}
+		after, err := os.ReadFile(last[rel])
+		if err != nil {
+			return nil, err
+		}
+		text, added, removed := textdiff.Unified(string(before), string(after), 3)
+		out = append(out, protocol.FileDiff{Path: rel, Unified: text, Added: added, Removed: removed, New: !existed})
+	}
+	return out, nil
 }
