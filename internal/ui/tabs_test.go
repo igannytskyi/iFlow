@@ -4,6 +4,14 @@ import (
 	"image"
 	"slices"
 	"testing"
+	"time"
+
+	"gioui.org/f32"
+	"gioui.org/io/input"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
 
 	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/workspace"
@@ -105,7 +113,7 @@ func TestArtifactsOpenInAWindowOfTheirOwn(t *testing.T) {
 		}
 		return out
 	}
-	if got := kinds(); !slices.Equal(got, []winKind{winProgress, winPhase, winWork, winCosts}) {
+	if got := kinds(); !slices.Equal(got, []winKind{winProgress, winPhase, winWork, winChat, winCosts}) {
 		t.Fatalf("a task opens in windows %v", got)
 	}
 	items := c.InArea(1)
@@ -140,11 +148,11 @@ func TestArtifactsOpenInAWindowOfTheirOwn(t *testing.T) {
 	}
 	press(art, "max")
 	press(art, "right")
-	if len(ws.root.leaves()) != 6 {
+	if len(ws.root.leaves()) != 7 {
 		t.Errorf("split right made %d windows", len(ws.root.leaves()))
 	}
 	press(art, "close")
-	if slices.Contains(ws.root.leaves(), art) || len(ws.root.leaves()) != 5 {
+	if slices.Contains(ws.root.leaves(), art) || len(ws.root.leaves()) != 6 {
 		t.Errorf("close left %v", kinds())
 	}
 }
@@ -180,8 +188,8 @@ func TestTheBoxAnswersWhatTheTaskWaitsFor(t *testing.T) {
 
 // A window carried by its title is laid on the side of the window it is
 // let go over, the neighbour it leaves taking its room; the side is the one
-// the pointer is nearest. The conversation opens in a window of its own,
-// once.
+// the pointer is nearest. The conversation, where its window is gone,
+// opens in a window of its own, once.
 func TestAWindowIsLaidWhereItIsCarried(t *testing.T) {
 	t.Parallel()
 	ws := defaultWindows()
@@ -202,11 +210,11 @@ func TestAWindowIsLaidWhereItIsCarried(t *testing.T) {
 		return out
 	}
 	ws.move(byKind(winCosts).id, byKind(winPhase).id, sideLeft)
-	if got := kinds(); !slices.Equal(got, []winKind{winProgress, winCosts, winPhase, winWork}) {
+	if got := kinds(); !slices.Equal(got, []winKind{winProgress, winCosts, winPhase, winWork, winChat}) {
 		t.Errorf("the costs laid left of the phase: %v", got)
 	}
 	ws.move(byKind(winWork).id, byKind(winProgress).id, sideTop)
-	if got := kinds(); !slices.Equal(got, []winKind{winWork, winProgress, winCosts, winPhase}) {
+	if got := kinds(); !slices.Equal(got, []winKind{winWork, winProgress, winCosts, winPhase, winChat}) {
 		t.Errorf("the work laid over the progress: %v", got)
 	}
 	r := image.Rect(0, 0, 100, 100)
@@ -215,10 +223,69 @@ func TestAWindowIsLaidWhereItIsCarried(t *testing.T) {
 			t.Errorf("%v is nearest side %v, want %v", pt, got, want)
 		}
 	}
+	ws.close(byKind(winChat).id)
 	n := len(ws.root.leaves())
 	ws.openChat()
 	ws.openChat()
 	if len(ws.root.leaves()) != n+1 || byKind(winChat) == nil {
 		t.Errorf("the conversation opened %d windows", len(ws.root.leaves())-n)
+	}
+}
+
+// A window is carried by its title with the pointer, as the person carries
+// it: pressed on the title, moved over another window's left half, let go —
+// and it is laid there.
+func TestAWindowIsCarriedWithThePointer(t *testing.T) {
+	u := testUI(t, nil, exampleDir(t))
+	p := u.cur
+	waitFor(t, "the gate", func() bool { return p.checkedCount() == len(p.ws.Changes) })
+	c := p.order[0]
+	held(p).show(c.Change.Dir, c)
+	var r input.Router
+	var ops op.Ops
+	// The task's windows alone, laid at the frame's origin, as the view
+	// lays them under the tabs.
+	frame := func() {
+		ops.Reset()
+		gtx := layout.Context{Ops: &ops, Source: r.Source(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
+			Constraints: layout.Exact(image.Pt(1600, 1000)), Now: time.Now()}
+		p.ws.RLock()
+		if s, ok := p.shownOf(); ok {
+			u.taskWindows(gtx, p, s)
+		}
+		p.ws.RUnlock()
+		r.Frame(&ops)
+	}
+	frame()
+	frame()
+	ws := u.windowsOf(p)
+	var costs, phase *window
+	for _, w := range ws.root.leaves() {
+		switch w.kind {
+		case winCosts:
+			costs = w
+		case winPhase:
+			phase = w
+		}
+	}
+	from, to := ws.rects[costs.id], ws.rects[phase.id]
+	grip := f32.Pt(float32(from.Min.X+40), float32(from.Min.Y+12))
+	drop := f32.Pt(float32(to.Min.X+10), float32(to.Min.Y+to.Dy()/2))
+	r.Queue(pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: grip})
+	frame()
+	for i := 1; i <= 8; i++ {
+		at := grip.Add(drop.Sub(grip).Mul(float32(i) / 8))
+		r.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: at})
+		frame()
+	}
+	r.Queue(pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Position: drop})
+	frame()
+	frame()
+	var kinds []winKind
+	for _, w := range ws.root.leaves() {
+		kinds = append(kinds, w.kind)
+	}
+	if !slices.Equal(kinds, []winKind{winProgress, winCosts, winPhase, winWork, winChat}) {
+		t.Errorf("the costs carried to the phase's left are laid %v", kinds)
 	}
 }

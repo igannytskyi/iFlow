@@ -80,6 +80,7 @@ type windows struct {
 	// rects is where each window was last laid, by its id, in the windows'
 	// own frame; moving is the window being carried by its title, to where.
 	rects  map[int]image.Rectangle
+	laid   map[int]image.Rectangle // where they are laid in the frame being drawn
 	moving int
 	moveAt image.Point
 }
@@ -93,10 +94,12 @@ func (ws *windows) leaf(kind winKind) *tile {
 }
 
 // defaultWindows is a task's windows when first shown: the phase's
-// artifacts beside its agents' work, and the costs beside both.
+// artifacts beside its agents' work over the conversation, and the costs
+// beside them all.
 func defaultWindows() *windows {
 	ws := &windows{}
-	phase := &tile{axis: layout.Horizontal, ratio: 0.32, a: ws.leaf(winPhase), b: ws.leaf(winWork)}
+	work := &tile{axis: layout.Vertical, ratio: 0.6, a: ws.leaf(winWork), b: ws.leaf(winChat)}
+	phase := &tile{axis: layout.Horizontal, ratio: 0.32, a: ws.leaf(winPhase), b: work}
 	// The progress is as tall as its line of steps, over the phase's
 	// windows only; the costs stand beside all of them.
 	left := &tile{axis: layout.Vertical, fit: true, ratio: 0.15, a: ws.leaf(winProgress), b: phase}
@@ -333,7 +336,10 @@ func (u *UI) taskWindows(gtx C, p *project, s shown) D {
 			ws.openArtifact(it)
 		}
 	}
-	ws.rects = map[int]image.Rectangle{}
+	// A window let go looks for where to be laid among the windows as the
+	// last frame laid them all: this frame has not laid them all yet.
+	ws.laid = map[int]image.Rectangle{}
+	defer func() { ws.rects = ws.laid }()
 	var d D
 	if ws.maxed != nil {
 		d = u.winFrame(gtx, p, s, ws, ws.maxed, image.Point{})
@@ -444,7 +450,7 @@ func winKey(p *project, w *window) string {
 func (u *UI) winFrame(gtx C, p *project, s shown, ws *windows, w *window, origin image.Point) D {
 	key := winKey(p, w)
 	size := gtx.Constraints.Max
-	ws.rects[w.id] = image.Rectangle{Min: origin, Max: origin.Add(size)}
+	ws.laid[w.id] = image.Rectangle{Min: origin, Max: origin.Add(size)}
 	// Taken by its title, the window is carried to where it is let go: laid
 	// on the side of the window there that the pointer is nearest.
 	for {
@@ -509,7 +515,9 @@ func (u *UI) winFrame(gtx C, p *project, s shown, ws *windows, w *window, origin
 		control("down", "split-down", func() { ws.do(func() { ws.split(w.id, layout.Vertical) }) }),
 		control("max", maxMark, func() { ws.do(func() { ws.maximise(w.id) }) }),
 	}
-	if len(ws.root.leaves()) > 1 {
+	// The progress and the conversation stay: one is how the task is read,
+	// the other where the person speaks to it.
+	if len(ws.root.leaves()) > 1 && w.kind != winChat && w.kind != winProgress {
 		controls = append(controls, control("close", "close", func() { ws.do(func() { ws.close(w.id) }) }))
 	}
 	title := func(gtx C) D {
@@ -596,7 +604,11 @@ func (u *UI) winBody(gtx C, p *project, s shown, ws *windows, w *window) D {
 	case winCosts:
 		return u.rows(winKey(p, w)+"list", u.costRows(p, s))(gtx)
 	case winChat:
-		return u.turns(gtx, p)
+		// The conversation over the box the person writes in: to ask, to
+		// run, or, while the task waits, to say what to change.
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Flexed(1, func(gtx C) D { return u.turns(gtx, p) }),
+			layout.Rigid(inset(8, 10, u.composer(p))))
 	}
 	return D{}
 }

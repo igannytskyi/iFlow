@@ -713,22 +713,14 @@ func (u *UI) view(gtx C) D {
 		p.selected = ""
 		return u.onCard(gtx, func(gtx C) D { return u.projectView(gtx, p) })
 	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Flexed(1, func(gtx C) D {
-			// How the task stands on the left, the phase chosen on the
-			// right: two cards on the ground, the boundary dragged.
-			g := gtx.Dp(paneGap)
-			inner := gtx
-			inner.Constraints = layout.Exact(gtx.Constraints.Max.Sub(image.Pt(2*g, 2*g)))
-			defer op.Offset(image.Pt(g, g)).Push(gtx.Ops).Pop()
-			u.taskWindows(inner, p, s)
-			return D{Size: gtx.Constraints.Max}
-		}),
-		layout.Rigid(func(gtx C) D {
-			return layout.Inset{Left: paneGap, Right: paneGap, Bottom: paneGap}.Layout(gtx,
-				u.paneCard(true, inset(10, 12, u.composer(p))))
-		}),
-	)
+	// The task's windows fill the view; the box the person writes in is
+	// the conversation's window's own.
+	g := gtx.Dp(paneGap)
+	inner := gtx
+	inner.Constraints = layout.Exact(gtx.Constraints.Max.Sub(image.Pt(2*g, 2*g)))
+	defer op.Offset(image.Pt(g, g)).Push(gtx.Ops).Pop()
+	u.taskWindows(inner, p, s)
+	return D{Size: gtx.Constraints.Max}
 }
 
 // waitingRows is a row for each task waiting for the person, in every
