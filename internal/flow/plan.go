@@ -240,7 +240,7 @@ func (r *Run) plan(ctx context.Context) error {
 		feedback = r.reopened
 	}
 	for round := 1; ; round++ {
-		units, approach, planner = r.planned(ctx, byTests, feedback)
+		units, approach, planner = r.planned(ctx, byTests, feedback, round > 1)
 		if r.scopeFault != nil {
 			sb := r.scopeFault
 			r.scopeFault = nil
@@ -374,7 +374,7 @@ func (r *Run) breaches(units []unit) string {
 
 // planned asks the planner, up to three times, for units the method can
 // accept; it returns nil units, and why, when none came.
-func (r *Run) planned(ctx context.Context, byTests []string, feedback string) ([]unit, []artifact.Part, string) {
+func (r *Run) planned(ctx context.Context, byTests []string, feedback string, afterReview bool) ([]unit, []artifact.Part, string) {
 	spec := r.specText()
 	if spec == "" {
 		return nil, nil, "the specification could not be read"
@@ -416,7 +416,7 @@ func (r *Run) planned(ctx context.Context, byTests []string, feedback string) ([
 		// its ids, never written.
 		_, u, turns, err := r.study(model.Within(ctx, "planner"), 2, m, plannerSystem, prompt+why, &p, map[string][]string{"units.criteria": r.criterionIDs()})
 		r.spend(u)
-		r.cost(artifact.Cost{Area: 2, What: fmt.Sprintf("the plan, attempt %d", attempt), Actor: m.Name(), Turns: turns,
+		r.cost(artifact.Cost{Area: 2, What: attempted("the plan", afterReview, attempt), Actor: m.Name(), Turns: turns,
 			Handed: handed, Kept: kept}, u, time.Since(began))
 		if errors.Is(err, model.ErrUnreadable) {
 			where := model.Unreadable(err, "planDraft")

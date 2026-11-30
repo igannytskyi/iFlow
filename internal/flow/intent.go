@@ -311,7 +311,7 @@ func (r *Run) specified(ctx context.Context, prompt, feedback string) (draft, er
 	var last review
 	for round := 1; ; round++ {
 		var err error
-		if d, err = r.drafted(ctx, prompt, feedback); err != nil {
+		if d, err = r.drafted(ctx, prompt, feedback, round > 1); err != nil {
 			return d, err
 		}
 		if round > r.cfg.reviewRounds() {
@@ -339,8 +339,9 @@ func (r *Run) specified(ctx context.Context, prompt, feedback string) (draft, er
 }
 
 // drafted asks the author for a specification until one is readable and
-// passes the gate, three times at most.
-func (r *Run) drafted(ctx context.Context, prompt, feedback string) (draft, error) {
+// passes the gate, three times at most; afterReview says it is written
+// again from what the review found, which its cost records say.
+func (r *Run) drafted(ctx context.Context, prompt, feedback string, afterReview bool) (draft, error) {
 	r.say(1, "", "asking %s to state the change and its criteria", r.cfg.Model.Name())
 	note := ""
 	// base is the last draft that read, which a mend is laid over: the
@@ -360,7 +361,7 @@ func (r *Run) drafted(ctx context.Context, prompt, feedback string) (draft, erro
 		kept, handed := r.handed("author", intentSystem, prompt+feedback+note)
 		answer, u, turns, err := r.study(model.Within(ctx, "author"), 1, r.cfg.Model, intentSystem, prompt+feedback+note, &d, nil)
 		r.spend(u)
-		r.cost(artifact.Cost{Area: 1, What: fmt.Sprintf("the specification, attempt %d", attempt),
+		r.cost(artifact.Cost{Area: 1, What: attempted("the specification", afterReview, attempt),
 			Actor: r.cfg.Model.Name(), Turns: turns, Handed: handed, Kept: kept}, u, time.Since(began))
 		if errors.Is(err, model.ErrUnreadable) {
 			where := model.Unreadable(err, "draft")
@@ -408,6 +409,19 @@ func (r *Run) drafted(ctx context.Context, prompt, feedback string) (draft, erro
 		r.say(1, "", "the gate refused the draft: %s", strings.Join(found, "; "))
 	}
 	return draft{}, r.fail(1, "after three drafts there is still no specification that is readable and passes the gate")
+}
+
+// attempted is what a written document's cost record says it was: the
+// document, written again from its review where it was, and, past the
+// first, which attempt — an attempt being an answer the checks sent back.
+func attempted(what string, afterReview bool, attempt int) string {
+	if afterReview {
+		what += " after its review"
+	}
+	if attempt > 1 {
+		what += fmt.Sprintf(", attempt %d", attempt)
+	}
+	return what
 }
 
 // mendOnly asks for a mend, not a rewrite: what is written again is paid
