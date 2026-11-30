@@ -14,25 +14,25 @@ import (
 // task out, and which projects it remembers.
 func (u *UI) settingsView(gtx C) D {
 	section := func(title, note string, ws ...W) W {
-		head := []W{u.strong(sizeSmall, u.p.Muted, title)}
+		head := []W{u.strong(sizeBody, u.p.Text, title)}
 		if note != "" {
 			head = append(head, u.text(sizeSmall, u.p.Muted, note))
 		}
-		return column(10, append([]W{column(2, head...)}, ws...)...)
+		return column(8, append([]W{column(2, head...)}, ws...)...)
 	}
 	body := []W{
-		u.strong(sizeHead, u.p.Text, "Settings"),
-		section("Appearance", "", row(8, u.choice("theme/light", "Light", !u.dark, func() { u.theme(false) }),
+		u.strong(sizeTitle, u.p.Text, "Settings"),
+		section("Appearance", "", u.segmented(u.choice("theme/light", "Light", !u.dark, func() { u.theme(false) }),
 			u.choice("theme/dark", "Dark", u.dark, func() { u.theme(true) }))),
 		section("Task list", "Finished tasks — landed, or closed by you — are folded under each project as Done; this shows them always.",
-			row(8, u.choice("landed/fold", "Folded", !u.settings.ShowLanded, func() { u.settings.ShowLanded = false; u.settings.save() }),
+			u.segmented(u.choice("landed/fold", "Folded", !u.settings.ShowLanded, func() { u.settings.ShowLanded = false; u.settings.save() }),
 				u.choice("landed/show", "Shown", u.settings.ShowLanded, func() { u.settings.ShowLanded = true; u.settings.save() }))),
 		section("Models", "Which model does each piece of work, and how hard it thinks. A change applies to the next task; one running keeps what it started with. Kept in "+models.File()+"; a key is read from the environment or the keychain, never kept there.",
 			u.modelFacts()...),
 		section("Projects", "Forgetting a project only takes it off this list; nothing in its folder is touched.", u.projectSettings()...),
 	}
 	if u.settings.path != "" {
-		body = append(body, u.text(sizeSmall, u.p.Faint, "kept in "+u.settings.path))
+		body = append(body, u.label("Kept in "+u.settings.path))
 	}
 	return u.scroll(gtx, "settings", body)
 }
@@ -43,22 +43,23 @@ func (u *UI) theme(dark bool) {
 	u.settings.save()
 }
 
-// choice is one of a few options, the chosen one marked.
+// choice is one of a few options, the chosen one raised, as in a
+// segmented control.
 func (u *UI) choice(key, label string, on bool, pick func()) W {
 	return func(gtx C) D {
 		btn := u.clicks.of(key)
 		if u.clicked(gtx, btn) && !on {
 			pick()
 		}
-		border := u.p.Line
+		fg := u.p.Muted
 		if on {
-			border = u.p.Accent
+			fg = u.p.Text
 		}
-		bg, fg := colorNRGBA{}, u.p.Text
+		w := inset(4, 10, u.text(sizeSmall, fg, label))
 		if on {
-			bg, fg = u.p.AccentSoft, u.p.Accent
+			w = box(u.p.Surface, u.p.Line, 6, 0, w)
 		}
-		return u.pressable(gtx, btn, false, 6, box(bg, border, 6, 0, inset(6, 16, u.text(sizeBody, fg, label))))
+		return u.pressable(gtx, btn, false, 6, w)
 	}
 }
 
@@ -72,17 +73,17 @@ func (u *UI) modelFacts() []W {
 		spec, eff  *string
 	}
 	roles := []role{
-		{"author", "writes the specification", &m.Roles.Author, &m.Effort.Author},
-		{"reviewer", "reviews documents", &m.Roles.Reviewer, &m.Effort.Reviewer},
-		{"planner", "divides the work", &m.Roles.Planner, &m.Effort.Planner},
-		{"executor", "carries out each unit", &m.Roles.Executor, &m.Effort.Executor},
+		{"author", "Writes the specification", &m.Roles.Author, &m.Effort.Author},
+		{"reviewer", "Reviews documents", &m.Roles.Reviewer, &m.Effort.Reviewer},
+		{"planner", "Divides the work", &m.Roles.Planner, &m.Effort.Planner},
+		{"executor", "Carries out each unit", &m.Roles.Executor, &m.Effort.Executor},
 	}
 	// The floor switch, at the top of the Models section: whether an
 	// OpenRouter-served request asks for the least expensive provider of
 	// the same model.
-	out := []W{row(10, u.strong(sizeBody, u.p.Text, "Provider for the same model:"),
+	out := []W{column(6, u.label("Provider for the same model"), u.segmented(
 		u.choice("floor/on", "Cheapest provider", m.FloorPricing, func() { u.setFloor(true) }),
-		u.choice("floor/off", "OpenRouter decides", !m.FloorPricing, func() { u.setFloor(false) }))}
+		u.choice("floor/off", "OpenRouter decides", !m.FloorPricing, func() { u.setFloor(false) })))}
 	for _, r := range roles {
 		var picks []W
 		for _, c := range models.Catalogue {
@@ -100,8 +101,11 @@ func (u *UI) modelFacts() []W {
 		}
 		out = append(out, column(6,
 			row(10, u.strong(sizeBody, u.p.Text, r.label), u.mono(sizeSmall, u.p.Faint, *r.spec)),
-			u.wrap(6, picks),
-			row(6, append([]W{u.text(sizeSmall, u.p.Muted, "thinks")}, efforts...)...),
+			func(gtx C) D {
+				gtx.Constraints.Min.X = 0
+				return box(u.p.Sunken, colorNRGBA{}, 8, 2, u.wrap(2, picks))(gtx)
+			},
+			row(8, u.label("Thinks"), u.segmented(efforts...)),
 		))
 	}
 	// The stronger model, if any, takes a unit's last attempt when the
@@ -118,8 +122,8 @@ func (u *UI) modelFacts() []W {
 		}))
 	}
 	out = append(out, column(6,
-		row(10, u.strong(sizeBody, u.p.Text, "takes the last attempt when the executor fails"), u.mono(sizeSmall, u.p.Faint, m.Roles.Stronger)),
-		u.wrap(6, stronger)))
+		row(10, u.strong(sizeBody, u.p.Text, "Takes the last attempt when the executor fails"), u.mono(sizeSmall, u.p.Faint, m.Roles.Stronger)),
+		box(u.p.Sunken, colorNRGBA{}, 8, 2, u.wrap(2, stronger))))
 	if c := u.flowConfig; c != nil {
 		out = append(out, u.text(sizeSmall, u.p.Muted, fmt.Sprintf("Each unit may spend at most %s; criteria are accepted by %s.", money(c.BudgetUSD), c.Person)))
 	}
@@ -162,7 +166,7 @@ func (u *UI) projectSettings() []W {
 			}
 			return layout.Flex{Gap: gtx.Dp(12), Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(width(160, u.strong(sizeBody, u.p.Text, p.name))),
-				layout.Flexed(1, u.oneLine(sizeSmall, u.p.Muted, p.path)),
+				layout.Flexed(1, u.monoLine(sizeSmall, u.p.Muted, p.path)),
 				layout.Rigid(action))
 		})
 	}

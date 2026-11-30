@@ -114,11 +114,32 @@ func dot(c color.NRGBA, d unit.Dp) W {
 	}
 }
 
-// chip is a short label on a soft background.
+// chip is a short label on a soft background: a state, a count, a word.
 func (u *UI) chip(bg, fg color.NRGBA, s string) W {
 	return box(bg, color.NRGBA{}, 4, 0, func(gtx C) D {
-		return layout.Inset{Left: 6, Right: 6, Top: 2, Bottom: 2}.Layout(gtx, u.mono(sizeSmall, fg, s))
+		return layout.Inset{Left: 6, Right: 6, Top: 1, Bottom: 1}.Layout(gtx, u.text(sizeSmall, fg, s))
 	})
+}
+
+// idChip is an identifier on a soft background, in the fixed face that
+// identifiers are set in.
+func (u *UI) idChip(bg, fg color.NRGBA, s string) W {
+	return box(bg, color.NRGBA{}, 4, 0, func(gtx C) D {
+		return layout.Inset{Left: 6, Right: 6, Top: 1, Bottom: 1}.Layout(gtx, u.mono(sizeSmall, fg, s))
+	})
+}
+
+// label is the name of a group or section: small and quiet, in sentence
+// case, the one form every heading inside a window takes.
+func (u *UI) label(s string) W { return u.text(sizeSmall, u.p.Faint, s) }
+
+// segmented is a few choices as one control, the chosen one raised, as the
+// box at the foot switches between asking and running.
+func (u *UI) segmented(choices ...W) W {
+	return func(gtx C) D {
+		gtx.Constraints.Min.X = 0 // as wide as its choices, never the row's width
+		return box(u.p.Sunken, color.NRGBA{}, 8, 2, row(2, choices...))(gtx)
+	}
 }
 
 // pressable makes a widget clickable with a hover tint and a hand cursor.

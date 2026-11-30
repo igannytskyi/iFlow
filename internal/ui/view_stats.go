@@ -30,7 +30,7 @@ func (u *UI) statsRows(p *project, s shown, ok bool) []W {
 }
 
 func (u *UI) cell(value, label string, c colorNRGBA) W {
-	return width(150, column(1, u.strong(sizeTitle, c, value), u.text(sizeSmall, u.p.Faint, label)))
+	return width(120, column(1, u.strong(sizeTitle, c, value), u.label(label)))
 }
 
 // taskStats is what a task cost: the money, the time and the calls, at a

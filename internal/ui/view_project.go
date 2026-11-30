@@ -34,7 +34,7 @@ func (u *UI) projectView(gtx C, p *project) D {
 		owed = len(p.led.Owed)
 	}
 	body := []W{
-		column(4, u.strong(sizeHead, u.p.Text, p.name), u.mono(sizeSmall, u.p.Faint, p.path)),
+		column(2, u.strong(sizeTitle, u.p.Text, p.name), u.mono(sizeSmall, u.p.Faint, p.path)),
 		func(gtx C) D {
 			if a := p.arbiters.Load(); a != nil {
 				return u.text(sizeSmall, u.p.Note, *a)(gtx)
@@ -52,10 +52,10 @@ func (u *UI) projectView(gtx C, p *project) D {
 			u.cell(fmt.Sprint(owed), "escalations open", u.p.Note),
 		}),
 		u.hairline,
-		row(8, u.text(sizeSmall, u.p.Faint, "Tasks — newest first"),
+		row(10, u.label("Tasks, newest first"), u.segmented(
 			u.choice("filter/all/"+p.path, "All", p.filter == "", func() { p.filter = "" }),
 			u.choice("filter/active/"+p.path, "Active", p.filter == "active", func() { p.filter = "active" }),
-			u.choice("filter/landed/"+p.path, "Done", p.filter == "landed", func() { p.filter = "landed" })),
+			u.choice("filter/landed/"+p.path, "Done", p.filter == "landed", func() { p.filter = "landed" }))),
 	}
 	if len(p.order) == 0 && p.run == nil {
 		body = append(body, u.text(sizeBody, u.p.Muted, "No task yet: start one with + New intent on the left."))
@@ -75,10 +75,10 @@ func (u *UI) projectView(gtx C, p *project) D {
 		}
 	}
 	if len(next) > 0 {
-		body = append(body, u.hairline, u.text(sizeSmall, u.p.Faint, "Next — parts of earlier tasks too large for one change, each a task of its own"))
+		body = append(body, u.hairline, u.label("Next: parts of earlier tasks too large for one change, each a task of its own"))
 		body = append(body, next...)
 	}
-	body = append(body, u.hairline, u.text(sizeSmall, u.p.Faint, "Foundations — what holds for every task, not for one"))
+	body = append(body, u.hairline, u.label("Foundations: what holds for every task, not for one"))
 	var cards []func(int) W
 	e := p.estate.Load()
 	for _, f := range memo(u.docs, "foundations|"+p.path, func() []foundation { return foundationsOf(p, e) }) {
@@ -129,7 +129,7 @@ func (u *UI) foundationCard(f foundation) func(minH int) W {
 func (u *UI) card(minH int, body W) W {
 	return func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
-		return box(u.p.Surface, u.p.Line, 8, 12, func(gtx C) D {
+		return box(u.p.Surface, u.p.Line, cardRadius, 12, func(gtx C) D {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
 			if minH > 0 {
 				gtx.Constraints.Min.Y = max(0, minH-gtx.Dp(24)-gtx.Dp(2))
@@ -144,18 +144,18 @@ func (u *UI) card(minH int, body W) W {
 func (u *UI) foundationBody(f foundation, name string) W {
 	return func(gtx C) D {
 		var rows []W
-		rows = append(rows, row(8, u.mono(sizeSmall, u.p.Accent, fmt.Sprintf("%02d", f.n)), u.strong(sizeBody, u.p.Text, name)))
+		rows = append(rows, row(8, u.mono(sizeSmall, u.p.Muted, fmt.Sprintf("%02d", f.n)), u.strong(sizeBody, u.p.Text, name)))
 		if len(f.facts) == 0 {
 			rows = append(rows, u.text(sizeSmall, u.p.Faint, f.empty))
 		}
 		for _, fact := range f.facts {
 			if len(fact[0]) > 14 {
-				rows = append(rows, column(1, u.text(sizeBody, u.p.Text, fact[0]), u.text(sizeSmall, u.p.Muted, fact[1])))
+				rows = append(rows, column(1, u.text(sizeBody, u.p.Text, fact[0]), u.label(fact[1])))
 				continue
 			}
 			rows = append(rows, func(gtx C) D {
 				return layout.Flex{Gap: gtx.Dp(8), Alignment: layout.Baseline}.Layout(gtx,
-					layout.Rigid(u.strong(sizeBody, u.p.Text, fact[0])),
+					layout.Rigid(width(64, u.strong(sizeBody, u.p.Text, fact[0]))),
 					layout.Flexed(1, u.text(sizeSmall, u.p.Muted, fact[1])))
 			})
 		}

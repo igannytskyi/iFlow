@@ -693,7 +693,7 @@ func (u *UI) main(gtx C) D {
 // new intent, or the task on view in its panes.
 func (u *UI) view(gtx C) D {
 	if u.preferring {
-		return u.settingsView(gtx)
+		return u.onCard(gtx, u.settingsView)
 	}
 	p := u.cur
 	if p == nil {
