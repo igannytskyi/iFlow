@@ -88,7 +88,7 @@ func (u *UI) finding(f gate.Finding) W {
 	}
 	return func(gtx C) D {
 		return layout.Flex{Gap: gtx.Dp(10)}.Layout(gtx,
-			layout.Rigid(u.chip(bg, fg, f.Rule)),
+			layout.Rigid(u.idChip(bg, fg, f.Rule)),
 			layout.Flexed(1, column(2, u.text(sizeSmall, u.p.Text, f.Message), u.text(sizeSmall, u.p.Faint, rule))),
 		)
 	}
@@ -105,19 +105,19 @@ func (u *UI) links(p *project, title string, c *workspace.Change, ids []string) 
 		to, id := c.Item(id), id
 		ws = append(ws, func(gtx C) D {
 			if to == nil {
-				return u.chip(u.p.Sunken, u.p.Faint, id)(gtx)
+				return u.idChip(u.p.Sunken, u.p.Faint, id)(gtx)
 			}
 			btn := u.clicks.of("link/" + p.path + title + id)
 			if u.clicked(gtx, btn) {
 				p.item, p.handedView = to, ""
 			}
-			return u.pressable(gtx, btn, false, 4, u.chip(u.p.AccentSoft, u.p.Accent, id))
+			return u.pressable(gtx, btn, false, 4, u.idChip(u.p.AccentSoft, u.p.Accent, id))
 		})
 	}
 	if len(ws) == 0 {
 		ws = append(ws, u.text(sizeSmall, u.p.Faint, "nothing"))
 	}
-	return column(6, u.text(sizeSmall, u.p.Faint, title), u.wrap(6, ws))
+	return column(6, u.label(title), u.wrap(6, ws))
 }
 
 // objectChip is an object, opened by a click.
