@@ -395,7 +395,7 @@ func (u *UI) tileLayout(gtx C, p *project, s shown, ws *windows, t *tile, origin
 	h := gtx.Dp(paneGap)
 	first := int(float32(total-h) * t.ratio)
 	if t.fit && !horizontal && t.a.win != nil && t.a.win.kind == winProgress {
-		first = min(gtx.Dp(u.fitHeight(t.a.win, s)), total-h)
+		first = min(gtx.Dp(u.fitHeight(p, s)), total-h)
 	}
 	second := total - h - first
 	size := func(n int) image.Point {
@@ -510,11 +510,19 @@ func (u *UI) winFrame(gtx C, p *project, s shown, ws *windows, w *window, origin
 	if ws.maxed == w {
 		maxMark = "restore"
 	}
-	controls := []W{
+	var controls []W
+	if w.kind == winProgress {
+		// What is done to the task stands with how it goes, apart from
+		// what is done to the window.
+		if task := u.taskControls(gtx, p, s); len(task) > 0 {
+			controls = append(task, rule(u.p.Line))
+		}
+	}
+	controls = append(controls,
 		control("right", "split-right", func() { ws.do(func() { ws.split(w.id, layout.Horizontal) }) }),
 		control("down", "split-down", func() { ws.do(func() { ws.split(w.id, layout.Vertical) }) }),
 		control("max", maxMark, func() { ws.do(func() { ws.maximise(w.id) }) }),
-	}
+	)
 	// The progress and the conversation stay: one is how the task is read,
 	// the other where the person speaks to it.
 	if len(ws.root.leaves()) > 1 && w.kind != winChat && w.kind != winProgress {
@@ -582,10 +590,19 @@ func (u *UI) winBody(gtx C, p *project, s shown, ws *windows, w *window) D {
 	case winProgress:
 		// While the task waits on the person, what it waits for stands under
 		// its steps.
+		// So does closing it, while the person writes why, and what
+		// refused what they did.
+		var parts []W
 		if s.live && s.v.Question != "" {
-			return inset(0, 8, u.waitingBar(p, s))(gtx)
+			parts = append(parts, u.waitingBar(p, s))
 		}
-		return D{}
+		if c := s.c; c != nil && p.closing == c.Change.Dir {
+			parts = append(parts, u.closeForm(p, c))
+		}
+		if p.resolveErr != "" {
+			parts = append(parts, u.text(sizeSmall, u.p.Fail, p.resolveErr))
+		}
+		return inset(0, 10, column(8, parts...))(gtx)
 	case winPhase:
 		return u.artifacts(p, s, n, ws)(gtx)
 	case winWork:
@@ -613,13 +630,22 @@ func (u *UI) winBody(gtx C, p *project, s shown, ws *windows, w *window) D {
 	return D{}
 }
 
-// fitHeight is how tall a window fitted to what it shows is: the
-// progress, its line of steps, and under it, while the task waits on the
-// person, what it waits for.
-func (u *UI) fitHeight(w *window, s shown) unit.Dp {
+// fitHeight is how tall the progress is, fitted to what it shows: its line
+// of steps, and under it what the task waits on the person for, the closing
+// they write, and what refused what they did.
+func (u *UI) fitHeight(p *project, s shown) unit.Dp {
 	h := unit.Dp(36)
 	if s.live && s.v.Question != "" {
 		h += 64
+	}
+	if c := s.c; c != nil && p.closing == c.Change.Dir {
+		h += 44
+		if len(supersedersOf(p, c)) > 0 {
+			h += 34
+		}
+	}
+	if p.resolveErr != "" {
+		h += 26
 	}
 	return h
 }

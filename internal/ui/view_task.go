@@ -9,6 +9,7 @@ import (
 	"gioui.org/widget/material"
 
 	"github.com/igannytskyi/iflow/internal/flow"
+	"github.com/igannytskyi/iflow/internal/workspace"
 )
 
 // areaTimes is when an area of a live run began and, if it has, ended.
@@ -156,3 +157,119 @@ func (u *UI) send(p *project, text string) {
 // closeForm is closing a task that will not be finished: why, or which
 // later task does what it was for. Nothing is deleted; the record says it
 // was closed, and by whom.
+func (u *UI) closeForm(p *project, c *workspace.Change) W {
+	return func(gtx C) D {
+		confirm := u.clicks.of("close/confirm/" + c.Change.Dir)
+		if u.clicked(gtx, confirm) {
+			if err := u.close(p, c, p.closeWhy.Text()); err != nil {
+				p.resolveErr = err.Error()
+			}
+		}
+		cancel := u.clicks.of("close/cancel/" + c.Change.Dir)
+		if u.clicked(gtx, cancel) {
+			p.closing = ""
+		}
+		var parts []W
+		var by []W
+		for _, later := range supersedersOf(p, c) {
+			btn := u.clicks.of("close/by/" + c.Change.Dir + "/" + later.Change.Dir)
+			if u.clicked(gtx, btn) {
+				if err := u.close(p, c, "superseded by "+later.Name()+", which landed what it was for"); err != nil {
+					p.resolveErr = err.Error()
+				}
+			}
+			by = append(by, func(gtx C) D {
+				return u.pressable(gtx, btn, false, 6, box(u.p.OKSoft, colorNRGBA{}, 6, 0, inset(4, 10, u.text(sizeSmall, u.p.OK, "Superseded by "+later.Name()))))
+			})
+		}
+		if len(by) > 0 {
+			parts = append(parts, u.wrap(8, by))
+		}
+		parts = append(parts, func(gtx C) D {
+			return layout.Flex{Gap: gtx.Dp(8), Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, box(u.p.Bg, u.p.Line, 6, 7, func(gtx C) D {
+					gtx.Constraints.Min.X = gtx.Constraints.Max.X
+					e := material.Editor(u.th, &p.closeWhy, "why it is closed — all it wrote is kept")
+					e.TextSize = sizeSmall
+					return e.Layout(gtx)
+				})),
+				layout.Rigid(func(gtx C) D {
+					return u.pressable(gtx, confirm, false, 6, box(u.p.Sunken, colorNRGBA{}, 6, 0, inset(5, 12, u.text(sizeSmall, u.p.Text, "Close task"))))
+				}),
+				layout.Rigid(func(gtx C) D {
+					return u.pressable(gtx, cancel, false, 6, inset(5, 8, u.text(sizeSmall, u.p.Muted, "Cancel")))
+				}))
+		})
+		return column(8, parts...)(gtx)
+	}
+}
+
+// supersedersOf is the tasks that came after c and landed: what can stand
+// in for it when it is closed.
+func supersedersOf(p *project, c *workspace.Change) []*workspace.Change {
+	var out []*workspace.Change
+	for _, later := range p.order {
+		if later == c {
+			break // only tasks after it can stand in for it
+		}
+		if later.Reached() == 6 {
+			out = append(out, later)
+		}
+	}
+	return out
+}
+
+// taskControls is what can be done to the task on view as it stands, as
+// marks in its progress's title: ■ stops one at work, wherever it runs;
+// ▶ carries on one that stopped, from where it stopped; ⊠ closes it, once
+// the person has said why.
+func (u *UI) taskControls(gtx C, p *project, s shown) []W {
+	mark := func(name, kind string, fg colorNRGBA, on bool, act func()) W {
+		btn := u.clicks.of("task/" + name + "/" + p.path + "/" + p.selected)
+		if u.clicked(gtx, btn) {
+			p.resolveErr = ""
+			act()
+		}
+		return func(gtx C) D {
+			c := fg
+			if fg == u.p.Faint && (on || btn.Hovered()) {
+				c = u.p.Text // a quiet mark, as a window's are
+			}
+			return u.pressable(gtx, btn, on, 4, inset(3, 3, u.icon(kind, 13, c)))
+		}
+	}
+	c := s.c
+	switch state := s.state(p); {
+	case state == "working" || state == "waiting for you":
+		return []W{mark("stop", "stop", u.p.Fail, false, func() {
+			if s.live && p.run != nil {
+				p.run.Stop()
+				return
+			}
+			if c != nil {
+				if err := flow.Stop(c.Change.Dir, u.person()); err != nil {
+					p.resolveErr = err.Error()
+				}
+			}
+		})}
+	case state == "stopped" && c != nil:
+		closing := p.closing == c.Change.Dir
+		return []W{
+			mark("resume", "play", u.p.Accent, false, func() {
+				p.closing = ""
+				if err := u.resume(p, c); err != nil {
+					p.resolveErr = err.Error()
+				}
+			}),
+			mark("close", "close-task", u.p.Faint, closing, func() {
+				if closing {
+					p.closing = ""
+					return
+				}
+				p.closing = c.Change.Dir
+				p.closeWhy.SetText("")
+			}),
+		}
+	}
+	return nil
+}

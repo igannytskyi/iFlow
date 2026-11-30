@@ -101,6 +101,17 @@ func (u *UI) hairline(gtx C) D {
 	return D{Size: size}
 }
 
+// rule is a short upright hairline between groups of controls in a row.
+func rule(c color.NRGBA) W {
+	return func(gtx C) D {
+		size := image.Pt(max(gtx.Dp(1), 1), gtx.Dp(14))
+		return layout.Inset{Left: 4, Right: 4}.Layout(gtx, func(gtx C) D {
+			paint.FillShape(gtx.Ops, c, clip.Rect{Max: size}.Op())
+			return D{Size: size}
+		})
+	}
+}
+
 // dot is a small filled circle.
 func dot(c color.NRGBA, d unit.Dp) W {
 	return func(gtx C) D {
