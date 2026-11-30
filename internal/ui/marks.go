@@ -38,6 +38,9 @@ func (u *UI) step(p *project, s shown, n int) W {
 		btn := u.clicks.of(fmt.Sprintf("graph/%s/%d", p.path, n))
 		if u.clicked(gtx, btn) {
 			p.area = n
+			if s.live {
+				p.lookedAway = s.v.Question
+			}
 		}
 		status := s.status[n]
 		chosen := u.phaseOf(p, s) == n

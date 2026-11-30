@@ -4,10 +4,12 @@ package main
 import (
 	"context"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/igannytskyi/iflow/internal/cli"
 	"github.com/igannytskyi/iflow/internal/ui"
@@ -19,6 +21,7 @@ func main() {
 		// Opened as an app — a double click, the Dock — the program is the
 		// window: an app is started with nothing to say what to run.
 		args = []string{"desk"}
+		usePersonsPath()
 	}
 	if len(args) > 0 && args[0] == "desk" {
 		// A window needs the main thread on some platforms, so the program
@@ -47,4 +50,20 @@ func inAppBundle() bool {
 	dir := filepath.Dir(exe)
 	return filepath.Base(dir) == "MacOS" && filepath.Base(filepath.Dir(dir)) == "Contents" &&
 		strings.HasSuffix(filepath.Dir(filepath.Dir(dir)), ".app")
+}
+
+// usePersonsPath gives the program the PATH the person's shell gives what
+// they run in a terminal. An app is started by the system with a bare one,
+// without the tools — go, git, a test runner — the work is checked with.
+func usePersonsPath() {
+	shell := os.Getenv("SHELL")
+	if shell == "" {
+		shell = "/bin/zsh"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, shell, "-l", "-c", `printf %s "$PATH"`).Output()
+	if path := strings.TrimSpace(string(out)); err == nil && path != "" {
+		os.Setenv("PATH", path)
+	}
 }

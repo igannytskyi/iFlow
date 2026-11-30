@@ -105,7 +105,7 @@ func (r *Run) assure(ctx context.Context) error {
 	var refusal string
 	if len(byPerson) > 0 {
 		ev := r.id("EV", len(r.units), 2)
-		question := "Does the change do what only you can judge? Read it — the candidates' files under Execution — and accept if each of these holds, or send it back saying which does not:\n\n" + strings.Join(byPerson, "\n")
+		question := "Does the change do what only you can judge? Read the whole change — All files changed — and accept if each of these holds, or send it back saying which does not:\n\n" + strings.Join(byPerson, "\n")
 		if w := r.widenedSaid(); w != "" {
 			question += "\n\nWhere the plan's division was found wrong, units changed beyond it, within the specification's scope:\n\n" + w
 		}

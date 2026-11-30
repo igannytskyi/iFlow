@@ -12,7 +12,6 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
-	"gioui.org/unit"
 
 	"github.com/igannytskyi/iflow/internal/workspace"
 )
@@ -330,9 +329,15 @@ func (u *UI) taskWindows(gtx C, p *project, s shown) D {
 		ws.openHanded(p.handedView)
 		p.handedView = ""
 	}
-	if q := s.v.Question; s.live && q != "" && p.openedFor != q && u.phaseOf(p, s) == 1 {
+	// What a question asks the person to read opens with it, once: the
+	// specification, or, for the finished change, the whole of its diff.
+	if q := s.v.Question; s.live && q != "" && p.openedFor != q {
 		p.openedFor = q
-		if it := itemOf(s.c, "Specification"); it != nil {
+		kind := "Specification"
+		if assuring(s) {
+			kind = "Diff"
+		}
+		if it := itemOf(s.c, kind); it != nil {
 			ws.openArtifact(it)
 		}
 	}
@@ -395,7 +400,7 @@ func (u *UI) tileLayout(gtx C, p *project, s shown, ws *windows, t *tile, origin
 	h := gtx.Dp(paneGap)
 	first := int(float32(total-h) * t.ratio)
 	if t.fit && !horizontal && t.a.win != nil && t.a.win.kind == winProgress {
-		first = min(gtx.Dp(u.fitHeight(p, s)), total-h)
+		first = min(u.fitHeight(gtx, p, s), total-h)
 	}
 	second := total - h - first
 	size := func(n int) image.Point {
@@ -633,19 +638,26 @@ func (u *UI) winBody(gtx C, p *project, s shown, ws *windows, w *window) D {
 // fitHeight is how tall the progress is, fitted to what it shows: its line
 // of steps, and under it what the task waits on the person for, the closing
 // they write, and what refused what they did.
-func (u *UI) fitHeight(p *project, s shown) unit.Dp {
-	h := unit.Dp(36)
+func (u *UI) fitHeight(gtx C, p *project, s shown) int {
+	h := gtx.Dp(36)
+	// What it asks to have judged is measured at the window's width, as
+	// many lines as it takes.
+	body := gtx
+	body.Constraints = layout.Constraints{Max: image.Pt(max(0, gtx.Constraints.Max.X-gtx.Dp(22)), gtx.Constraints.Max.Y)}
 	if s.live && s.v.Question != "" {
-		h += 64
+		h += gtx.Dp(36)
+		for _, w := range u.judged(s) {
+			h += recordOp(body, w).dims.Size.Y + gtx.Dp(6) // measured, never drawn
+		}
 	}
 	if c := s.c; c != nil && p.closing == c.Change.Dir {
-		h += 44
+		h += gtx.Dp(44)
 		if len(supersedersOf(p, c)) > 0 {
-			h += 34
+			h += gtx.Dp(34)
 		}
 	}
 	if p.resolveErr != "" {
-		h += 26
+		h += gtx.Dp(26)
 	}
 	return h
 }

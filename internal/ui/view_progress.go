@@ -21,7 +21,9 @@ func (u *UI) costRows(p *project, s shown) []W { return u.statsRows(p, s, true) 
 // person in, or else the one chosen — which follows the task while the
 // person has not chosen another.
 func (u *UI) phaseOf(p *project, s shown) int {
-	if s.live && s.v.Question != "" {
+	// The phase that asks is shown, until the person chooses another while
+	// it asks.
+	if s.live && s.v.Question != "" && p.lookedAway != s.v.Question {
 		n := 1 // the question is the specification's, unless a phase after it asks
 		for a := 2; a <= 6; a++ {
 			if s.status[a] == flow.Waiting {
