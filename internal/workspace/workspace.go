@@ -250,6 +250,11 @@ func Build(c *artifact.Change) *Change {
 				"Evidence still valid", v.StillValid, "Entered at", v.EnteredAt, "Invalidated by this entry", v.Invalidated, "Re-established before next", v.Reestablished))
 		}
 	}
+	if d := m.Execution; d != nil && len(d.Candidates) > 0 {
+		// The whole change's diff, derived when its window reads the
+		// change's folder; it cites no object of the method.
+		add("Diff", "All files changed", artifact.Landing, nil)
+	}
 	wc.Costs, _ = artifact.Costs(c.Dir)
 	wc.Spent = artifact.Total(wc.Costs)
 	for i, k := range wc.Costs {

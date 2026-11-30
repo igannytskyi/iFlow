@@ -10,6 +10,7 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 
+	"github.com/igannytskyi/iflow/internal/artifact"
 	"github.com/igannytskyi/iflow/internal/harness"
 	"github.com/igannytskyi/iflow/internal/protocol"
 	"github.com/igannytskyi/iflow/internal/service"
@@ -124,31 +125,7 @@ func (u *UI) diffOf(c *workspace.Change, unit string) []W {
 	if len(files) == 0 {
 		return []W{u.text(sizeSmall, u.p.Faint, cand+" changed no file.")}
 	}
-	var out []W
-	for _, f := range files {
-		head := []W{u.mono(sizeSmall, u.p.Text, f.Path)}
-		switch {
-		case f.Unrecorded:
-			head = append(head, u.text(sizeSmall, u.p.Faint, "how it stood before is not known"))
-		default:
-			if f.New {
-				head = append(head, u.chip(u.p.OKSoft, u.p.OK, "new"))
-			}
-			head = append(head, u.text(sizeSmall, u.p.OK, fmt.Sprintf("+%d", f.Added)), u.text(sizeSmall, u.p.Fail, fmt.Sprintf("−%d", f.Removed)))
-		}
-		out = append(out, row(8, head...))
-		var lines []W
-		for _, l := range strings.Split(strings.TrimRight(f.Unified, "\n"), "\n") {
-			if l == "" || strings.HasPrefix(l, "---") || strings.HasPrefix(l, "+++") {
-				continue
-			}
-			lines = append(lines, u.diffLine(l))
-		}
-		if len(lines) > 0 {
-			out = append(out, column(0, lines...))
-		}
-	}
-	return out
+	return u.filesDiff(files)
 }
 
 // diffLine is one line of a unified diff, coloured by what it is, in the
@@ -182,3 +159,82 @@ func (u *UI) diffColors(l string) (bg, fg colorNRGBA) {
 	}
 	return colorNRGBA{}, u.p.Text
 }
+
+type changeDiffRead struct {
+	files []protocol.FileDiff
+	err   error
+}
+
+// filesDiff is the one rendering of a list of file diffs, shared by the
+// unit's diff and the change's whole diff: each path's heading, a new chip
+// and the counts beside it, and the coloured unified lines beneath.
+func (u *UI) filesDiff(files []protocol.FileDiff) []W {
+	var out []W
+	for _, f := range files {
+		head := []W{u.mono(sizeSmall, u.p.Text, f.Path)}
+		switch {
+		case f.Unrecorded:
+			head = append(head, u.text(sizeSmall, u.p.Faint, "how it stood before is not known"))
+		default:
+			if f.New {
+				head = append(head, u.chip(u.p.OKSoft, u.p.OK, "new"))
+			}
+			head = append(head, u.text(sizeSmall, u.p.OK, fmt.Sprintf("+%d", f.Added)), u.text(sizeSmall, u.p.Fail, fmt.Sprintf("−%d", f.Removed)))
+		}
+		out = append(out, row(8, head...))
+		var lines []W
+		for _, l := range strings.Split(strings.TrimRight(f.Unified, "\n"), "\n") {
+			if l == "" || strings.HasPrefix(l, "---") || strings.HasPrefix(l, "+++") {
+				continue
+			}
+			lines = append(lines, u.diffLine(l))
+		}
+		if len(lines) > 0 {
+			out = append(out, column(0, lines...))
+		}
+	}
+	return out
+}
+
+// diffOfAll draws the change's whole diff, reading its candidates' files
+// once per change folder, candidate set and landing state.
+func (u *UI) diffOfAll(c *workspace.Change) []W {
+	if c == nil {
+		return []W{u.text(sizeSmall, u.p.Faint, "Nothing is written yet.")}
+	}
+	var ids []string
+	for _, it := range c.Items {
+		if it.Kind == "Candidate" {
+			ids = append(ids, it.ID)
+		}
+	}
+	state := "unlanded"
+	if c.Change.Has(artifact.Landing) {
+		state = "landed"
+	}
+	key := "diffall|" + c.Change.Dir + "|" + strings.Join(ids, ",") + "|" + state
+	r := memo(u.docs, key, func() changeDiffRead {
+		f, err := service.ChangeDiff(c.Change.Dir)
+		return changeDiffRead{files: f, err: err}
+	})
+	if msg := changeDiffMessage(r.files, r.err); msg != "" {
+		return []W{u.text(sizeSmall, u.p.Faint, msg)}
+	}
+	return u.filesDiff(r.files)
+}
+
+// changeDiffMessage is the one faint line a whole diff that draws no files
+// is shown as, or "" where the files are drawn.
+func changeDiffMessage(files []protocol.FileDiff, err error) string {
+	switch {
+	case err != nil:
+		return changeDiffUnread
+	case len(files) == 0:
+		return changeChangedNoFile
+	}
+	return ""
+}
+
+var changeDiffUnread = "The change's diff could not be read."
+
+var changeChangedNoFile = "The change changed no file."
