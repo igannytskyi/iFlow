@@ -104,7 +104,7 @@ func TestArtifactsOpenInAWindowOfTheirOwn(t *testing.T) {
 		}
 		return out
 	}
-	if got := kinds(); !slices.Equal(got, []winKind{winPhase, winWork, winCosts}) {
+	if got := kinds(); !slices.Equal(got, []winKind{winProgress, winPhase, winWork, winCosts}) {
 		t.Fatalf("a task opens in windows %v", got)
 	}
 	items := c.InArea(1)
@@ -139,11 +139,11 @@ func TestArtifactsOpenInAWindowOfTheirOwn(t *testing.T) {
 	}
 	press(art, "max")
 	press(art, "right")
-	if len(ws.root.leaves()) != 5 {
+	if len(ws.root.leaves()) != 6 {
 		t.Errorf("split right made %d windows", len(ws.root.leaves()))
 	}
 	press(art, "close")
-	if slices.Contains(ws.root.leaves(), art) || len(ws.root.leaves()) != 4 {
+	if slices.Contains(ws.root.leaves(), art) || len(ws.root.leaves()) != 5 {
 		t.Errorf("close left %v", kinds())
 	}
 }
