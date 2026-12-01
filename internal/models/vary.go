@@ -106,6 +106,13 @@ func vary(cfg *flow.Config, v protocol.RunVary) error {
 	default:
 		return fmt.Errorf("division %s: units, or whole — one tests unit and one code unit", v.Division)
 	}
+	switch v.Spec {
+	case "":
+	case "short", "full":
+		cfg.FullSpec = v.Spec == "full"
+	default:
+		return fmt.Errorf("spec %s: short, or full", v.Spec)
+	}
 	switch v.Repeat {
 	case "":
 	case "once", "twice":

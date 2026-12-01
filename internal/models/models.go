@@ -42,6 +42,10 @@ type Config struct {
 	// service at every change it starts.
 	BudgetUSD    float64 `json:"budget_usd,omitempty"`
 	ReviewRounds int     `json:"review_rounds,omitempty"`
+	// Spec is the form a specification is written in: "short", where it is
+	// not set — what changes and how it is judged — or "full", the product
+	// requirements, design and request for comments together.
+	Spec string `json:"spec,omitempty"`
 }
 
 // Roles is one value for each kind of work.
@@ -212,6 +216,9 @@ func (m Config) Flow(base flow.Config) (flow.Config, string) {
 	}
 	if m.ReviewRounds > 0 && base.ReviewRounds == 0 {
 		base.ReviewRounds = m.ReviewRounds
+	}
+	if m.Spec == "full" {
+		base.FullSpec = true
 	}
 	roles := m.Roles
 	if all := os.Getenv("IFLOW_MODEL"); all != "" {
