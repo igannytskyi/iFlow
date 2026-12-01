@@ -60,37 +60,55 @@ func TestTheBenchVariesWhatItSays(t *testing.T) {
 }
 
 // A task at a commit is laid from the repository as it stood then: its
-// tracked files, and nothing written since.
+// tracked files and its history to there, on main, with no remote — and
+// nothing written since.
 func TestATaskAtACommitIsLaidAsItStood(t *testing.T) {
 	src := t.TempDir()
-	git := func(args ...string) {
+	git := func(dir string, args ...string) string {
 		t.Helper()
-		cmd := exec.Command("git", append([]string{"-C", src, "-c", "user.name=t", "-c", "user.email=t@localhost"}, args...)...)
-		if out, err := cmd.CombinedOutput(); err != nil {
+		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@localhost"}, args...)...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
 			t.Fatalf("git %v: %v\n%s", args, err, out)
 		}
+		return strings.TrimSpace(string(out))
 	}
-	git("init", "-q")
-	if err := os.WriteFile(filepath.Join(src, "a.go"), []byte("package a\n"), 0o644); err != nil {
-		t.Fatal(err)
+	write := func(name string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(src, name), []byte("package a\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
-	git("add", "-A")
-	git("commit", "-qm", "one")
-	out, err := exec.Command("git", "-C", src, "rev-parse", "HEAD").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(src, "later.go"), []byte("package a\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	git(src, "init", "-q")
+	write("a.go")
+	git(src, "add", "-A")
+	git(src, "commit", "-qm", "one")
+	one := git(src, "rev-parse", "HEAD")
+	write("b.go")
+	git(src, "add", "-A")
+	git(src, "commit", "-qm", "two")
+	two := git(src, "rev-parse", "HEAD")
+	write("c.go")
+	git(src, "add", "-A")
+	git(src, "commit", "-qm", "three")
+	write("later.go")
+
 	repo := filepath.Join(t.TempDir(), "repo")
-	if err := lay(src, repo, strings.TrimSpace(string(out))); err != nil {
+	if err := lay(src, repo, two); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(repo, "a.go")); err != nil {
-		t.Error("the file of the commit was not laid")
+	for name, want := range map[string]bool{"a.go": true, "b.go": true, "c.go": false, "later.go": false} {
+		if _, err := os.Stat(filepath.Join(repo, name)); (err == nil) != want {
+			t.Errorf("%s laid: %v, want %v", name, err == nil, want)
+		}
 	}
-	if _, err := os.Stat(filepath.Join(repo, "later.go")); err == nil {
-		t.Error("a file written after the commit was laid")
+	if git(repo, "rev-parse", "HEAD") != two || git(repo, "rev-parse", "--abbrev-ref", "HEAD") != "main" {
+		t.Error("the copy is not on main at the commit")
+	}
+	if err := exec.Command("git", "-C", repo, "cat-file", "-e", one+"^{commit}").Run(); err != nil {
+		t.Error("the history before the commit was not laid")
+	}
+	if git(repo, "remote") != "" {
+		t.Error("the copy keeps a remote to the repository it was copied from")
 	}
 }

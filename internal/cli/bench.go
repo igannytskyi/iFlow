@@ -460,7 +460,11 @@ func clipLine(s string, n int) string {
 }
 
 // lay puts the estate at repo: a copy of the folder, or, for a commit, the
-// repository at estate as it stood at that commit, its tracked files only.
+// repository at estate as it stood at that commit, with its history to
+// there, as a person's repository has it — tests may read the history, and
+// one that reads it passes in the person's repository and must here. The
+// copy is on branch main and has no remote: nothing a task does reaches the
+// repository it was copied from.
 func lay(estate, repo, commit string) error {
 	if commit == "" {
 		if out, err := exec.Command("cp", "-R", estate, repo).CombinedOutput(); err != nil {
@@ -468,23 +472,14 @@ func lay(estate, repo, commit string) error {
 		}
 		return nil
 	}
-	if err := os.MkdirAll(repo, 0o755); err != nil {
-		return err
+	for _, args := range [][]string{
+		{"clone", "-q", "--no-checkout", estate, repo},
+		{"-C", repo, "checkout", "-q", "-B", "main", commit},
+		{"-C", repo, "remote", "remove", "origin"},
+	} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			return fmt.Errorf("the estate at %s could not be laid: git %s: %s", commit, strings.Join(args, " "), strings.TrimSpace(string(out)))
+		}
 	}
-	archive := exec.Command("git", "-C", estate, "archive", "--format=tar", commit)
-	untar := exec.Command("tar", "-x", "-C", repo)
-	pipe, err := archive.StdoutPipe()
-	if err != nil {
-		return err
-	}
-	untar.Stdin = pipe
-	var stderr strings.Builder
-	archive.Stderr = &stderr
-	if err := untar.Start(); err != nil {
-		return err
-	}
-	if err := archive.Run(); err != nil {
-		return fmt.Errorf("the estate at %s could not be read: %s", commit, strings.TrimSpace(stderr.String()))
-	}
-	return untar.Wait()
+	return nil
 }
