@@ -2,7 +2,6 @@ package ui
 
 import (
 	"context"
-	"github.com/igannytskyi/iflow/internal/notify"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +10,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/igannytskyi/iflow/internal/notify"
 
 	"image"
 
@@ -63,6 +64,9 @@ type UI struct {
 	runOf      map[string]*project
 	rebuild    func() (flow.Config, string)
 	modelsNote string
+	// openList is the role whose model list is open in the Settings, "" for
+	// none, so that at most one list is drawn in a frame.
+	openList   string
 	settings   *settings
 	projects   []*project
 	cur        *project
@@ -280,6 +284,7 @@ func (u *UI) shortcut(e key.Event) bool {
 		}
 		if u.preferring {
 			u.preferring = false
+			u.openList = ""
 			return true
 		}
 		return false
