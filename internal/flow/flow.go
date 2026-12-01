@@ -485,11 +485,23 @@ func (r *Run) Start(ctx context.Context) error {
 			r.say(i+1, r.id("INT"), "%v", err)
 		}
 		if err != nil {
+			r.halted(i + 1)
 			r.stopped(i+1, err)
 			return err
 		}
 	}
 	return nil
+}
+
+// halted marks the area a run ended in, short of its end, as stopped:
+// whatever it was doing when it was stopped or failed, it does no longer,
+// and is never shown at work.
+func (r *Run) halted(area int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if s := r.areas[area]; s == Working || s == Waiting {
+		r.areas[area] = Failed
+	}
 }
 
 // ErrHolds is a run that found what was asked true already: its tests,
