@@ -1287,6 +1287,11 @@ func TestARunStoppedWhilePlanningStops(t *testing.T) {
 	if c.Meta.Plan != nil || c.Meta.Admission != nil {
 		t.Error("a plan was made in the planner's place, though the run was stopped")
 	}
+	// Nothing is shown at work once it stopped: the area it stopped in
+	// says so.
+	if a := run.View().Areas; a[2] != Failed || slices.Contains(a[:], Working) {
+		t.Errorf("a stopped run's areas stand as %v", a)
+	}
 }
 
 // A configuration that leaves out the estate and the gate carries a task
