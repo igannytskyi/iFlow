@@ -121,6 +121,8 @@ type RunVary struct {
 	Division string `json:"division,omitempty"`
 	// Repeat is how often the landing repeats the tests: "once" or "twice".
 	Repeat string `json:"repeat,omitempty"`
+	// Spec is the form the specification is written in: "short" or "full".
+	Spec string `json:"spec,omitempty"`
 	// Record is a file every answer of a model is recorded to; Replay one
 	// every answer is replayed from, no model asked.
 	Record string `json:"record,omitempty"`

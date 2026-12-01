@@ -83,6 +83,11 @@ type Config struct {
 	// its size: what the bench sets against dividing it, to learn which
 	// lands more often.
 	Whole bool
+	// FullSpec has the author write the specification in its full form —
+	// a product requirements document, a design document and a request for
+	// comments together — rather than the short form: what changes and how
+	// it is judged, the design left to the plan.
+	FullSpec bool
 }
 
 func (c Config) reviewer() model.Model { return orModel(c.Reviewer, c.Model) }

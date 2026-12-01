@@ -55,9 +55,28 @@ type draft struct {
 	}] `json:"termination"`
 }
 
-const intentSystem = `You state a change to software so that it can be carried out and judged without its author. You answer with one JSON object and nothing else.
+// The author's instructions are one head, one form of the document, and one
+// set of rules. The short form is the default: what changes and how it is
+// judged, and no more — the design is the plan's. The full form, a product
+// requirements document, a design document and a request for comments
+// together, is kept for a run that asks for it (Config.FullSpec), as
+// docs/method/specification.md describes both.
+const (
+	intentHead = `You state a change to software so that it can be carried out and judged without its author. You answer with one JSON object and nothing else.
 
-The specification you write is the whole specification of the change, as the best engineering organisations write one — a product requirements document, a design document and a request for comments together. A person reads it before accepting it; agents who never talk to that person build from it, each seeing only its part. Leave nothing to be guessed. In "document":
+`
+	shortDocument = `The specification is short: what changes, and how it is judged — as little as leaves nothing to guess, and not a word more. How the code does it is the plan's, written by a planner who reads the code: never describe types, fields, functions or tests here. A person reads every word before accepting it and agents build from it; each sentence you add is one more for them to read, and one more that can contradict another. In "document", only these keys, each point one sentence:
+- "summary": two to four sentences — what changes, for whom, and why.
+- "flows": points — how a person uses it, one per path: the ordinary one first, then each alternative that matters.
+- "requirements": points — the functional requirements, one testable statement each; numbered FR-1, FR-2… in order; as few as state the change whole.
+- "edge_cases": points — only the cases this change makes possible, each with what happens.
+- "non_goals": points — only what a reader would otherwise expect the change to do; often none.
+- "open_questions": points — only what the person who asked must decide; never guess at these.
+Leave every other key of "document" out. A task said in a sentence is a short specification: the whole document is a page at most.
+"prose" is one sentence summing it up.
+
+`
+	fullDocument = `The specification you write is the whole specification of the change, as the best engineering organisations write one — a product requirements document, a design document and a request for comments together. A person reads it before accepting it; agents who never talk to that person build from it, each seeing only its part. Leave nothing to be guessed. In "document":
 - "summary": one paragraph — what changes, for whom, and why, readable alone.
 - "context": the problem and its motivation, and what exists now in the estate.
 - "goals", "non_goals": points — what the change achieves; what could reasonably have been a goal and deliberately is not.
@@ -82,7 +101,8 @@ The specification you write is the whole specification of the change, as the bes
 - "open_questions": points — only what the person who asked must decide; never guess at these, and never leave the design vague instead of asking.
 "prose" is one sentence summing it up.
 
-Rules you must follow:
+`
+	intentRules = `Rules you must follow:
 - A criterion is in the vocabulary of the intent, never of the implementation: "when these conditions hold, then this observable fact holds". It never names a file, function or line.
 - Each criterion is decided the cheapest way that truly decides it, and judges the behaviour where a person meets it — through the estate's own entry point (its HTTP server, its command, its public API) — so that what is built is reachable, not only a part working alone. Where tests through an entry point the estate already has can observe it, "procedure": "machine". Where what must hold is how something looks or reads to a person — a colour, a layout, a wording — and no test the estate has, or that one unit could write against what exists, observes it, "procedure": "human": the person affirms it on the finished change, and no test is written for it. Never ask for test machinery the estate does not have. Mark "plan": "required" for a criterion about new or changed behaviour, "not-required" for "nothing else moves".
 - Always include a last criterion that nothing else in the estate moves: the whole existing suite stands as it did. It is always "procedure": "machine", decided by the existing tests.
@@ -97,6 +117,22 @@ Rules you must follow:
 - "slug" is a few lowercase words joined by hyphens.
 
 The JSON object has exactly these keys: slug, name, statement, class, prose, document (the keys above), later, criteria (criterion, when, then, plan, threshold, judged_by_new_tests, procedure), scope, new_tests, existing_tests, termination (condition, action: stop or escalate).`
+)
+
+// intentSystem is the author's instructions in the short form, and
+// intentSystemFull in the full.
+const (
+	intentSystem     = intentHead + shortDocument + intentRules
+	intentSystemFull = intentHead + fullDocument + intentRules
+)
+
+// authorSystem is the author's instructions in the form the run writes.
+func (r *Run) authorSystem() string {
+	if r.cfg.FullSpec {
+		return intentSystemFull
+	}
+	return intentSystem
+}
 
 // overview is what a model is shown of the estate to state a change: every
 // source file and the names it defines, where the words of the task land,
@@ -322,7 +358,11 @@ func (r *Run) specified(ctx context.Context, prompt, feedback string) (draft, er
 			break
 		}
 		spec := r.specText()
-		v, err := r.reviewed(ctx, 1, "specification", specReviewSystem,
+		system := specReviewSystem
+		if r.cfg.FullSpec {
+			system = specReviewSystemFull
+		}
+		v, err := r.reviewed(ctx, 1, "specification", system,
 			"# The specification\n\n"+spec+"\n# The estate, as names — no code\n\n"+r.cfg.Estate.Repo(r.repo).Map(r.cfg.packBudget()/4), round)
 		if err != nil {
 			r.say(1, "", "the review could not be had: %v", err)
@@ -366,8 +406,8 @@ func (r *Run) drafted(ctx context.Context, prompt, feedback string, from *draft)
 			d = base.clone()
 		}
 		began := time.Now()
-		kept, handed := r.handed("author", intentSystem, prompt+feedback+note)
-		answer, u, turns, err := r.study(model.Within(ctx, "author"), 1, r.cfg.Model, intentSystem, prompt+feedback+note, &d, nil, mending(afterReview, base != nil))
+		kept, handed := r.handed("author", r.authorSystem(), prompt+feedback+note)
+		answer, u, turns, err := r.study(model.Within(ctx, "author"), 1, r.cfg.Model, r.authorSystem(), prompt+feedback+note, &d, nil, mending(afterReview, base != nil))
 		r.spend(u)
 		r.cost(artifact.Cost{Area: 1, What: attempted("the specification", afterReview, attempt),
 			Actor: r.cfg.Model.Name(), Turns: turns, Handed: handed, Kept: kept}, u, time.Since(began))
@@ -383,6 +423,9 @@ func (r *Run) drafted(ctx context.Context, prompt, feedback string, from *draft)
 		base = &d
 		whole := d.json() // the draft as it now stands, mends laid over it
 		breaks := d.problems()
+		if r.cfg.FullSpec && (len(d.Document.Interfaces) == 0 || len(d.Document.Components) == 0) {
+			breaks = append(breaks, "it does not design the change: interfaces or components are empty")
+		}
 		if why := strings.Join(breaks, "; "); why != "" {
 			// The author is handed what it wrote and every way it breaks, to
 			// mend those and keep the rest: asked afresh, it would write
@@ -500,8 +543,8 @@ func (d draft) problems() []string {
 	if len(d.Scope) == 0 {
 		out = append(out, "it names no scope")
 	}
-	if d.Document.Summary == "" || len(d.Document.Flows) == 0 || len(d.Document.Requirements) == 0 || len(d.Document.Interfaces) == 0 || len(d.Document.Components) == 0 {
-		out = append(out, "it does not specify the change: summary, flows, requirements, interfaces or components are empty")
+	if d.Document.Summary == "" || len(d.Document.Flows) == 0 || len(d.Document.Requirements) == 0 {
+		out = append(out, "it does not specify the change: summary, flows or requirements are empty")
 	}
 	if !meta.Allowed("Class", d.Class) {
 		out = append(out, "class "+d.Class+" is not one of C1P, C1T, C2, C3, C4, C5")

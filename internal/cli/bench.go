@@ -65,6 +65,8 @@ type benchResult struct {
 	// the tape a replayed run answered from instead.
 	Tape     string `json:"tape,omitempty"`
 	Replayed string `json:"replayed,omitempty"`
+	// Docs is what its specification and plan came to.
+	Docs *docStats `json:"docs,omitempty"`
 }
 
 // tapeRun is what a run of the bench was made with, kept beside its tapes,
@@ -117,7 +119,7 @@ func (app *App) Bench(ctx context.Context, args []string) int {
 				}
 			}
 		default:
-			fmt.Fprintln(app.Out, "usage: iflow bench [--suite file] [--only a,b] [--set review=1,attempts=1,repeat=once] [--label name] [--parallel n] [--replay <tapes>] [--keep]")
+			fmt.Fprintln(app.Out, "usage: iflow bench [--suite file] [--only a,b] [--set review=1,attempts=1,repeat=once,spec=full] [--label name] [--parallel n] [--replay <tapes>] [--keep]")
 			return Misused
 		}
 	}
@@ -231,6 +233,10 @@ func (app *App) Bench(ctx context.Context, args []string) int {
 			}
 			r := results[i]
 			fmt.Fprintf(app.Out, "  %-18s %-8s %-6v $%.3f  %7d in  %6d out  %4.0fs  %s\n", r.Task, r.Outcome, r.OK, r.USD, r.In, r.Out, r.Seconds, clipLine(r.Why, 90))
+			if d := r.Docs; d != nil {
+				fmt.Fprintf(app.Out, "  %-18s spec %d words, written %d (%d after review, %d blocking of %d found) in %.0fs; plan written %d (%d after review, %d blocking of %d) in %.0fs\n",
+					"", d.SpecWords, d.SpecWrites, d.SpecMends, d.SpecBlocking, d.SpecFindings, d.Seconds[1], d.PlanWrites, d.PlanMends, d.PlanBlocking, d.PlanFindings, d.Seconds[2])
+			}
 			if r.Kept != "" {
 				fmt.Fprintf(app.Out, "  %-18s kept at %s\n", "", r.Kept)
 			}
@@ -293,13 +299,18 @@ func varyOf(set map[string]string) (protocol.RunVary, error) {
 				err = fmt.Errorf("division=%s: units, or whole — one tests unit and one code unit", val)
 			}
 			v.Division = val
+		case "spec":
+			if val != "short" && val != "full" {
+				err = fmt.Errorf("spec=%s: short, or full — the product requirements, design and request for comments together", val)
+			}
+			v.Spec = val
 		case "repeat":
 			if val != "once" && val != "twice" {
 				err = fmt.Errorf("repeat=%s: once or twice", val)
 			}
 			v.Repeat = val
 		default:
-			err = fmt.Errorf("--set %s: not something the bench varies (review, attempts, repeat, division, author, reviewer, planner, executor, stronger)", k)
+			err = fmt.Errorf("--set %s: not something the bench varies (review, attempts, repeat, division, spec, author, reviewer, planner, executor, stronger)", k)
 		}
 		if err != nil {
 			return v, err
@@ -379,6 +390,10 @@ func benchOne(ctx context.Context, c *service.Client, follow func(run string) <-
 	res.USD, res.In, res.Out = s.Spent.CostUSD, s.Spent.Input+s.Spent.CacheRead+s.Spent.CacheWrite, s.Spent.Output
 	if b, err := os.ReadFile(filepath.Join(s.Dir, "costs.jsonl")); err == nil {
 		res.Calls = strings.Count(string(b), "\n")
+	}
+	if s.Dir != "" {
+		d := docStatsOf(s.Dir)
+		res.Docs = &d
 	}
 	switch s.Outcome {
 	case protocol.EndLanded:

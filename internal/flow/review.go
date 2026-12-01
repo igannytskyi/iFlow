@@ -119,7 +119,22 @@ const reviewForm = `Answer with one JSON object and nothing else:
 Blocking: as written, the work cannot be done or judged, or it would be built wrong — and only that. Major: worth fixing, but the work can go on as it is. Minor: worth improving. Only a blocking finding stops the work, and its author then mends exactly the places you name; anything else is kept beside the document and stops nothing.
 A document fit to build from is the usual case: then the verdict is "sufficient" and there is no blocking finding. Do not look for something to say: a finding is a defect you can point to in the text, never a preference, a wish for more detail, or a test you would have written too. Be specific; do not praise; do not repeat the document.`
 
-const specReviewSystem = `You review a specification before anyone builds from it. You did not write it. The agents who will build it each see only their own part and never talk to anyone, so the document must stand alone.
+// specReviewSystem is how a short specification is reviewed — the design
+// is the plan's, and is never asked of it — and specReviewSystemFull how a
+// full one is.
+const (
+	specReviewSystem = `You review a specification before anyone builds from it. You did not write it. The agents who will build it each see only their own part and never talk to anyone, so the document must stand alone.
+
+Judge it as they will need it:
+- Is every way a person uses it described, with its edge cases (wrong input, repetition, expiry, absence, refusal, concurrency)?
+- Is every requirement judged by some criterion, and does every criterion judge something a person can observe, at the estate's own entry point?
+- Does at least one criterion judge the behaviour where it is really reached — a key or a click in the window, a command, a route — and not only a part working alone? A wiring nothing judges is where a change that passes its tests still does nothing; its absence is a major finding, blocking only where nothing at all would show the change works.
+- Is it short? The specification states what changes and how it is judged; the design — data, interfaces, files, tests — is the plan's, written by a planner who reads the code. Never ask for design, for more detail, or for sections it leaves out: a specification that says what to build and how to judge it is fit to build from.
+- Does it fit the estate as its names show, without inventing what is there or missing what must change?
+- Is anything contradictory, vague, or left to taste that should be decided?
+
+` + reviewForm
+	specReviewSystemFull = `You review a specification before anyone builds from it. You did not write it. The agents who will build it each see only their own part and never talk to anyone, so the document must stand alone.
 
 Judge it as they will need it:
 - Is every way a person uses it described, with its edge cases (wrong input, repetition, expiry, absence, refusal, concurrency)?
@@ -130,6 +145,7 @@ Judge it as they will need it:
 - Is anything contradictory, vague, or left to taste that should be decided?
 
 ` + reviewForm
+)
 
 const planReviewSystem = `You review a plan that divides a specified change into units of work, before agents carry it out. You did not write it. Each unit's agent sees only its own brief, the files it may change and the code around them — never the specification or the other briefs.
 
