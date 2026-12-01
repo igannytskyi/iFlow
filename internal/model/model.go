@@ -298,29 +298,54 @@ func (o OpenAI) Chat(ctx context.Context, msgs []Message, tools []Tool) (Message
 	return o.chat(ctx, msgs, tools, nil)
 }
 
+// chat sends a conversation and returns the model's turn. A turn whose
+// thinking took the whole of MaxTokens, leaving not a word of answer, is
+// asked once more of the same model thinking little: asked the same way,
+// it would think to the same end, and every caller would wait minutes for
+// nothing.
 func (o OpenAI) chat(ctx context.Context, msgs []Message, tools []Tool, format map[string]any) (Message, Usage, error) {
+	m, u, finish, err := o.once(ctx, msgs, tools, format)
+	if err != nil || !thoughtOut(m, finish) || o.Effort == "low" {
+		return m, u, err
+	}
+	less := o
+	less.Effort = "low"
+	m2, u2, _, err := less.once(ctx, msgs, tools, format)
+	return m2, u.Add(u2), err
+}
+
+// thoughtOut says whether a turn ended at its length with nothing said and
+// nothing called: all of it went on thinking.
+func thoughtOut(m Message, finish string) bool {
+	return finish == "length" && strings.TrimSpace(m.Content) == "" && len(m.ToolCalls) == 0
+}
+
+// once sends a conversation once: the model's turn, what it cost, and why
+// it ended, as the server says.
+func (o OpenAI) once(ctx context.Context, msgs []Message, tools []Tool, format map[string]any) (Message, Usage, string, error) {
 	body, err := o.body(msgs, tools, format, false)
 	if err != nil {
-		return Message{}, Usage{}, err
+		return Message{}, Usage{}, "", err
 	}
 	raw, err := o.post(ctx, body)
 	if err != nil {
-		return Message{}, Usage{}, err
+		return Message{}, Usage{}, "", err
 	}
 	var r struct {
 		Choices []struct {
 			Message Message `json:"message"`
+			Finish  string  `json:"finish_reason"`
 		} `json:"choices"`
 		Model string `json:"model"`
 		Usage served `json:"usage"`
 	}
 	if err := json.Unmarshal(raw, &r); err != nil {
-		return Message{}, Usage{}, fmt.Errorf("model: unreadable answer: %w", err)
+		return Message{}, Usage{}, "", fmt.Errorf("model: unreadable answer: %w", err)
 	}
 	if len(r.Choices) == 0 {
-		return Message{}, Usage{}, errors.New("model: the answer held no choice")
+		return Message{}, Usage{}, "", errors.New("model: the answer held no choice")
 	}
-	return readLeaked(r.Choices[0].Message), o.usage(r.Usage), nil
+	return readLeaked(r.Choices[0].Message), o.usage(r.Usage), r.Choices[0].Finish, nil
 }
 
 // served is what a server says an answer used.
