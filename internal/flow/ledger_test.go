@@ -54,6 +54,29 @@ func TestTheLedgerIsHeldToWhatWasWritten(t *testing.T) {
 	}
 }
 
+// A test the ledger names as its runner reports it — unittest's
+// module.Class.test, pytest's file.py::Class::test — is the test its file
+// declares by the last part of that name.
+func TestALedgerMayNameATestAsItsRunnerDoes(t *testing.T) {
+	t.Parallel()
+	ws := t.TempDir()
+	src := "import unittest\n\nclass FarewellTest(unittest.TestCase):\n    def test_names_the_person(self):\n        pass\n\n    def test_greets_the_world(self):\n        pass\n"
+	if err := os.WriteFile(filepath.Join(ws, "test_farewell.py"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	u := unit{id: "WU-001-02", kind: meta.TestsUnit, scope: []string{"test_farewell.py"}, criteria: []string{"CR-001-01", "CR-001-02"}}
+	got, breaks := ledgerOf(ws, u, []ledgerEntry{
+		{Test: "test_farewell.FarewellTest.test_names_the_person", File: "test_farewell.py", Criterion: "CR-001-01"},
+		{Test: "test_farewell.py::FarewellTest::test_greets_the_world", File: "test_farewell.py", Criterion: "CR-001-02"},
+	})
+	if len(breaks) > 0 || len(got) != 2 || got[0].Test != "test_names_the_person" || got[1].Test != "test_greets_the_world" {
+		t.Fatalf("a ledger naming tests as the runner does was refused: %v %+v", breaks, got)
+	}
+	if _, breaks := ledgerOf(ws, u, []ledgerEntry{{Test: "test_farewell.FarewellTest.test_missing", File: "test_farewell.py", Criterion: "CR-001-01"}}); !strings.Contains(strings.Join(breaks, "\n"), "does not declare a test test_farewell.FarewellTest.test_missing") {
+		t.Errorf("a qualified name of no declared test was let stand: %v", breaks)
+	}
+}
+
 // A criterion is judged at the code unit that serves it last, by the tests
 // the ledger says judge it; that unit waits for every other that serves it.
 func TestACriterionIsJudgedWhereItIsServedLast(t *testing.T) {
