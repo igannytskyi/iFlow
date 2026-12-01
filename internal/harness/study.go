@@ -46,13 +46,16 @@ func (s Study) Run(ctx context.Context, m Chatter, emit func(Event)) (string, mo
 	}
 	var used model.Usage
 	calls := 0
-	nudged := false
+	nudged, overrun, told := false, false, false
 	for turn := 0; ; turn++ {
 		offered := tools
 		if (s.BudgetUSD > 0 && used.CostUSD >= s.BudgetUSD) || calls >= steps {
 			// Enough has been read: the answer is asked for, with no tool.
 			offered = nil
-			msgs = append(msgs, model.Message{Role: "user", Content: "You have read enough. Answer now, in the form asked, with what you know."})
+			if !told {
+				told = true
+				msgs = append(msgs, model.Message{Role: "user", Content: "You have read enough. Answer now, in the form asked, with what you know."})
+			}
 		}
 		msg, u, err := m.Chat(ctx, compact(msgs), offered)
 		used = used.Add(u)
@@ -75,7 +78,17 @@ func (s Study) Run(ctx context.Context, m Chatter, emit func(Event)) (string, mo
 			return answer, used, calls, nil
 		}
 		if offered == nil {
-			return "", used, calls, fmt.Errorf("it called tools after it was asked to answer")
+			// Asked to answer, it reached for a tool again: each call is
+			// answered that reading is over, and it is asked once more —
+			// a second time it is refused.
+			if overrun {
+				return "", used, calls, fmt.Errorf("it called tools after it was asked to answer, twice")
+			}
+			overrun = true
+			for _, call := range msg.ToolCalls {
+				msgs = append(msgs, model.Message{Role: "tool", ToolCallID: call.ID, Name: call.Function.Name, Content: "Reading is over: no tool can be called now. Answer with what you know."})
+			}
+			continue
 		}
 		for _, call := range msg.ToolCalls {
 			calls++
