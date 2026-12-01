@@ -239,8 +239,9 @@ func (r *Run) plan(ctx context.Context) error {
 	if r.from == 2 {
 		feedback = r.reopened
 	}
+	var drafted, from *planDraft
 	for round := 1; ; round++ {
-		units, approach, planner = r.planned(ctx, byTests, feedback, round > 1)
+		units, approach, planner, drafted = r.planned(ctx, byTests, feedback, from)
 		if r.scopeFault != nil {
 			sb := r.scopeFault
 			r.scopeFault = nil
@@ -260,8 +261,9 @@ func (r *Run) plan(ctx context.Context) error {
 		if v.sufficient() {
 			break
 		}
-		feedback = "\n\n# Your previous plan\n\n" + text + "\n# What a reviewer found in it\n\n" + v.forAuthor() +
-			"\nPlan again, whole, resolving every blocking and major finding."
+		from = drafted
+		feedback = "\n\n# Your plan\n\n```json\n" + drafted.json() + "\n```\n\nIts units, by number:\n\n" + drafted.numbered() +
+			"\n# What a reviewer found stops the work\n\n" + v.blocking() + "\nMend it at exactly these places, and leave everything else as it stands."
 	}
 	if err := ctx.Err(); err != nil {
 		// Stopped while the plan was asked for: nothing is planned in its
@@ -374,10 +376,11 @@ func (r *Run) breaches(units []unit) string {
 
 // planned asks the planner, up to three times, for units the method can
 // accept; it returns nil units, and why, when none came.
-func (r *Run) planned(ctx context.Context, byTests []string, feedback string, afterReview bool) ([]unit, []artifact.Part, string) {
+func (r *Run) planned(ctx context.Context, byTests []string, feedback string, from *planDraft) ([]unit, []artifact.Part, string, *planDraft) {
+	afterReview := from != nil
 	spec := r.specText()
 	if spec == "" {
-		return nil, nil, "the specification could not be read"
+		return nil, nil, "the specification could not be read", nil
 	}
 	repo := r.cfg.Estate.Repo(r.repo)
 	var b strings.Builder
@@ -404,6 +407,11 @@ func (r *Run) planned(ctx context.Context, byTests []string, feedback string, af
 	if freeForm(m) {
 		mend = planMend
 	}
+	if from != nil {
+		// A plan a review sent back is mended where it stops the work,
+		// and stands everywhere else.
+		base, why = from, "\n\n"+mend
+	}
 	for attempt := 1; attempt <= 3; attempt++ {
 		r.say(2, "", "asking %s to divide the work, attempt %d", m.Name(), attempt)
 		began := time.Now()
@@ -425,7 +433,7 @@ func (r *Run) planned(ctx context.Context, byTests []string, feedback string, af
 			continue
 		}
 		if err != nil {
-			return nil, nil, "the planner could not be asked: " + err.Error()
+			return nil, nil, "the planner could not be asked: " + err.Error(), nil
 		}
 		base = &p
 		// A plan that must write outside the specification's scope says the
@@ -436,7 +444,7 @@ func (r *Run) planned(ctx context.Context, byTests []string, feedback string, af
 		if outside := r.planOutsideScope(p); len(outside) > 0 && !r.back[1] {
 			r.scopeFault = &sentBack{area: 1, unit: "the plan", why: "the planner, reading the code, found the change must touch " +
 				strings.Join(outside, ", ") + ", which the specification's scope does not hold; the plan it made: " + p.Approach.Summary}
-			return nil, nil, "the specification's scope is too narrow for the change"
+			return nil, nil, "the specification's scope is too narrow for the change", nil
 		}
 		units, problem := r.unitsOf(p)
 		if problem == "" {
@@ -453,9 +461,9 @@ func (r *Run) planned(ctx context.Context, byTests []string, feedback string, af
 		}
 		approach := []artifact.Part{{Title: "How", Text: p.Approach.Summary}, {Title: "In order", Points: p.Approach.Steps},
 			{Title: "What could go wrong", Points: p.Approach.Risks}}
-		return units, approach, m.Name()
+		return units, approach, m.Name(), &p
 	}
-	return nil, nil, "the planner's answers could not be used (" + strings.TrimSpace(strings.TrimPrefix(why, "\n\nYour last plan cannot be used: ")) + ")"
+	return nil, nil, "the planner's answers could not be used (" + strings.TrimSpace(strings.TrimPrefix(why, "\n\nYour last plan cannot be used: ")) + ")", nil
 }
 
 // unitsOf reads a planner's answer into units, numbered, tests first, and

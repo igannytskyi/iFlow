@@ -311,7 +311,11 @@ func (r *Run) specified(ctx context.Context, prompt, feedback string) (draft, er
 	var last review
 	for round := 1; ; round++ {
 		var err error
-		if d, err = r.drafted(ctx, prompt, feedback, round > 1); err != nil {
+		var from *draft
+		if round > 1 {
+			from = &d
+		}
+		if d, err = r.drafted(ctx, prompt, feedback, from); err != nil {
 			return d, err
 		}
 		if round > r.cfg.reviewRounds() {
@@ -328,9 +332,8 @@ func (r *Run) specified(ctx context.Context, prompt, feedback string) (draft, er
 		if v.sufficient() {
 			break
 		}
-		feedback = "\n\n# Your previous specification\n\n" + spec +
-			"\n# What a reviewer found in it\n\n" + v.forAuthor() +
-			"\nWrite the specification again, whole, resolving every blocking and major finding. Questions for the person stay open questions; do not answer them yourself."
+		feedback = "\n\n# Your specification\n\n```json\n" + d.json() + "\n```\n\n# What a reviewer found stops the work\n\n" + v.blocking() +
+			"\nMend it at exactly these places, and leave everything else as it stands. Questions for the person stay open questions; do not answer them yourself."
 	}
 	r.mu.Lock()
 	r.reviewLeft = last
@@ -339,9 +342,11 @@ func (r *Run) specified(ctx context.Context, prompt, feedback string) (draft, er
 }
 
 // drafted asks the author for a specification until one is readable and
-// passes the gate, three times at most; afterReview says it is written
-// again from what the review found, which its cost records say.
-func (r *Run) drafted(ctx context.Context, prompt, feedback string, afterReview bool) (draft, error) {
+// passes the gate, three times at most; from, where given, is the draft a
+// review sent back, which the author mends rather than writes again — its
+// cost records say it was written after its review.
+func (r *Run) drafted(ctx context.Context, prompt, feedback string, from *draft) (draft, error) {
+	afterReview := from != nil
 	r.say(1, "", "asking %s to state the change and its criteria", r.cfg.Model.Name())
 	note := ""
 	// base is the last draft that read, which a mend is laid over: the
@@ -351,6 +356,9 @@ func (r *Run) drafted(ctx context.Context, prompt, feedback string, afterReview 
 	mend := mendWhole
 	if freeForm(r.cfg.Model) {
 		mend = mendOnly
+	}
+	if from != nil {
+		base, note = from, "\n\n"+mend
 	}
 	for attempt := 1; attempt <= 3; attempt++ {
 		var d draft

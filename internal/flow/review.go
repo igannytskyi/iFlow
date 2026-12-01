@@ -33,14 +33,33 @@ type review struct {
 }
 
 // sufficient is whether nothing the reviewer found stops the work: no
-// finding it called blocking or major.
+// finding it called blocking. A major or minor finding is kept with the
+// review and stops nothing: a document is mended only where, as written, the
+// work could not be done or judged, or would be built wrong.
 func (v review) sufficient() bool {
 	for _, f := range v.Findings {
-		if f.Severity == "blocking" || f.Severity == "major" {
+		if f.Severity == "blocking" {
 			return false
 		}
 	}
 	return true
+}
+
+// blocking is the review as its author is handed it to mend: the findings
+// that stop the work, and nothing else.
+func (v review) blocking() string {
+	var b strings.Builder
+	for _, f := range v.Findings {
+		if f.Severity != "blocking" {
+			continue
+		}
+		fmt.Fprintf(&b, "- %s: %s", f.Where, f.Finding)
+		if f.Suggestion != "" {
+			b.WriteString(" — " + f.Suggestion)
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
 }
 
 // forAuthor is the review as the author is handed it.
@@ -69,7 +88,7 @@ func (v review) markdown(title, by string) string {
 	b.WriteString("# " + title + "\n\n")
 	verdict := "sufficient: nothing found stops the work"
 	if !v.sufficient() {
-		verdict = "insufficient: what is marked blocking or major stops the work until it is resolved"
+		verdict = "insufficient: what is marked blocking is mended where it stands; the rest stops nothing"
 	}
 	b.WriteString("Reviewed by " + by + ". Verdict: " + verdict + ".\n\n## Findings\n\n")
 	if len(rows) == 0 {
@@ -97,14 +116,15 @@ const reviewForm = `Answer with one JSON object and nothing else:
 {"verdict": "sufficient" or "insufficient",
  "findings": [{"severity": "blocking" | "major" | "minor", "where": the section or unit, "finding": what is wrong or missing, "suggestion": how to resolve it}],
  "questions_for_the_person": [what only the person who asked for the change can decide — never guess an answer to these]}
-Blocking: the work cannot be done or judged as written. Major: it would likely be built wrong. Minor: worth improving, stops nothing. Be specific; do not praise; do not repeat the document.`
+Blocking: as written, the work cannot be done or judged, or it would be built wrong — and only that. Major: worth fixing, but the work can go on as it is. Minor: worth improving. Only a blocking finding stops the work, and its author then mends exactly the places you name; anything else is kept beside the document and stops nothing.
+A document fit to build from is the usual case: then the verdict is "sufficient" and there is no blocking finding. Do not look for something to say: a finding is a defect you can point to in the text, never a preference, a wish for more detail, or a test you would have written too. Be specific; do not praise; do not repeat the document.`
 
 const specReviewSystem = `You review a specification before anyone builds from it. You did not write it. The agents who will build it each see only their own part and never talk to anyone, so the document must stand alone.
 
 Judge it as they will need it:
 - Is every way a person uses it described, with its edge cases (wrong input, repetition, expiry, absence, refusal, concurrency)?
 - Is every requirement judged by some criterion, and does every criterion judge something a person can observe, at the estate's own entry point?
-- Does at least one test go through the way the behaviour is really reached — the window's input router for a key or a click, the command line for a command, the HTTP handler for a route — and not only call an inner function by hand? A wiring nobody exercises is where a change that passes its tests still does nothing; its absence is a major finding.
+- Does at least one test go through the way the behaviour is really reached — the window's input router for a key or a click, the command line for a command, the HTTP handler for a route — and not only call an inner function by hand? A wiring nobody exercises is where a change that passes its tests still does nothing; its absence is a major finding, blocking only where nothing at all would show the change works.
 - Is the design concrete enough to build without guessing: data kept, interfaces with their methods, routes or commands, which file holds what, what tests stand in for?
 - Does it fit the estate as its names show, without inventing what is there or missing what must change?
 - Is anything contradictory, vague, or left to taste that should be decided?
