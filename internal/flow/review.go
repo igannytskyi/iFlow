@@ -187,7 +187,7 @@ func (r *Run) reviewed(ctx context.Context, area int, kind, system, prompt strin
 	}
 	n := 0
 	for _, f := range v.Findings {
-		if f.Severity == "blocking" || f.Severity == "major" {
+		if f.Severity == "blocking" { // what sufficient counts, and nothing else
 			n++
 		}
 	}
