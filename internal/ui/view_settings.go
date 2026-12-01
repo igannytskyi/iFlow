@@ -66,64 +66,55 @@ func (u *UI) choice(key, label string, on bool, pick func()) W {
 func (u *UI) modelFacts() []W {
 	m, err := models.Load()
 	if err != nil {
-		return []W{u.text(sizeSmall, u.p.Fail, err.Error())}
+		// The whole Models group is the failure form: no row, no
+		// dropdown, nothing pressable.
+		return []W{box(u.p.FailSoft, colorNRGBA{}, 6, 10, column(4, u.text(sizeSmall, u.p.Fail, err.Error())))}
 	}
 	type role struct {
 		key, label string
 		spec, eff  *string
+		stronger   bool
 	}
 	roles := []role{
-		{"author", "Writes the specification", &m.Roles.Author, &m.Effort.Author},
-		{"reviewer", "Reviews documents", &m.Roles.Reviewer, &m.Effort.Reviewer},
-		{"planner", "Divides the work", &m.Roles.Planner, &m.Effort.Planner},
-		{"executor", "Carries out each unit", &m.Roles.Executor, &m.Effort.Executor},
+		{"author", "Writes the specification", &m.Roles.Author, &m.Effort.Author, false},
+		{"reviewer", "Reviews documents", &m.Roles.Reviewer, &m.Effort.Reviewer, false},
+		{"planner", "Divides the work", &m.Roles.Planner, &m.Effort.Planner, false},
+		{"executor", "Carries out each unit", &m.Roles.Executor, &m.Effort.Executor, false},
+		{"stronger", "Takes the last attempt when the executor fails", &m.Roles.Stronger, nil, true},
 	}
-	// The floor switch, at the top of the Models section: whether an
-	// OpenRouter-served request asks for the least expensive provider of
-	// the same model.
-	out := []W{column(6, u.label("Provider for the same model"), u.segmented(
-		u.choice("floor/on", "Cheapest provider", m.FloorPricing, func() { u.setFloor(true) }),
-		u.choice("floor/off", "OpenRouter decides", !m.FloorPricing, func() { u.setFloor(false) })))}
+	var out []W
 	for _, r := range roles {
-		var picks []W
-		for _, c := range models.Catalogue {
-			picks = append(picks, u.choice("model/"+r.key+"/"+c.Spec, c.Label+"  "+c.Price, *r.spec == c.Spec, func() {
-				*r.spec = c.Spec
-				u.applyModels(m)
-			}))
+		r := r
+		spec := r.spec
+		line := row(10,
+			u.strong(sizeBody, u.p.Text, r.label),
+			func(gtx C) D {
+				return u.dropdown(gtx, r.key, *spec, r.stronger, func(chosen string) {
+					*spec = chosen
+					u.applyModels(m)
+				})
+			})
+		if r.eff == nil {
+			out = append(out, line)
+			continue
 		}
+		eff := r.eff
 		var efforts []W
 		for _, e := range []string{"low", "medium", "high"} {
-			efforts = append(efforts, u.choice("effort/"+r.key+"/"+e, e, *r.eff == e, func() {
-				*r.eff = e
+			e := e
+			efforts = append(efforts, u.choice("effort/"+r.key+"/"+e, e, *eff == e, func() {
+				*eff = e
 				u.applyModels(m)
 			}))
 		}
-		out = append(out, column(6,
-			row(10, u.strong(sizeBody, u.p.Text, r.label), u.mono(sizeSmall, u.p.Faint, *r.spec)),
-			func(gtx C) D {
-				gtx.Constraints.Min.X = 0
-				return box(u.p.Sunken, colorNRGBA{}, 8, 2, u.wrap(2, picks))(gtx)
-			},
-			row(8, u.label("Thinks"), u.segmented(efforts...)),
-		))
+		out = append(out, column(6, line, row(8, u.label("Thinks"), u.segmented(efforts...))))
 	}
-	// The stronger model, if any, takes a unit's last attempt when the
-	// executor's failed the check.
-	var stronger []W
-	stronger = append(stronger, u.choice("model/stronger/none", "None", m.Roles.Stronger == "", func() {
-		m.Roles.Stronger = ""
-		u.applyModels(m)
-	}))
-	for _, c := range models.Catalogue {
-		stronger = append(stronger, u.choice("model/stronger/"+c.Spec, c.Label+"  "+c.Price, m.Roles.Stronger == c.Spec, func() {
-			m.Roles.Stronger = c.Spec
-			u.applyModels(m)
-		}))
-	}
-	out = append(out, column(6,
-		row(10, u.strong(sizeBody, u.p.Text, "Takes the last attempt when the executor fails"), u.mono(sizeSmall, u.p.Faint, m.Roles.Stronger)),
-		box(u.p.Sunken, colorNRGBA{}, 8, 2, u.wrap(2, stronger))))
+	// The OpenRouter block, after the role rows: whether an
+	// OpenRouter-served request asks for the least expensive provider of
+	// the same model.
+	out = append(out, column(6, u.label("Provider for the same model"), u.segmented(
+		u.choice("floor/on", "Cheapest provider", m.FloorPricing, func() { u.setFloor(true) }),
+		u.choice("floor/off", "OpenRouter decides", !m.FloorPricing, func() { u.setFloor(false) }))))
 	if c := u.flowConfig; c != nil {
 		out = append(out, u.text(sizeSmall, u.p.Muted, fmt.Sprintf("Each unit may spend at most %s; criteria are accepted by %s.", money(c.BudgetUSD), c.Person)))
 	}
