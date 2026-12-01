@@ -359,7 +359,7 @@ func (r *Run) drafted(ctx context.Context, prompt, feedback string, afterReview 
 		}
 		began := time.Now()
 		kept, handed := r.handed("author", intentSystem, prompt+feedback+note)
-		answer, u, turns, err := r.study(model.Within(ctx, "author"), 1, r.cfg.Model, intentSystem, prompt+feedback+note, &d, nil)
+		answer, u, turns, err := r.study(model.Within(ctx, "author"), 1, r.cfg.Model, intentSystem, prompt+feedback+note, &d, nil, mending(afterReview, base != nil))
 		r.spend(u)
 		r.cost(artifact.Cost{Area: 1, What: attempted("the specification", afterReview, attempt),
 			Actor: r.cfg.Model.Name(), Turns: turns, Handed: handed, Kept: kept}, u, time.Since(began))
