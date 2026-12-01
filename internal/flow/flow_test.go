@@ -42,7 +42,7 @@ func (s stubModel) Ask(_ context.Context, system, prompt string) (string, model.
 		// The first review sends the specification back; the second finds
 		// nothing that stops the work.
 		if !strings.Contains(prompt, "What a reviewer found") && s.handed != nil && countReviews(*s.handed) == 1 {
-			return `{"verdict":"insufficient","findings":[{"severity":"major","where":"Edge cases","finding":"an empty name is not covered","suggestion":"say what shouting nothing gives"}],"questions_for_the_person":["should shouting add an exclamation mark?"]}`, model.Usage{Model: "stub"}, nil
+			return `{"verdict":"insufficient","findings":[{"severity":"blocking","where":"Edge cases","finding":"an empty name is not covered","suggestion":"say what shouting nothing gives"},{"severity":"major","where":"Risks","finding":"the risks are thin","suggestion":""}],"questions_for_the_person":["should shouting add an exclamation mark?"]}`, model.Usage{Model: "stub"}, nil
 		}
 		return `{"verdict":"sufficient","findings":[{"severity":"minor","where":"Risks","finding":"thin","suggestion":""}],"questions_for_the_person":[]}`, model.Usage{Model: "stub"}, nil
 	case planReviewSystem:
@@ -207,12 +207,16 @@ func TestATaskTravelsThePath(t *testing.T) {
 			if strings.Contains(p, "# What the units may touch") {
 				planner = p
 			}
-			if strings.Contains(p, "What a reviewer found in it") && strings.Contains(p, "an empty name is not covered") && strings.HasPrefix(p, "The task") {
+			if strings.Contains(p, "What a reviewer found stops the work") && strings.Contains(p, "an empty name is not covered") && strings.HasPrefix(p, "The task") {
 				redraft = p
 			}
 		}
+		// It mends its own specification where the blocking finding
+		// stands, handed nothing that does not stop the work.
 		if redraft == "" {
 			t.Error("the author was never handed what the reviewer found")
+		} else if !strings.Contains(redraft, "# Your specification\n\n```json") || !strings.Contains(redraft, "Mend it at exactly these places") || strings.Contains(redraft, "the risks are thin") {
+			t.Errorf("the author was not asked to mend its specification at the blocking finding alone:\n%s", redraft)
 		}
 		if !strings.Contains(planner, "## How a person uses it") || !strings.Contains(planner, "FR-1 ") || strings.Contains(planner, `"Hello, "`) {
 			t.Errorf("the planner was not handed the specification as a document, and no code:\n%s", planner)
