@@ -125,3 +125,22 @@ func TestAnEmptyAnswerIsAskedForAgain(t *testing.T) {
 		t.Error("what was read was not kept when the answer was asked for again")
 	}
 }
+
+// A study that reaches for a tool after it was asked to answer is told the
+// reading is over and asked again, once.
+func TestAStudyThatReadsOnIsAskedOnceMoreToAnswer(t *testing.T) {
+	var heard []model.Message
+	var offered []int
+	m := &studying{heard: &heard, tools: &offered, moves: []model.Message{
+		{ToolCalls: []model.ToolCall{call("list_dir", `{"path":"."}`)}},
+		{ToolCalls: []model.ToolCall{call("read_file", `{"path":"x.go"}`)}},
+		{Content: "the answer"},
+	}}
+	answer, _, _, err := Study{Dir: t.TempDir(), System: "s", Prompt: "p", MaxSteps: 1}.Run(context.Background(), m, func(Event) {})
+	if err != nil || answer != "the answer" {
+		t.Fatalf("a study that read on was not asked again: %q %v", answer, err)
+	}
+	if last := heard[len(heard)-1]; last.Role != "tool" || !strings.Contains(last.Content, "Reading is over") {
+		t.Errorf("the call after reading was answered %+v", last)
+	}
+}
