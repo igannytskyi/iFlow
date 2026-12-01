@@ -119,6 +119,14 @@ const reviewForm = `Answer with one JSON object and nothing else:
 Blocking: as written, the work cannot be done or judged, or it would be built wrong — and only that. Major: worth fixing, but the work can go on as it is. Minor: worth improving. Only a blocking finding stops the work, and its author then mends exactly the places you name; anything else is kept beside the document and stops nothing.
 A document fit to build from is the usual case: then the verdict is "sufficient" and there is no blocking finding. Do not look for something to say: a finding is a defect you can point to in the text, never a preference, a wish for more detail, or a test you would have written too. Be specific; do not praise; do not repeat the document.`
 
+// recordFrame is how the framework's own part of a specification's record
+// reads, told to its reviewer so that what the framework always writes is
+// never taken for the author's contradiction.
+const recordFrame = `How the record reads — the framework writes this part, and it is never a finding:
+- Scope: Included are the files the code may change. Excluded are the new tests and the estate's suite, which the code may not touch. The new tests are written first, by agents of their own, before any code; they do not exist yet, and the arbiters name them. A new test that is excluded and arbitrates a criterion is the case, not a contradiction.
+
+`
+
 // specReviewSystem is how a short specification is reviewed — the design
 // is the plan's, and is never asked of it — and specReviewSystemFull how a
 // full one is.
@@ -133,7 +141,7 @@ Judge it as they will need it:
 - Does it fit the estate as its names show, without inventing what is there or missing what must change?
 - Is anything contradictory, vague, or left to taste that should be decided?
 
-` + reviewForm
+` + recordFrame + reviewForm
 	specReviewSystemFull = `You review a specification before anyone builds from it. You did not write it. The agents who will build it each see only their own part and never talk to anyone, so the document must stand alone.
 
 Judge it as they will need it:
@@ -144,7 +152,7 @@ Judge it as they will need it:
 - Does it fit the estate as its names show, without inventing what is there or missing what must change?
 - Is anything contradictory, vague, or left to taste that should be decided?
 
-` + reviewForm
+` + recordFrame + reviewForm
 )
 
 const planReviewSystem = `You review a plan that divides a specified change into units of work, before agents carry it out. You did not write it. Each unit's agent sees only its own brief, the files it may change and the code around them — never the specification or the other briefs.
@@ -157,7 +165,7 @@ Judge each unit as its agent will need it:
 - Is the order right: does each unit have what it relies on from the units before it, and leave the estate building? A unit that uses a type or function another unit provides must come after it; two units defining the same name is blocking.
 - Is any unit too large for one agent in one answer, or split where it should not be?
 
-The plan is held to rules the framework checks, and a finding never asks it to break one: each new test file is written by exactly one tests unit, the tests units before the code units; a code unit writes only files of the specification's scope, a tests unit only its new test files; every name a unit provides is declared once. A tests unit too large is answered by more test files, not by two units on one file.
+The plan is held to rules the framework checks, and a finding never asks it to break one: each new test file is written by exactly one tests unit, the tests units before the code units, and a tests unit is done when its files are written — its tests fail until the code comes, and it is never asked to see them pass; a code unit writes only files of the specification's scope, a tests unit only its new test files; every name a unit provides is declared once. A tests unit too large is answered by more test files, not by two units on one file.
 
 ` + reviewForm
 

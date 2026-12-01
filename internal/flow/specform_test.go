@@ -44,3 +44,26 @@ func TestAShortSpecificationNeedsNoDesign(t *testing.T) {
 		t.Error("a specification with no flows was let stand")
 	}
 }
+
+// Every specification's record excludes the new tests from the code's scope
+// and names them as arbiters, so each reviewer is told how that reads: in
+// the bench's short run it was all three of the reviews' blocking findings.
+func TestASpecificationsReviewerIsToldHowTheRecordReads(t *testing.T) {
+	for _, s := range []string{specReviewSystem, specReviewSystemFull} {
+		if !strings.Contains(s, recordFrame) || !strings.Contains(recordFrame, "Excluded are the new tests") {
+			t.Error("a reviewer is not told that the new tests are excluded from the code's scope")
+		}
+	}
+}
+
+// A tests unit comes before the code its tests call, so it is done when its
+// files are written; planner and reviewer are both told so, or a review
+// stops a plan for a tests unit that cannot see its tests pass.
+func TestATestsUnitIsDoneWhenItsTestsAreWritten(t *testing.T) {
+	if !strings.Contains(plannerSystem, "A tests unit is done when its test files are written") {
+		t.Error("the planner is not told when a tests unit is done")
+	}
+	if !strings.Contains(planReviewSystem, "it is never asked to see them pass") {
+		t.Error("the plan's reviewer is not told when a tests unit is done")
+	}
+}
