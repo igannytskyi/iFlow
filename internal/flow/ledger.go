@@ -70,6 +70,7 @@ func ledgerOf(ws string, u unit, entries []ledgerEntry) ([]meta.TestRecord, []st
 	for _, e := range entries {
 		e.File = path.Clean(filepath.ToSlash(strings.TrimSpace(e.File)))
 		e.Test, e.Criterion = strings.TrimSpace(e.Test), strings.TrimSpace(e.Criterion)
+		e.Test = byDeclaredName(e.Test, declared[e.File])
 		key := [2]string{e.File, e.Test}
 		switch {
 		case !slices.Contains(u.scope, e.File):
@@ -104,6 +105,27 @@ func ledgerOf(ws string, u unit, entries []ledgerEntry) ([]meta.TestRecord, []st
 		breaks = append(breaks, "the ledger is empty")
 	}
 	return out, breaks
+}
+
+// byDeclaredName is a test as its file declares it, where the ledger names
+// it qualified as its runner reports it — unittest's module.Class.test,
+// pytest's file.py::Class::test — and its last part is one the file
+// declares; the name as written otherwise.
+func byDeclaredName(test string, declared []string) string {
+	if slices.Contains(declared, test) {
+		return test
+	}
+	last := test
+	if i := strings.LastIndex(last, "::"); i >= 0 {
+		last = last[i+2:]
+	}
+	if i := strings.LastIndex(last, "."); i >= 0 {
+		last = last[i+1:]
+	}
+	if last != test && slices.Contains(declared, last) {
+		return last
+	}
+	return test
 }
 
 // declaredTests is the tests file declares, read by its language's own
