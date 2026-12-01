@@ -21,11 +21,17 @@ type Study struct {
 	Graph  Graph  // its model of its code
 	System string // what the decision is and how it is answered
 	Prompt string // what the framework hands it
-	// BudgetUSD bounds the reading: spent, the agent is asked to answer
-	// with what it has. Where there is none, MaxSteps does — 25 when zero.
+	// MaxSteps bounds the reading by the tools called — studySteps when
+	// zero — and BudgetUSD by what it spent, where given: whichever comes
+	// first, the agent is asked to answer with what it has. A cheap model
+	// reaches no budget, so the steps always bound it.
 	MaxSteps  int
 	BudgetUSD float64
 }
+
+// studySteps is how many tools a study calls at most when it is not told:
+// enough to find and read what one decision is about, and no more.
+const studySteps = 16
 
 // Study has m read what it needs and answer: the answer, what it cost, and
 // how many tools it called.
@@ -36,13 +42,14 @@ func (s Study) Run(ctx context.Context, m Chatter, emit func(Event)) (string, mo
 	tools := reader.Tools()
 	steps := s.MaxSteps
 	if steps <= 0 {
-		steps = 25
+		steps = studySteps
 	}
 	var used model.Usage
 	calls := 0
+	nudged := false
 	for turn := 0; ; turn++ {
 		offered := tools
-		if (s.BudgetUSD > 0 && used.CostUSD >= s.BudgetUSD) || (s.BudgetUSD <= 0 && calls >= steps) {
+		if (s.BudgetUSD > 0 && used.CostUSD >= s.BudgetUSD) || calls >= steps {
 			// Enough has been read: the answer is asked for, with no tool.
 			offered = nil
 			msgs = append(msgs, model.Message{Role: "user", Content: "You have read enough. Answer now, in the form asked, with what you know."})
@@ -56,7 +63,16 @@ func (s Study) Run(ctx context.Context, m Chatter, emit func(Event)) (string, mo
 		msg.Role = "assistant"
 		msgs = append(msgs, msg)
 		if len(msg.ToolCalls) == 0 {
-			return strings.TrimSpace(msg.Content), used, calls, nil
+			answer := strings.TrimSpace(msg.Content)
+			if answer == "" && !nudged {
+				// An empty turn — the thinking took the whole answer — is
+				// asked once more, with everything read kept, rather than
+				// the study thrown away and begun again.
+				nudged = true
+				msgs = append(msgs, model.Message{Role: "user", Content: "Your answer was empty. Answer now, in the form asked, with what you know."})
+				continue
+			}
+			return answer, used, calls, nil
 		}
 		if offered == nil {
 			return "", used, calls, fmt.Errorf("it called tools after it was asked to answer")

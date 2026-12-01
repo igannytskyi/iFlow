@@ -414,7 +414,7 @@ func (r *Run) planned(ctx context.Context, byTests []string, feedback string, af
 		kept, handed := r.handed("planner", plannerSystem, prompt+why)
 		// The criteria a unit serves are the specification's: chosen among
 		// its ids, never written.
-		_, u, turns, err := r.study(model.Within(ctx, "planner"), 2, m, plannerSystem, prompt+why, &p, map[string][]string{"units.criteria": r.criterionIDs()})
+		_, u, turns, err := r.study(model.Within(ctx, "planner"), 2, m, plannerSystem, prompt+why, &p, map[string][]string{"units.criteria": r.criterionIDs()}, mending(afterReview, base != nil))
 		r.spend(u)
 		r.cost(artifact.Cost{Area: 2, What: attempted("the plan", afterReview, attempt), Actor: m.Name(), Turns: turns,
 			Handed: handed, Kept: kept}, u, time.Since(began))
@@ -975,16 +975,17 @@ func (r *Run) criterionIDs() []string {
 // study has m take a decision of area — the specification, the plan — and
 // reads its answer into into. A model that holds a conversation studies
 // the estate first, by its graph and then its files, as far as the
-// decision needs (harness.Study); any other is asked once, with what it is
+// decision needs (harness.Study), calling reads tools at most (its bound
+// when 0); any other is asked once, with what it is
 // handed. The answer, what it cost, and the turns it took.
-func (r *Run) study(ctx context.Context, area int, m model.Model, system, prompt string, into any, among map[string][]string) (string, model.Usage, int, error) {
+func (r *Run) study(ctx context.Context, area int, m model.Model, system, prompt string, into any, among map[string][]string, reads int) (string, model.Usage, int, error) {
 	c, ok := chatter(m)
 	if !ok {
 		answer, u, err := model.AskJSONOf(ctx, m, system, prompt, into, among)
 		return answer, u, 1, err
 	}
 	repo := r.cfg.Estate.Repo(r.repo)
-	study := harness.Study{Dir: r.repo, Graph: estateGraph{repo: repo, root: r.repo}, System: system, Prompt: prompt, BudgetUSD: r.studyBudget()}
+	study := harness.Study{Dir: r.repo, Graph: estateGraph{repo: repo, root: r.repo}, System: system, Prompt: prompt, BudgetUSD: r.studyBudget(), MaxSteps: reads}
 	turns := 0
 	answer, u, _, err := study.Run(ctx, c, func(e harness.Event) {
 		switch e.Kind {
@@ -1001,6 +1002,20 @@ func (r *Run) study(ctx context.Context, area int, m model.Model, system, prompt
 		return answer, u, turns, fmt.Errorf("%w: %w", model.ErrUnreadable, err)
 	}
 	return answer, u, turns, nil
+}
+
+// mendReads is how many tools a study calls when it mends what it wrote —
+// after a review, or a check that refused it: the estate was studied for
+// the first answer, and what is mended is named.
+const mendReads = 4
+
+// mending is how many tools a study may call: few when it mends what was
+// written before, the study's own bound when it writes afresh.
+func mending(afterReview, again bool) int {
+	if afterReview || again {
+		return mendReads
+	}
+	return 0
 }
 
 // chatter is m as a model that holds a conversation, where it is one.

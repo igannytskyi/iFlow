@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -88,5 +89,39 @@ func TestAStudyAnswersWhenItHasReadEnough(t *testing.T) {
 	answer, _, _, err := Study{Dir: t.TempDir(), System: "s", Prompt: "p", MaxSteps: 1}.Run(context.Background(), m, func(Event) {})
 	if err != nil || answer != "the answer" || offered[1] != 0 {
 		t.Errorf("a study past its steps was not asked to answer: %q %v %v", answer, offered, err)
+	}
+}
+
+// A budget a cheap model never reaches does not lift the bound on steps:
+// past them it is asked to answer all the same.
+func TestAStudyWithABudgetIsBoundByItsStepsToo(t *testing.T) {
+	var heard []model.Message
+	var offered []int
+	m := &studying{heard: &heard, tools: &offered, moves: []model.Message{
+		{ToolCalls: []model.ToolCall{call("list_dir", `{"path":"."}`)}},
+		{Content: "the answer"},
+	}}
+	answer, _, _, err := Study{Dir: t.TempDir(), System: "s", Prompt: "p", MaxSteps: 1, BudgetUSD: 5}.Run(context.Background(), m, func(Event) {})
+	if err != nil || answer != "the answer" || offered[1] != 0 {
+		t.Errorf("a study under its budget read past its steps: %q %v %v", answer, offered, err)
+	}
+}
+
+// An empty answer is asked for again once, with what was read kept, and
+// not taken for the answer.
+func TestAnEmptyAnswerIsAskedForAgain(t *testing.T) {
+	var heard []model.Message
+	var offered []int
+	m := &studying{heard: &heard, tools: &offered, moves: []model.Message{
+		{ToolCalls: []model.ToolCall{call("list_dir", `{"path":"."}`)}},
+		{Content: ""},
+		{Content: "the answer"},
+	}}
+	answer, _, _, err := Study{Dir: t.TempDir(), System: "s", Prompt: "p"}.Run(context.Background(), m, func(Event) {})
+	if err != nil || answer != "the answer" {
+		t.Fatalf("an empty answer was taken: %q %v", answer, err)
+	}
+	if !slices.ContainsFunc(heard, func(m model.Message) bool { return m.Role == "tool" }) {
+		t.Error("what was read was not kept when the answer was asked for again")
 	}
 }
