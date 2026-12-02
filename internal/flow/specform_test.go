@@ -86,3 +86,15 @@ func TestATestsUnitIsToldHowATestReachesItsState(t *testing.T) {
 		t.Error("the planner lost the rule")
 	}
 }
+
+// The author is told what the reviewer checks first of a specification:
+// that each requirement and each edge case is judged, and that no threshold
+// is broken by an edge case (bench, 12-02: two of three mends of a
+// specification were exactly these).
+func TestTheAuthorIsToldEveryRequirementIsJudged(t *testing.T) {
+	for _, s := range []string{(&Run{}).authorSystem(), (&Run{cfg: Config{FullSpec: true}}).authorSystem()} {
+		if !strings.Contains(s, "Every functional requirement, and every edge case that says what happens, is judged by at least one criterion") {
+			t.Error("a form's author is not told every requirement is judged")
+		}
+	}
+}
