@@ -93,6 +93,31 @@ func TestAServerThatSaysLaterIsAskedAgain(t *testing.T) {
 	}
 }
 
+// An answer cut off while it is read — the server closing the connection
+// under it — is asked for again.
+func TestAnAnswerCutOffIsAskedAgain(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		if calls == 1 {
+			w.Header().Set("Content-Length", "500")
+			w.WriteHeader(http.StatusOK)
+			fmt.Fprint(w, `{"choices":`)
+			conn, _, err := w.(http.Hijacker).Hijack()
+			if err == nil {
+				conn.Close()
+			}
+			return
+		}
+		fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"yes"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`)
+	}))
+	defer srv.Close()
+	got, _, err := OpenAI{BaseURL: srv.URL, Model: "m"}.Ask(context.Background(), "s", "q")
+	if err != nil || got != "yes" || calls != 2 {
+		t.Fatalf("got %q, %v after %d call(s)", got, err, calls)
+	}
+}
+
 func TestUsageNamesEachModelOnce(t *testing.T) {
 	u := Usage{Model: "glm-5.3-flash"}.Add(Usage{Model: "glm-5.3"}).Add(Usage{Model: "glm-5.3-flash"}).Add(Usage{})
 	if u.Model != "glm-5.3-flash, glm-5.3" {

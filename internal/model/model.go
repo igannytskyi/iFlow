@@ -413,14 +413,24 @@ func (o OpenAI) body(msgs []Message, tools []Tool, format map[string]any, stream
 const retries = 5
 
 // post sends a request, again after a pause where the server says to try
-// later, and returns the body of the answer.
+// later, and returns the body of the answer. An answer cut off while it is
+// read — the server closing the connection under it — is asked for again:
+// nothing of it was handed on.
 func (o OpenAI) post(ctx context.Context, body []byte) ([]byte, error) {
-	resp, err := o.send(ctx, body)
-	if err != nil {
-		return nil, err
+	for attempt := 0; ; attempt++ {
+		resp, err := o.send(ctx, body)
+		if err != nil {
+			return nil, err
+		}
+		raw, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err == nil {
+			return raw, nil
+		}
+		if ctx.Err() != nil || attempt >= retries || wait(ctx, backoff(attempt, "")) != nil {
+			return nil, fmt.Errorf("model: %s: the answer was cut off: %w", o.BaseURL, err)
+		}
 	}
-	defer resp.Body.Close()
-	return io.ReadAll(resp.Body)
 }
 
 // send sends a request, again after a pause where the server says to try
