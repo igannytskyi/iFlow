@@ -162,8 +162,9 @@ type OpenAI struct {
 	// Provider names who serves the model, as a record cites it: openrouter,
 	// deepseek, ollama.
 	Provider string
-	// Effort is how hard a reasoning model thinks — low, medium, high —
-	// where the server takes it; the model's default when empty.
+	// Effort is how hard a reasoning model thinks — low, medium, high, or
+	// NoThinking — where the server takes it; the model's default when
+	// empty.
 	Effort string
 	// Price is what a million tokens cost, for a server that does not say
 	// what an answer cost; zero where it is free or says so itself.
@@ -176,6 +177,9 @@ type OpenAI struct {
 
 	Floor bool
 }
+
+// NoThinking is the Effort of a model asked to answer without thinking.
+const NoThinking = "none"
 
 // Price is the cost of a million tokens: read fresh, read from cache, and
 // written.
@@ -300,16 +304,18 @@ func (o OpenAI) Chat(ctx context.Context, msgs []Message, tools []Tool) (Message
 
 // chat sends a conversation and returns the model's turn. A turn whose
 // thinking took the whole of MaxTokens, leaving not a word of answer, is
-// asked once more of the same model thinking little: asked the same way,
-// it would think to the same end, and every caller would wait minutes for
-// nothing.
+// asked once more of the same model not thinking: asked the same way, it
+// would think to the same end, and every caller would wait minutes for
+// nothing. Not "low": DeepSeek through OpenRouter thinks as long at low as
+// at its default (measured 12-02: 19 thousand tokens either way, a thousand
+// with thinking off).
 func (o OpenAI) chat(ctx context.Context, msgs []Message, tools []Tool, format map[string]any) (Message, Usage, error) {
 	m, u, finish, err := o.once(ctx, msgs, tools, format)
-	if err != nil || !thoughtOut(m, finish) || o.Effort == "low" {
+	if err != nil || !thoughtOut(m, finish) || o.Effort == NoThinking {
 		return m, u, err
 	}
 	less := o
-	less.Effort = "low"
+	less.Effort = NoThinking
 	m2, u2, _, err := less.once(ctx, msgs, tools, format)
 	return m2, u.Add(u2), err
 }
@@ -399,10 +405,16 @@ func (o OpenAI) body(msgs []Message, tools []Tool, format map[string]any, stream
 	if o.openRouter() {
 		// OpenRouter says what an answer cost when asked to account for it.
 		req["usage"] = map[string]any{"include": true}
-		if o.Effort != "" {
+		switch o.Effort {
+		case "":
+		case NoThinking:
+			req["reasoning"] = map[string]any{"enabled": false}
+		default:
 			req["reasoning"] = map[string]any{"effort": o.Effort}
 		}
-	} else if o.Effort != "" {
+	} else if o.Effort != "" && o.Effort != NoThinking {
+		// A server other than OpenRouter has no one way to turn thinking
+		// off; there, NoThinking leaves the model to its default.
 		req["reasoning_effort"] = o.Effort
 	}
 	return json.Marshal(req)
