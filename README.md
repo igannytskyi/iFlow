@@ -44,7 +44,7 @@ security add-generic-password -s iflow.openrouter -a iflow -w
 | `IFLOW_BUDGET_USD` | the most one change may spend, all its models together, over what Settings keep; $2 when neither says |
 | `IFLOW_PACK_TOKENS` | the most one agent is handed — its goal, the tests it must pass, its files and what surrounds them; 16000 when unset |
 
-Runs are carried by the service, so these are read when it starts: after changing one, `iflow service restart`. The models of the roles, how hard each thinks, the cheapest provider, the budget of a change and the rounds of review are switched in Settings — the window's, or the terminal's (`,` in `iflow tui`) — and every change started after uses them.
+Runs are carried by the service, so these are read when it starts: after changing one, `iflow service restart`. The models of the roles, how hard each thinks, which provider serves them (the cheapest by default, or the fastest), the budget of a change and the rounds of review are switched in Settings — the window's, or the terminal's (`,` in `iflow tui`) — and every change started after uses them.
 
 ## Use
 

@@ -34,7 +34,13 @@ type Config struct {
 	// Effort is how hard each role's model thinks: low, medium or high.
 	Effort Roles `json:"effort"`
 
-	FloorPricing bool `json:"floor_pricing"`
+	// Route is which provider OpenRouter serves a model from: "cheapest",
+	// the default, "fastest", or "openrouter" to leave it to OpenRouter.
+	Route string `json:"route,omitempty"`
+	// FloorPricing is the switch Route replaced, read from a models.json
+	// written before it: true was the cheapest route, false OpenRouter's.
+	// It is never written again.
+	FloorPricing *bool `json:"floor_pricing,omitempty"`
 	// BudgetUSD is what one change may spend, all its models together; 2
 	// where it is not set. ReviewRounds is how often a specification and a
 	// plan are reviewed; 1 where it is not set. Both are the person's,
@@ -110,7 +116,38 @@ func Default() Config {
 		Roles: Roles{Author: "openrouter:z-ai/glm-5.3", Reviewer: "openrouter:z-ai/glm-5.3-flash",
 			Planner: "openrouter:z-ai/glm-5.3", Executor: "openrouter:z-ai/glm-5.3-flash", Stronger: "openrouter:z-ai/glm-5.3"},
 		Effort: Roles{Author: "medium", Reviewer: "medium", Planner: "medium", Executor: "low"},
+		Route:  model.Cheapest,
 	}
+}
+
+// ByOpenRouter is the route that leaves the provider to OpenRouter.
+const ByOpenRouter = "openrouter"
+
+// RouteOf is the route the person chose: what Route says, or, in a
+// models.json from before it, what the floor switch said; the cheapest
+// where neither is written.
+func (m Config) RouteOf() string {
+	switch {
+	case m.Route != "":
+		return m.Route
+	case m.FloorPricing != nil && !*m.FloorPricing:
+		return ByOpenRouter
+	}
+	return model.Cheapest
+}
+
+// SetRoute chooses the route, and drops the switch it replaced.
+func (m *Config) SetRoute(r string) {
+	m.Route, m.FloorPricing = r, nil
+}
+
+// route is the route as a model is built with it: empty where OpenRouter
+// decides.
+func (m Config) route() string {
+	if r := m.RouteOf(); r != ByOpenRouter {
+		return r
+	}
+	return ""
 }
 
 // Load reads the choice of models, writing the default on a first start.
@@ -150,7 +187,7 @@ func (m Config) Model(spec, effort string) (model.Model, error) {
 		return nil, fmt.Errorf("%s: %w", provider, err)
 	}
 	return model.OpenAI{BaseURL: p.Base, Key: key, Model: name, Provider: provider, Effort: effort,
-		Price: p.Prices[name], Floor: m.FloorPricing}, nil
+		Price: p.Prices[name], Route: m.route()}, nil
 }
 
 // key is the provider's key, from the environment or the keychain.

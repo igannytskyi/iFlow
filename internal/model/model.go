@@ -175,8 +175,23 @@ type OpenAI struct {
 	MaxTokens int
 	Client    *http.Client
 
-	Floor bool
+	// Route is which provider OpenRouter serves the model from: Cheapest,
+	// Fastest, or, empty, whichever OpenRouter decides.
+	Route string
 }
+
+// The routes OpenRouter takes to a provider of the same model, as the
+// person names them: the least expensive, or the one that answers fastest.
+// The same model answers either way; only the price and the time differ
+// (measured 12-02 on one review: Baidu at the floor 210 tokens a second
+// for $0.007, Together at nitro 340 for $0.025).
+const (
+	Cheapest = "cheapest"
+	Fastest  = "fastest"
+)
+
+// routes is the suffix OpenRouter reads each route by.
+var routes = map[string]string{Cheapest: ":floor", Fastest: ":nitro"}
 
 // NoThinking is the Effort of a model asked to answer without thinking.
 const NoThinking = "none"
@@ -379,12 +394,12 @@ func (o OpenAI) usage(s served) Usage {
 
 // body is a request for the model's next turn.
 func (o OpenAI) body(msgs []Message, tools []Tool, format map[string]any, stream bool) ([]byte, error) {
-	// The floor switch asks OpenRouter for the least expensive provider of
-	// the same model; a name already carrying a colon is sent as given, and
-	// only the request carries the suffix — the recorded name stays bare.
+	// The route asks OpenRouter for a provider of the same model by its
+	// suffix; a name already carrying a colon is sent as given, and only the
+	// request carries the suffix — the recorded name stays bare.
 	name := o.Model
-	if o.Floor && o.openRouter() && !strings.Contains(o.Model, ":") {
-		name += ":floor"
+	if suffix := routes[o.Route]; suffix != "" && o.openRouter() && !strings.Contains(o.Model, ":") {
+		name += suffix
 	}
 	req := map[string]any{"model": name, "messages": msgs, "max_tokens": cmp.Or(o.MaxTokens, 32000)}
 	if format != nil {

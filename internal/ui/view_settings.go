@@ -7,6 +7,7 @@ import (
 
 	"gioui.org/layout"
 
+	"github.com/igannytskyi/iflow/internal/model"
 	"github.com/igannytskyi/iflow/internal/models"
 )
 
@@ -109,12 +110,13 @@ func (u *UI) modelFacts() []W {
 		}
 		out = append(out, column(6, line, row(8, u.label("Thinks"), u.segmented(efforts...))))
 	}
-	// The OpenRouter block, after the role rows: whether an
-	// OpenRouter-served request asks for the least expensive provider of
-	// the same model.
+	// The OpenRouter block, after the role rows: which provider of the same
+	// model an OpenRouter-served request asks for.
+	route := m.RouteOf()
 	out = append(out, column(6, u.label("Provider for the same model"), u.segmented(
-		u.choice("floor/on", "Cheapest provider", m.FloorPricing, func() { u.setFloor(true) }),
-		u.choice("floor/off", "OpenRouter decides", !m.FloorPricing, func() { u.setFloor(false) }))))
+		u.choice("route/cheapest", "Cheapest", route == model.Cheapest, func() { u.setRoute(model.Cheapest) }),
+		u.choice("route/fastest", "Fastest", route == model.Fastest, func() { u.setRoute(model.Fastest) }),
+		u.choice("route/openrouter", "OpenRouter decides", route == models.ByOpenRouter, func() { u.setRoute(models.ByOpenRouter) }))))
 	if c := u.flowConfig; c != nil {
 		out = append(out, u.text(sizeSmall, u.p.Muted, fmt.Sprintf("Each unit may spend at most %s; criteria are accepted by %s.", money(c.BudgetUSD), c.Person)))
 	}
@@ -180,16 +182,16 @@ func (u *UI) forget(p *project) {
 	u.settings.save()
 }
 
-// setFloor turns the floor-pricing switch on or off: it loads the choice of
-// models, sets the switch on it, and applies it through applyModels — saved
-// to models.json at once, and the flow configuration rebuilt — the same
-// path a model choice takes.
-func (u *UI) setFloor(on bool) {
+// setRoute chooses which provider of the same model OpenRouter serves: it
+// loads the choice of models, sets the route on it, and applies it through
+// applyModels — saved to models.json at once, and the flow configuration
+// rebuilt — the same path a model choice takes.
+func (u *UI) setRoute(r string) {
 	m, err := models.Load()
 	if err != nil {
 		u.modelsNote = err.Error()
 		return
 	}
-	m.FloorPricing = on
+	m.SetRoute(r)
 	u.applyModels(m)
 }
