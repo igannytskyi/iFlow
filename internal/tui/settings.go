@@ -7,6 +7,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/igannytskyi/iflow/internal/model"
 	"github.com/igannytskyi/iflow/internal/models"
 )
 
@@ -86,13 +87,11 @@ var settings = []setting{
 	effortSetting("planner", func(r *models.Roles) *string { return &r.Planner }),
 	effortSetting("executor", func(r *models.Roles) *string { return &r.Executor }),
 	{name: "provider", about: "for a model served through OpenRouter",
-		value: func(c models.Config, _ Model) string {
-			if c.FloorPricing {
-				return "the cheapest for the same model"
-			}
-			return "OpenRouter decides"
-		},
-		step: func(c *models.Config, _ *Model, _ int) { c.FloorPricing = !c.FloorPricing }},
+		value: func(c models.Config, _ Model) string { return routeWords[c.RouteOf()] },
+		step: func(c *models.Config, _ *Model, n int) {
+			i := slices.Index(routeOrder, c.RouteOf())
+			c.SetRoute(routeOrder[((i+n)%len(routeOrder)+len(routeOrder))%len(routeOrder)])
+		}},
 	{name: "budget", about: "what one change may spend, all its models together",
 		value: func(c models.Config, _ Model) string { return fmt.Sprintf("$%.2f a change", budgetOf(c)) },
 		step:  func(c *models.Config, _ *Model, n int) { c.BudgetUSD = cycle(budgets, budgetOf(*c), n) }},
@@ -202,3 +201,11 @@ func (m Model) settingsKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	return m, nil
 }
+
+// routeOrder is the routes a step goes through, and routeWords how each
+// is said.
+var (
+	routeOrder = []string{model.Cheapest, model.Fastest, models.ByOpenRouter}
+	routeWords = map[string]string{model.Cheapest: "the cheapest for the same model", model.Fastest: "the fastest for the same model",
+		models.ByOpenRouter: "OpenRouter decides"}
+)

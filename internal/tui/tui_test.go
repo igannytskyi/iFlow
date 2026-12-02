@@ -18,6 +18,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/harness"
 	"github.com/igannytskyi/iflow/internal/meta"
+	"github.com/igannytskyi/iflow/internal/model"
 	"github.com/igannytskyi/iflow/internal/models"
 	"github.com/igannytskyi/iflow/internal/protocol"
 	"github.com/igannytskyi/iflow/internal/service"
@@ -526,8 +527,9 @@ func TestTheSettingsAreSwitchedInTheTerminal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.BudgetUSD != 3 || c.ReviewRounds != 2 || !c.FloorPricing {
-		t.Errorf("not saved as switched: budget %v, review %d, cheapest %v", c.BudgetUSD, c.ReviewRounds, c.FloorPricing)
+	// The cheapest by default, the click goes on to the fastest.
+	if c.BudgetUSD != 3 || c.ReviewRounds != 2 || c.RouteOf() != model.Fastest {
+		t.Errorf("not saved as switched: budget %v, review %d, route %v", c.BudgetUSD, c.ReviewRounds, c.RouteOf())
 	}
 	m.setRow = at("colours")
 	m = drive(m, tea.KeyMsg{Type: tea.KeyRight})

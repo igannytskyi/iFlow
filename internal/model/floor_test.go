@@ -12,7 +12,7 @@ import (
 
 func TestBodyFloorAppendsSuffixOnOpenRouter(t *testing.T) {
 	msgs := []Message{{Role: "user", Content: "hi"}}
-	o := OpenAI{BaseURL: "https://openrouter.ai/api/v1", Model: "z-ai/glm-5.3-flash", Floor: true}
+	o := OpenAI{BaseURL: "https://openrouter.ai/api/v1", Model: "z-ai/glm-5.3-flash", Route: Cheapest}
 	b, err := o.body(msgs, nil, nil, false)
 	if err != nil {
 		t.Fatal(err)
@@ -26,7 +26,7 @@ func TestBodyFloorAppendsSuffixOnOpenRouter(t *testing.T) {
 	if got.Model != "z-ai/glm-5.3-flash:floor" {
 		t.Fatalf("model field with floor on = %q, want %q", got.Model, "z-ai/glm-5.3-flash:floor")
 	}
-	o.Floor = false
+	o.Route = ""
 	b, err = o.body(msgs, nil, nil, false)
 	if err != nil {
 		t.Fatal(err)
@@ -42,8 +42,26 @@ func TestBodyFloorAppendsSuffixOnOpenRouter(t *testing.T) {
 	}
 }
 
+// The fastest route is asked for by its own suffix.
+func TestBodyFastestAsksForTheFastestProvider(t *testing.T) {
+	o := OpenAI{BaseURL: "https://openrouter.ai/api/v1", Model: "z-ai/glm-5.3-flash", Route: Fastest}
+	b, err := o.body([]Message{{Role: "user", Content: "hi"}}, nil, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Model string `json:"model"`
+	}
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Model != "z-ai/glm-5.3-flash:nitro" {
+		t.Fatalf("model field on the fastest route = %q", got.Model)
+	}
+}
+
 func TestBodyFloorNeverOnOtherBase(t *testing.T) {
-	o := OpenAI{BaseURL: "https://api.deepseek.com/v1", Model: "deepseek-chat", Floor: true}
+	o := OpenAI{BaseURL: "https://api.deepseek.com/v1", Model: "deepseek-chat", Route: Cheapest}
 	b, err := o.body([]Message{{Role: "user", Content: "hi"}}, nil, nil, false)
 	if err != nil {
 		t.Fatal(err)
@@ -60,7 +78,7 @@ func TestBodyFloorNeverOnOtherBase(t *testing.T) {
 }
 
 func TestBodyFloorSkippedWhenNameHasColon(t *testing.T) {
-	o := OpenAI{BaseURL: "https://openrouter.ai/api/v1", Model: "a/b:c", Floor: true}
+	o := OpenAI{BaseURL: "https://openrouter.ai/api/v1", Model: "a/b:c", Route: Cheapest}
 	b, err := o.body([]Message{{Role: "user", Content: "hi"}}, nil, nil, false)
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +108,7 @@ func TestUsageModelBareWithFloor(t *testing.T) {
 	defer srv.Close()
 
 	o := OpenAI{BaseURL: srv.URL + "/openrouter.ai/v1", Model: "z-ai/glm-5.3-flash",
-		Floor: true, Client: &http.Client{Timeout: 5 * time.Second}}
+		Route: Cheapest, Client: &http.Client{Timeout: 5 * time.Second}}
 	_, u, err := o.Ask(context.Background(), "sys", "hi")
 	if err != nil {
 		t.Fatal(err)
