@@ -309,11 +309,22 @@ func (r *Run) intent(ctx context.Context) error {
 		}
 		r.spec = d
 		r.say(1, r.id("SPEC"), "specification written: %d criteria, class %s, scope %s", len(d.Criteria), d.Class, strings.Join(d.Scope, ", "))
+		// While the person reads, the plan is drafted from what they read;
+		// it is kept only if they accept it as it is.
+		var ahead *planAhead
+		if r.from < 2 {
+			ahead = r.planAhead(ctx)
+		}
 		got, err := r.ask(ctx, 1, "Is this the change you want? Read the specification and its criteria; accepting them fixes them, and from here nothing moves them.")
+		if ahead != nil && (err != nil || !got.ok) {
+			ahead.drop()
+			ahead = nil
+		}
 		if err != nil {
 			return err
 		}
 		if got.ok {
+			r.ahead = ahead
 			r.say(1, r.id("SPEC"), "%s accepted the criteria", r.who(got))
 			r.set(1, Done)
 			return nil

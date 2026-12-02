@@ -228,50 +228,120 @@ func (t ticket) brief() string {
 // the agent that will carry it out. What the planner proposes is held to the
 // method by code before it is written: tests first, scopes within what the
 // specification allows, every criterion covered.
-func (r *Run) plan(ctx context.Context) error {
-	r.set(2, Working)
-	d := r.spec
-	var all, byTests []string
-	for i, c := range d.Criteria {
-		id := r.id("CR", i+1)
-		all = append(all, id)
-		if c.New && len(d.NewTests) > 0 {
-			byTests = append(byTests, id)
-		}
-	}
-	var units []unit
-	var approach []artifact.Part
-	var planner string
-	feedback := ""
-	if r.from == 2 {
-		feedback = r.reopened
-	}
+// drafting is what planning came to before anything is kept: the units and
+// the approach, who planned them — or why no plan holds — and, where the
+// planner found the specification's scope too narrow, that.
+type drafting struct {
+	units    []unit
+	approach []artifact.Part
+	planner  string
+	fault    *sentBack
+}
+
+// drafting plans the specification as it stands: the planner writes the
+// plan, a reviewer reads it, and the planner mends what the review found
+// blocking, reviewRounds times at most. It keeps nothing but the costs,
+// the reviews and the record of what was said.
+func (r *Run) drafting(ctx context.Context, byTests []string, feedback string) drafting {
+	var p drafting
 	var drafted, from *planDraft
 	for round := 1; ; round++ {
-		units, approach, planner, drafted = r.planned(ctx, byTests, feedback, from)
+		p.units, p.approach, p.planner, drafted = r.planned(ctx, byTests, feedback, from)
 		if r.scopeFault != nil {
-			sb := r.scopeFault
-			r.scopeFault = nil
-			return sb
+			p.fault, r.scopeFault = r.scopeFault, nil
+			return p
 		}
-		if units == nil || round > r.cfg.reviewRounds() {
-			break
+		if p.units == nil || round > r.cfg.reviewRounds() {
+			return p
 		}
 		spec := r.specText()
-		text := planText(units, approach)
+		text := planText(p.units, p.approach)
 		v, err := r.reviewed(ctx, 2, "plan", planReviewSystem, "# The specification\n\n"+spec+"\n# The plan\n\n"+text+
 			"\n# What exists where the change works — every definition by its first line\n\n"+r.signatures(), round)
 		if err != nil {
 			r.say(2, "", "the review could not be had: %v", err)
-			break
+			return p
 		}
 		if v.sufficient() {
-			break
+			return p
 		}
 		from = drafted
 		feedback = "\n\n# Your plan\n\n```json\n" + drafted.json() + "\n```\n\nIts units, by number:\n\n" + drafted.numbered() +
 			"\n# What a reviewer found stops the work\n\n" + v.blocking() + "\nMend it at exactly these places, and leave everything else as it stands."
 	}
+}
+
+// planAhead is planning begun while the person reads the specification:
+// the plan of the specification as it was put to them, drafted while they
+// read, so that once they accept it the plan is there or nearly. What it
+// drafts is exactly what planning after the acceptance would — the same
+// specification, the same planner and reviewer — and nothing of it is kept
+// until they accept; sent back or stopped, it is cancelled and waited for,
+// and only its costs remain.
+type planAhead struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+	got    drafting
+}
+
+// planAhead begins planning the specification as it stands.
+func (r *Run) planAhead(ctx context.Context) *planAhead {
+	ctx, cancel := context.WithCancel(ctx)
+	a := &planAhead{cancel: cancel, done: make(chan struct{})}
+	byTests := r.byTests()
+	go func() {
+		defer close(a.done)
+		a.got = r.drafting(ctx, byTests, "")
+	}()
+	return a
+}
+
+// wait is what the planning ahead came to, once it has.
+func (a *planAhead) wait() drafting {
+	<-a.done
+	return a.got
+}
+
+// drop cancels the planning ahead and waits until nothing of it runs: what
+// it planned from is about to change.
+func (a *planAhead) drop() {
+	a.cancel()
+	<-a.done
+}
+
+// byTests is the criteria the new tests judge.
+func (r *Run) byTests() []string {
+	var ids []string
+	for i, c := range r.spec.Criteria {
+		if c.New && len(r.spec.NewTests) > 0 {
+			ids = append(ids, r.id("CR", i+1))
+		}
+	}
+	return ids
+}
+
+func (r *Run) plan(ctx context.Context) error {
+	r.set(2, Working)
+	var all []string
+	for i := range r.spec.Criteria {
+		all = append(all, r.id("CR", i+1))
+	}
+	byTests := r.byTests()
+	feedback := ""
+	if r.from == 2 {
+		feedback = r.reopened
+	}
+	var p drafting
+	if r.ahead != nil {
+		p = r.ahead.wait()
+		r.ahead = nil
+	} else {
+		p = r.drafting(ctx, byTests, feedback)
+	}
+	if p.fault != nil {
+		return p.fault
+	}
+	units, approach, planner := p.units, p.approach, p.planner
 	if err := ctx.Err(); err != nil {
 		// Stopped while the plan was asked for: nothing is planned in its
 		// place, and the run stops here.

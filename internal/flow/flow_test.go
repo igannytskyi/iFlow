@@ -827,15 +827,16 @@ func TestAStoppedChangeIsResumed(t *testing.T) {
 		est := estate.NewLocal()
 		cfg := Config{Model: stubModel{answer: spec}, Executor: stubExecutor{files: files}, Estate: est, Gate: gate.New(est), Person: "a test"}
 		var first *Run
-		asked := false
+		var asked sync.Once // what changed is said from every goroutine the run works in
 		first = New(cfg, repo, "make it possible to shout the greeting", func() {
-			if v := first.View(); v.Question != "" && !asked {
-				asked = true
-				go func() {
-					if err := Stop(v.Dir, "someone in another window"); err != nil {
-						t.Error(err)
-					}
-				}()
+			if v := first.View(); v.Question != "" {
+				asked.Do(func() {
+					go func() {
+						if err := Stop(v.Dir, "someone in another window"); err != nil {
+							t.Error(err)
+						}
+					}()
+				})
 			}
 		})
 		if err := first.Start(context.Background()); err == nil {
