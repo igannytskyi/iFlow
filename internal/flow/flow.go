@@ -160,6 +160,7 @@ type Run struct {
 	called     map[string][]string // by criterion, the names its tests call, read once they are written
 	widened    map[string][]string // by unit, the files it was given beyond its plan
 	scopeFault *sentBack           // the planner found the specification's scope too narrow
+	ahead      *planAhead          // the plan drafted while the person reads the specification
 	stopRun    context.CancelFunc  // ends what the run is doing, where it stands
 	overspent  bool                // the change spent its budget
 	// again is, for a tests unit carried again, what the code that could
