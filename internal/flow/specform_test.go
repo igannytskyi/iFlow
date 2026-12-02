@@ -3,6 +3,8 @@ package flow
 import (
 	"strings"
 	"testing"
+
+	"github.com/igannytskyi/iflow/internal/meta"
 )
 
 // The author writes the short form unless the run asks for the full one,
@@ -65,5 +67,22 @@ func TestATestsUnitIsDoneWhenItsTestsAreWritten(t *testing.T) {
 	}
 	if !strings.Contains(planReviewSystem, "it is never asked to see them pass") {
 		t.Error("the plan's reviewer is not told when a tests unit is done")
+	}
+}
+
+// The agent who writes a tests unit is told how a test reaches the state it
+// judges, in the planner's own words; a code unit's agent is not.
+func TestATestsUnitIsToldHowATestReachesItsState(t *testing.T) {
+	r := &Run{dir: t.TempDir()}
+	tests := r.goal(unit{id: "WU-001-01", kind: meta.TestsUnit, title: "the tests"})
+	code := r.goal(unit{id: "WU-001-02", kind: meta.CodeUnit, title: "the code"})
+	if !strings.Contains(tests, testSetup) {
+		t.Error("the tests unit is not told how a test reaches its state")
+	}
+	if strings.Contains(code, testSetup) {
+		t.Error("a code unit is told how to write tests")
+	}
+	if !strings.Contains(plannerSystem, testSetup) {
+		t.Error("the planner lost the rule")
 	}
 }

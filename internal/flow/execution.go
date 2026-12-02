@@ -523,6 +523,9 @@ func (r *Run) goal(u unit) string {
 	if len(contract) > 0 {
 		brief += "\n\n## The contract between the units — use these names and signatures exactly; define only those marked you\n\n" + strings.Join(contract, "\n")
 	}
+	if u.isTests() {
+		brief += "\n\n## How a test reaches what it judges\n\n" + testSetup
+	}
 	if why := r.againFor(u.id); u.isTests() && why != "" {
 		brief += "\n\n## Why you are asked again\n\nThe tests you wrote for this unit were found wrong by the code that had to pass them; it could not, because:\n\n" + why +
 			"\n\nThey are in your files as you wrote them, and your ledger with them. Mend exactly what is named, so that they call only what exists or the contract promises and check only what the criteria say; what is not named stands — do not write them again."
