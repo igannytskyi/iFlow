@@ -10,35 +10,44 @@ import (
 )
 
 // A turn that thought until its length and said nothing is asked again,
-// once, thinking little; what both cost is counted.
-func TestAnAnswerThoughtToItsEndIsAskedAgainThinkingLittle(t *testing.T) {
-	var efforts []string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
-			Reasoning struct {
-				Effort string `json:"effort"`
-			} `json:"reasoning"`
+// once, not thinking — at low too, which a model may take as it takes its
+// default; what both cost is counted.
+func TestAnAnswerThoughtToItsEndIsAskedAgainNotThinking(t *testing.T) {
+	for _, effort := range []string{"medium", "low", ""} {
+		var asked []string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req struct {
+				Reasoning *struct {
+					Effort  string `json:"effort"`
+					Enabled *bool  `json:"enabled"`
+				} `json:"reasoning"`
+			}
+			b, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(b, &req)
+			switch {
+			case req.Reasoning == nil:
+				asked = append(asked, "")
+			case req.Reasoning.Enabled != nil && !*req.Reasoning.Enabled:
+				asked = append(asked, "off")
+				io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"the answer"},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":5,"cost":0.001}}`)
+				return
+			default:
+				asked = append(asked, req.Reasoning.Effort)
+			}
+			io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":""},"finish_reason":"length"}],"usage":{"prompt_tokens":10,"completion_tokens":32000,"cost":0.02}}`)
+		}))
+		o := OpenAI{BaseURL: srv.URL + "/openrouter.ai/v1", Key: "k", Model: "m", Effort: effort}
+		got, u, err := o.Ask(context.Background(), "s", "q")
+		srv.Close()
+		if err != nil || got != "the answer" {
+			t.Fatalf("at %q: %q %v", effort, got, err)
 		}
-		b, _ := io.ReadAll(r.Body)
-		_ = json.Unmarshal(b, &req)
-		efforts = append(efforts, req.Reasoning.Effort)
-		if req.Reasoning.Effort == "low" {
-			io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"the answer"},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":5,"cost":0.001}}`)
-			return
+		if len(asked) != 2 || asked[0] != effort || asked[1] != "off" {
+			t.Errorf("at %q: asked %v", effort, asked)
 		}
-		io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":""},"finish_reason":"length"}],"usage":{"prompt_tokens":10,"completion_tokens":32000,"cost":0.02}}`)
-	}))
-	defer srv.Close()
-	o := OpenAI{BaseURL: srv.URL + "/openrouter.ai/v1", Key: "k", Model: "m", Effort: "medium"}
-	got, u, err := o.Ask(context.Background(), "s", "q")
-	if err != nil || got != "the answer" {
-		t.Fatalf("%q %v", got, err)
-	}
-	if len(efforts) != 2 || efforts[0] != "medium" || efforts[1] != "low" {
-		t.Errorf("asked with efforts %v", efforts)
-	}
-	if u.Output != 32005 || u.CostUSD < 0.0209 {
-		t.Errorf("both turns were not counted: %+v", u)
+		if u.Output != 32005 || u.CostUSD < 0.0209 {
+			t.Errorf("at %q: both turns were not counted: %+v", effort, u)
+		}
 	}
 }
 
