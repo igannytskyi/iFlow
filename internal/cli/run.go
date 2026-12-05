@@ -34,10 +34,10 @@ func (app *App) FlowConfig() (flow.Config, string) {
 	}
 	m, err := models.Load()
 	if err != nil {
-		cfg, problems := models.Default().Flow(cfg)
+		cfg, problems := service.RunConfig(models.Default(), cfg)
 		return cfg, strings.TrimSpace(err.Error() + "\n" + problems)
 	}
-	cfg, problems := m.Flow(cfg)
+	cfg, problems := service.RunConfig(m, cfg)
 	// The environment, where it says, over what Settings keep.
 	if v := os.Getenv("IFLOW_BUDGET_USD"); v != "" {
 		fmt.Sscan(v, &cfg.BudgetUSD)

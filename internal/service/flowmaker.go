@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 
 	"github.com/igannytskyi/iflow/internal/flow"
-	"github.com/igannytskyi/iflow/internal/models"
 	"github.com/igannytskyi/iflow/internal/protocol"
 )
 
@@ -22,7 +21,7 @@ func (m FlowMaker) New(p protocol.StartParams, changed func()) (Run, error) {
 	var tape io.Closer
 	if p.Vary != nil {
 		var err error
-		if cfg, tape, err = models.Varied(cfg, *p.Vary); err != nil {
+		if cfg, tape, err = varied(cfg, *p.Vary); err != nil {
 			return nil, err
 		}
 	}
