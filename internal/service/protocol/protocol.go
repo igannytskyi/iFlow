@@ -195,19 +195,41 @@ type Step struct {
 // Event is one thing an agent did.
 type Event struct {
 	At     time.Time `json:"at"`
-	Kind   string    `json:"kind"`
+	Kind   EventKind `json:"kind"`
 	Tool   string    `json:"tool,omitempty"`
 	Detail string    `json:"detail,omitempty"`
+	// Usage is what the model turn that produced it cost, where one did.
+	Usage Usage `json:"usage,omitzero"`
 }
 
-// Usage is what was spent.
+// EventKind is what kind of thing an agent did.
+type EventKind string
+
+// The kinds of event, as the harness names them.
+const (
+	KindSaid    EventKind = "said"    // the agent wrote text
+	KindCalled  EventKind = "called"  // the agent called a tool
+	KindGot     EventKind = "got"     // a tool answered
+	KindRefused EventKind = "refused" // the harness refused a call
+	KindSpent   EventKind = "spent"   // a running account of cost
+	KindEnded   EventKind = "ended"   // the run ended
+)
+
+// Usage is what was spent, and on which model.
 type Usage struct {
+	Model      string  `json:"model,omitempty"`
 	Input      int     `json:"input"`
 	CacheRead  int     `json:"cache_read"`
 	CacheWrite int     `json:"cache_write"`
 	Output     int     `json:"output"`
 	CostUSD    float64 `json:"cost_usd"`
 }
+
+// In is every token the model was given, from cache or not.
+func (u Usage) In() int { return u.Input + u.CacheRead + u.CacheWrite }
+
+// Zero reports whether nothing was spent.
+func (u Usage) Zero() bool { return u.In() == 0 && u.Output == 0 && u.CostUSD == 0 }
 
 // RunDelta is what moved in a run since the screen was last told: the
 // steps from StepsFrom on, each unit's agent events from AgentFrom on, and
@@ -224,11 +246,15 @@ type RunDelta struct {
 	AgentFrom map[string]int     `json:"agent_from,omitempty"`
 	Agent     map[string][]Event `json:"agent,omitempty"`
 	Question  string             `json:"question,omitempty"`
-	Reviewed  string             `json:"reviewed,omitempty"`
-	Spent     Usage              `json:"spent"`
-	Finished  bool               `json:"finished"`
-	Outcome   Outcome            `json:"outcome,omitempty"`
-	Error     string             `json:"error,omitempty"`
+	// Asked is how many questions the run has asked, this one among them:
+	// what tells a question from the one before when their words are the
+	// same.
+	Asked    int     `json:"asked,omitempty"`
+	Reviewed string  `json:"reviewed,omitempty"`
+	Spent    Usage   `json:"spent"`
+	Finished bool    `json:"finished"`
+	Outcome  Outcome `json:"outcome,omitempty"`
+	Error    string  `json:"error,omitempty"`
 }
 
 // Outcome is how a finished run ended.

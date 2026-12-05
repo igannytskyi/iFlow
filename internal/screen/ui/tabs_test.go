@@ -12,9 +12,8 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
-
-	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // Each task opened is a tab; a click on a tab, given as the person's,
@@ -164,7 +163,7 @@ func TestTheBoxAnswersWhatTheTaskWaitsFor(t *testing.T) {
 	u := testUI(t, nil, exampleDir(t))
 	p := u.cur
 	v := executing(nil)
-	v.Areas[1], v.Areas[4], v.Question = flow.Waiting, flow.Idle, "Accept the specification?"
+	v.Areas[1], v.Areas[4], v.Question = protocol.Waiting, protocol.Idle, "Accept the specification?"
 	h := holding(p, v)
 	draw(u)
 	if !u.answering(p) {

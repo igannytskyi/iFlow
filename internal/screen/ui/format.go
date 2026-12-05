@@ -6,6 +6,7 @@ import (
 
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // money is a sum as a person reads it: cents where there are cents.
@@ -43,6 +44,12 @@ func elapsed(ms int64) string {
 }
 
 // usageLine is what a model turn or a run cost, in one line.
+// spentOf is what the service told was spent, as the model client counts
+// it, so that two are added as one model's turns are.
+func spentOf(p protocol.Usage) llm.Usage {
+	return llm.Usage{Model: p.Model, Input: p.Input, CacheRead: p.CacheRead, CacheWrite: p.CacheWrite, Output: p.Output, CostUSD: p.CostUSD}
+}
+
 func usageLine(u llm.Usage) string {
 	parts := []string{}
 	if u.Model != "" {

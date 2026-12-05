@@ -18,7 +18,6 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
-
 	"github.com/igannytskyi/iflow"
 	"github.com/igannytskyi/iflow/internal/agent/harness"
 	"github.com/igannytskyi/iflow/internal/agent/llm"
@@ -28,6 +27,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
 	"github.com/igannytskyi/iflow/internal/service"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // painter draws frames without a window and, when IFLOW_SHOTS names a
@@ -428,10 +428,10 @@ func TestFramesAreInstant(t *testing.T) {
 // agent that ended is not at work, and what it was answered or what it has
 // spent is not what it did.
 func TestTheGraphNamesTheAgentsAtWork(t *testing.T) {
-	got := atWork(map[string][]harness.Event{
-		"WU-001-02": {{Kind: harness.Called, Tool: "read_file", Detail: "greet.go"}, {Kind: harness.Got, Detail: "package greet\n…"}, {Kind: harness.Spent}},
-		"WU-001-01": {{Kind: harness.Called, Tool: "write_file", Detail: "a.go"}, {Kind: harness.Ended}},
-		"WU-001-03": {{Kind: harness.Said, Detail: "the tests\n  build"}},
+	got := atWork(map[string][]protocol.Event{
+		"WU-001-02": {{Kind: protocol.KindCalled, Tool: "read_file", Detail: "greet.go"}, {Kind: protocol.KindGot, Detail: "package greet\n…"}, {Kind: protocol.KindSpent}},
+		"WU-001-01": {{Kind: protocol.KindCalled, Tool: "write_file", Detail: "a.go"}, {Kind: protocol.KindEnded}},
+		"WU-001-03": {{Kind: protocol.KindSaid, Detail: "the tests\n  build"}},
 	})
 	want := []string{"WU-001-02 · read_file greet.go", "WU-001-03 · said the tests build"}
 	if !slices.Equal(got, want) {

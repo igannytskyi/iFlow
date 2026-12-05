@@ -11,12 +11,12 @@ import (
 	"time"
 
 	"gioui.org/widget"
-
 	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/method/ledger"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
+	"github.com/igannytskyi/iflow/internal/service"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
@@ -284,9 +284,9 @@ func (p *project) checkedCount() int {
 }
 
 // view is the project's run as it stands, or nothing.
-func (p *project) view() (flow.View, bool) {
+func (p *project) view() (service.State, bool) {
 	if p.run == nil {
-		return flow.View{}, false
+		return service.State{}, false
 	}
 	return p.run.View(), true
 }
@@ -307,7 +307,7 @@ func (p *project) state() string {
 		return "waiting for you"
 	case !v.Finished:
 		return "working"
-	case v.Areas[6] == flow.Done:
+	case v.Areas[6] == protocol.Done:
 		return "landed"
 	}
 	return "stopped"
@@ -330,7 +330,7 @@ func (u *UI) start(p *project, statement string) {
 
 // refresh rereads what the run has written when the run has moved, and
 // follows the run to the area it is in.
-func (p *project) refresh(v flow.View) {
+func (p *project) refresh(v service.State) {
 	if v.Dir == "" || (len(v.Steps) == p.seen && p.live != nil) {
 		return
 	}
@@ -351,13 +351,13 @@ func (p *project) refresh(v flow.View) {
 
 // current is the area the run is in: the last one working, waiting or
 // stopped, or the last one done.
-func current(v flow.View, _ int) int {
+func current(v service.State, _ int) int {
 	n := 1
 	for i := 1; i <= 6; i++ {
 		switch v.Areas[i] {
-		case flow.Working, flow.Waiting, flow.Failed:
+		case protocol.Working, protocol.Waiting, protocol.Failed:
 			return i
-		case flow.Done:
+		case protocol.Done:
 			n = min(i+1, 6)
 		}
 	}
@@ -381,9 +381,9 @@ func newestFirst(cs []*workspace.Change) []*workspace.Change {
 // carried before: what it wrote, how each area stands, what it cost.
 type shown struct {
 	c      *workspace.Change // nil while a run has written nothing yet
-	v      flow.View         // the run, when live
+	v      service.State     // the run, when live
 	live   bool
-	status [7]flow.Status
+	status [7]protocol.Status
 	costs  []artifact.Cost
 	// running is a change being carried now by a run this window did not
 	// start: from a terminal, or another window.
@@ -396,8 +396,9 @@ func (p *project) shownOf() (shown, bool) {
 		v := p.run.View()
 		if p.selected == runKey || (v.Dir != "" && p.selected == v.Dir) {
 			p.refresh(v)
-			s := shown{c: p.live, v: v, live: true, status: v.Areas, costs: v.Costs}
-			if len(s.costs) == 0 && p.live != nil {
+			// What the run has cost so far is what its folder records.
+			s := shown{c: p.live, v: v, live: true, status: v.Areas}
+			if p.live != nil {
 				s.costs = p.live.Costs
 			}
 			return s, true
@@ -416,18 +417,18 @@ func (p *project) shownOf() (shown, bool) {
 }
 
 // statusOf is how an area of a change carried before stands.
-func statusOf(c *workspace.Change, n int) flow.Status {
+func statusOf(c *workspace.Change, n int) protocol.Status {
 	if n > c.Reached() {
-		return flow.Idle
+		return protocol.Idle
 	}
 	for _, it := range c.InArea(n) {
 		for _, f := range it.Findings {
 			if f.Severity == gate.Fail {
-				return flow.Failed
+				return protocol.Failed
 			}
 		}
 	}
-	return flow.Done
+	return protocol.Done
 }
 
 // title is what the task was for, in a line.
@@ -472,7 +473,7 @@ func (p *project) show(sel string, c *workspace.Change) {
 	if c != nil {
 		p.area = max(1, min(c.Reached(), 6))
 		for n := 1; n <= 6; n++ {
-			if statusOf(c, n) == flow.Failed {
+			if statusOf(c, n) == protocol.Failed {
 				p.area = n
 				break
 			}

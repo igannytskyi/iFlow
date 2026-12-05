@@ -11,9 +11,7 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
-
-	"github.com/igannytskyi/iflow/internal/agent/harness"
-	"github.com/igannytskyi/iflow/internal/flow"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // stepper is the path as one line of its six phases, as compact as a line
@@ -55,7 +53,7 @@ func (u *UI) step(p *project, s shown, n int) W {
 			return D{Size: image.Pt(size, size)}
 		}
 		track := u.p.Line
-		if status == flow.Done {
+		if status == protocol.Done {
 			track = u.p.OK
 		}
 		return row(0,
@@ -84,7 +82,7 @@ func (u *UI) centredName(c colorNRGBA, s string, strong bool) W {
 // stepMark is how an area stands, as a mark size pixels across: a filled
 // tick done, a turning ring at work, a filled ring waiting for the person,
 // a cross stopped, an empty ring not yet.
-func (u *UI) stepMark(gtx C, status flow.Status, size int) {
+func (u *UI) stepMark(gtx C, status protocol.Status, size int) {
 	s := float32(size)
 	circle := clip.Ellipse{Max: image.Pt(size, size)}
 	stroke := func(c colorNRGBA, draw func(p *clip.Path)) {
@@ -94,14 +92,14 @@ func (u *UI) stepMark(gtx C, status flow.Status, size int) {
 		paint.FillShape(gtx.Ops, c, clip.Stroke{Path: p.End(), Width: float32(gtx.Dp(1.5))}.Op())
 	}
 	switch status {
-	case flow.Done:
+	case protocol.Done:
 		paint.FillShape(gtx.Ops, u.p.OK, circle.Op(gtx.Ops))
 		stroke(u.p.Surface, func(p *clip.Path) {
 			p.MoveTo(f32pt(s*0.28, s*0.52))
 			p.LineTo(f32pt(s*0.44, s*0.68))
 			p.LineTo(f32pt(s*0.72, s*0.36))
 		})
-	case flow.Failed:
+	case protocol.Failed:
 		paint.FillShape(gtx.Ops, u.p.Fail, circle.Op(gtx.Ops))
 		stroke(u.p.Surface, func(p *clip.Path) {
 			p.MoveTo(f32pt(s*0.33, s*0.33))
@@ -109,13 +107,13 @@ func (u *UI) stepMark(gtx C, status flow.Status, size int) {
 			p.MoveTo(f32pt(s*0.67, s*0.33))
 			p.LineTo(f32pt(s*0.33, s*0.67))
 		})
-	case flow.Waiting:
+	case protocol.Waiting:
 		paint.FillShape(gtx.Ops, u.p.Note, circle.Op(gtx.Ops))
 		inner := size / 3
 		st := op.Offset(image.Pt(size/2-inner/2, size/2-inner/2)).Push(gtx.Ops)
 		paint.FillShape(gtx.Ops, u.p.Surface, clip.Ellipse{Max: image.Pt(inner, inner)}.Op(gtx.Ops))
 		st.Pop()
-	case flow.Working:
+	case protocol.Working:
 		paint.FillShape(gtx.Ops, u.p.Surface, circle.Op(gtx.Ops))
 		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(50 * time.Millisecond)})
 		u.spinning(gtx, unit.Dp(float32(size)/gtx.Metric.PxPerDp), u.p.Accent)(gtx)
@@ -131,16 +129,16 @@ func (u *UI) stepMark(gtx C, status flow.Status, size int) {
 // statusWord is how an area stands, said to a person.
 // atWork is each agent still at work, by its unit, and what it did last —
 // a call, a saying, a refusal: a line each, the units in order.
-func atWork(agent map[string][]harness.Event) []string {
+func atWork(agent map[string][]protocol.Event) []string {
 	var out []string
 	for _, unit := range sortedStrings(agent) {
 		events := agent[unit]
-		if len(events) == 0 || events[len(events)-1].Kind == harness.Ended {
+		if len(events) == 0 || events[len(events)-1].Kind == protocol.KindEnded {
 			continue
 		}
 		// What it did, not what it was answered or what it cost so far.
 		i := len(events) - 1
-		for i > 0 && (events[i].Kind == harness.Spent || events[i].Kind == harness.Got) {
+		for i > 0 && (events[i].Kind == protocol.KindSpent || events[i].Kind == protocol.KindGot) {
 			i--
 		}
 		last := events[i]

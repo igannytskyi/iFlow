@@ -1,8 +1,6 @@
 package service
 
 import (
-	"bufio"
-	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
@@ -55,24 +53,20 @@ func trace(p protocol.TraceParams) ([]protocol.Event, error) {
 	if filepath.Base(p.Candidate) != p.Candidate || p.Candidate == "" {
 		return nil, &protocol.Error{Code: protocol.InvalidParams, Message: "a candidate is named by its id alone"}
 	}
-	f, err := os.Open(filepath.Join(p.Dir, "candidates", p.Candidate, "trace.jsonl"))
-	if errors.Is(err, fs.ErrNotExist) {
+	events, err := harness.ReadTrace(filepath.Join(p.Dir, "candidates", p.Candidate, harness.TraceFile))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
 		return nil, nil
-	}
-	if err != nil {
+	case err != nil && len(events) == 0:
 		return nil, err
 	}
-	defer f.Close()
-	var out []protocol.Event
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 1<<20), 16<<20)
-	for sc.Scan() {
-		var e harness.Event
-		if json.Unmarshal(sc.Bytes(), &e) == nil {
-			out = append(out, protocol.Event{At: e.At, Kind: string(e.Kind), Tool: e.Tool, Detail: e.Detail})
-		}
+	// A trace being written may end in half a line: what was read before
+	// it is the trace so far.
+	out := make([]protocol.Event, 0, len(events))
+	for _, e := range events {
+		out = append(out, eventOf(e))
 	}
-	return out, sc.Err()
+	return out, nil
 }
 
 // diff is what a candidate changed, file by file, against the estate as it

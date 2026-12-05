@@ -9,8 +9,6 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
-
-	"github.com/igannytskyi/iflow/internal/agent/harness"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
 	"github.com/igannytskyi/iflow/internal/service"
@@ -88,7 +86,7 @@ func unitsOf(u *UI, s shown) []string {
 func unitAtWork(u *UI, s shown, units []string) string {
 	for _, un := range units {
 		events := s.v.Agent[un]
-		if len(events) > 0 && events[len(events)-1].Kind != harness.Ended {
+		if len(events) > 0 && events[len(events)-1].Kind != protocol.KindEnded {
 			return un
 		}
 	}

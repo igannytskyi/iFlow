@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/igannytskyi/iflow/internal/agent/harness"
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
@@ -395,7 +396,7 @@ func (e *entry) delta(w *watcher) (protocol.RunDelta, bool) {
 	finished, err, stopped := e.finished, e.err, e.stopped
 	e.mu.Unlock()
 	d := protocol.RunDelta{Run: e.id, Project: e.project, Statement: v.Statement, Slug: v.Slug, Dir: v.Dir,
-		StepsFrom: w.steps, Question: v.Question, Reviewed: v.Reviewed, Spent: usage(v),
+		StepsFrom: w.steps, Question: v.Question, Asked: v.Asked, Reviewed: v.Reviewed, Spent: usage(v),
 		Finished: finished}
 	if err != nil {
 		d.Error = err.Error()
@@ -426,16 +427,24 @@ func (e *entry) delta(w *watcher) (protocol.RunDelta, bool) {
 		}
 		d.AgentFrom[u] = from
 		for _, ev := range events[from:] {
-			d.Agent[u] = append(d.Agent[u], protocol.Event{At: ev.At, Kind: string(ev.Kind), Tool: ev.Tool, Detail: ev.Detail})
+			d.Agent[u] = append(d.Agent[u], eventOf(ev))
 		}
 		w.agent[u] = len(events)
 	}
 	return d, finished
 }
 
-func usage(v flow.View) protocol.Usage {
-	return protocol.Usage{Input: v.Spent.Input, CacheRead: v.Spent.CacheRead, CacheWrite: v.Spent.CacheWrite,
-		Output: v.Spent.Output, CostUSD: v.Spent.CostUSD}
+// eventOf is what an agent did, as a screen is told it.
+func eventOf(e harness.Event) protocol.Event {
+	return protocol.Event{At: e.At, Kind: protocol.EventKind(e.Kind), Tool: e.Tool, Detail: e.Detail, Usage: usageOf(e.Usage)}
+}
+
+func usage(v flow.View) protocol.Usage { return usageOf(v.Spent) }
+
+// usageOf is what a model turn spent, as a screen is told it.
+func usageOf(u llm.Usage) protocol.Usage {
+	return protocol.Usage{Model: u.Model, Input: u.Input, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite,
+		Output: u.Output, CostUSD: u.CostUSD}
 }
 
 // summaries is every run carried here, in the order they were started.
