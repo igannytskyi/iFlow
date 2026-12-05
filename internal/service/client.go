@@ -287,3 +287,10 @@ func (c *Client) Framework(ctx context.Context, project string) (protocol.Framew
 func (c *Client) Verify(ctx context.Context, project string) error {
 	return c.conn.Call(ctx, protocol.Verify, protocol.ProjectRef{Project: project}, nil)
 }
+
+// EstateFacts is what the estate model says of project as a whole.
+func (c *Client) EstateFacts(ctx context.Context, project string) (protocol.EstateFacts, error) {
+	var f protocol.EstateFacts
+	err := c.conn.Call(ctx, protocol.Estate, protocol.ProjectRef{Project: project}, &f)
+	return f, err
+}

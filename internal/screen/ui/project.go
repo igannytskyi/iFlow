@@ -254,14 +254,10 @@ func (u *UI) take(p *project, l *loaded) {
 	u.verify(p)
 	p.ws, p.order, p.led = l.ws, l.order, l.led
 	u.docs.bump()
-	if u.flowConfig != nil {
-		go func() {
-			p.estate.Store(readEstate(u.flowConfig.Estate, p.path))
-			u.invalidate()
-		}()
-	} else {
-		p.estate.Store(&estateFacts{err: "no estate model is configured"})
-	}
+	go func() {
+		p.estate.Store(u.readEstate(p.path))
+		u.invalidate()
+	}()
 	// Each pass counts for itself: one begun before this reading, and not
 	// yet done, adds its answers to its own count, not to this one's.
 	checked := new(atomic.Int64)
