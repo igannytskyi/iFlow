@@ -265,3 +265,12 @@ func (u *UI) service() (*service.Client, error) {
 	}
 	return u.client, nil
 }
+
+// check is what the gate finds in the change in dir, as the service says.
+func (u *UI) check(ctx context.Context, dir string) (protocol.Report, error) {
+	svc, err := u.service()
+	if err != nil {
+		return protocol.Report{}, err
+	}
+	return svc.Check(ctx, dir)
+}

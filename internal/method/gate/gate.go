@@ -152,7 +152,7 @@ func (g *Gate) Check(ctx context.Context, c *artifact.Change) Report {
 		}
 		ch.run(r)
 	}
-	if why, ok := Closed(c); ok {
+	if why, ok := c.Closed(); ok {
 		// A change closed by a person will not be finished: what it still
 		// owed is history, kept as notes, and what it is judged on is that
 		// its record holds — in order, and saying why it was closed.
@@ -172,23 +172,6 @@ func (g *Gate) Check(ctx context.Context, c *artifact.Change) Report {
 // recordRules are the rules a closed change is still held to: its stages
 // in order and its record whole.
 var recordRules = []string{"B1", "B4", "R4"}
-
-// Closed reports whether a person closed the change — the last line of its
-// record says so — and why.
-func Closed(c *artifact.Change) (why string, ok bool) {
-	// The last crossing of the change itself: a migration into the data
-	// model is not one.
-	// The last crossing of the change's own path: a migration into the data
-	// model, or an escalation settled by a decision, is bookkeeping after it.
-	for i := len(c.Meta.Record) - 1; i >= 0; i-- {
-		switch cr := c.Meta.Record[i]; cr.Stage {
-		case "migrated", "settled":
-		default:
-			return cr.Note, cr.Stage == "closed"
-		}
-	}
-	return "", false
-}
 
 // AreaOf is the area of responsibility a rule's check judges the output of,
 // and whether the gate checks the rule at all.

@@ -7,7 +7,6 @@ import (
 
 	"github.com/igannytskyi/iflow/internal/method"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
-	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
@@ -45,7 +44,7 @@ func changeOf(dir string) (protocol.Change, bool) {
 	if st, err := os.Stat(dir); err == nil {
 		out.Modified = st.ModTime()
 	}
-	_, closed := gate.Closed(c)
+	_, closed := c.Closed()
 	switch {
 	case artifact.Running(dir):
 		out.State = protocol.Carried

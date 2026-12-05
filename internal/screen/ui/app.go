@@ -25,7 +25,6 @@ import (
 	"gioui.org/widget/material"
 	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/method"
-	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/screen/notify"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
 	"github.com/igannytskyi/iflow/internal/service"
@@ -41,7 +40,6 @@ type UI struct {
 	p        palette
 	dark     bool
 	model    *method.Model
-	gate     *gate.Gate
 
 	flowConfig *flow.Config
 	// client is the window's side of the service that carries its runs;
@@ -93,7 +91,6 @@ type UI struct {
 // Options says what to show and what to work with.
 type Options struct {
 	Model *method.Model
-	Gate  *gate.Gate
 	// Parallel is how many changes the gate is asked about at once.
 	Parallel int
 	// Projects are opened beside those the workbench remembers; the first
@@ -116,7 +113,7 @@ type Options struct {
 }
 
 func newUI(ctx context.Context, o Options, s *settings) *UI {
-	u := &UI{model: o.Model, gate: o.Gate, flowConfig: o.Flow, rebuild: o.Rebuild, modelsNote: o.ModelsProblem, settings: s, ctx: ctx, parallel: max(o.Parallel, 1),
+	u := &UI{model: o.Model, flowConfig: o.Flow, rebuild: o.Rebuild, modelsNote: o.ModelsProblem, settings: s, ctx: ctx, parallel: max(o.Parallel, 1),
 		clicks: clicks{}, lists: lists{}, docs: newDocs(), splits: map[string]*split{}}
 	u.adding.SingleLine, u.adding.Submit = true, true
 	u.post = func(ctx context.Context, title, body, _ string) error { return notify.Send(ctx, title, body) }

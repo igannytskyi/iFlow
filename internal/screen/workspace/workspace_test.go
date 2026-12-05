@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/igannytskyi/iflow/internal/method/artifact"
-	"github.com/igannytskyi/iflow/internal/method/gate"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 func write(t *testing.T, dir, name, body string) {
@@ -50,7 +50,7 @@ func TestBuildFindsObjectsAndLinks(t *testing.T) {
 	if !linked {
 		t.Error("the verdict is not linked to the criterion it judges")
 	}
-	wc.attach(gate.Report{Findings: []gate.Finding{
+	wc.attach(protocol.Report{Findings: []protocol.Finding{
 		{Rule: "R3", Message: "VE-001-01 is met on non-independent EV-001-01-01"},
 		{Rule: "B4", Message: "no record.md — crossings are not recorded"},
 	}})

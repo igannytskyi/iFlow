@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/igannytskyi/iflow/internal/method/artifact"
-	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/method/meta"
 )
 
@@ -147,7 +146,7 @@ func (r *Run) inFlight() []flight {
 		if err != nil || c.Meta.Specification == nil || c.Has(artifact.Landing) {
 			continue
 		}
-		if _, closed := gate.Closed(c); closed {
+		if _, closed := c.Closed(); closed {
 			continue
 		}
 		var shared []string

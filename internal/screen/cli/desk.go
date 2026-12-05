@@ -30,7 +30,7 @@ func (app *App) Desk(ctx context.Context, projects []string) int {
 		}
 	}
 	cfg, problems := app.FlowConfig()
-	err = ui.Run(ctx, ui.Options{Model: model, Gate: app.Gate, Parallel: runtime.GOMAXPROCS(0),
+	err = ui.Run(ctx, ui.Options{Model: model, Parallel: runtime.GOMAXPROCS(0),
 		Projects: projects, Examples: examples, Flow: &cfg, ModelsProblem: problems,
 		Rebuild: func() (flow.Config, string) { return app.FlowConfig() },
 		// The window is a screen of the service like any other: its runs go

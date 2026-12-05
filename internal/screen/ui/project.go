@@ -12,7 +12,6 @@ import (
 
 	"gioui.org/widget"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
-	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/method/ledger"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
 	"github.com/igannytskyi/iflow/internal/service"
@@ -59,6 +58,9 @@ type project struct {
 	// arbiters says, for the framework's own project, whether its arbiters
 	// are being run against the framework as it is now: "" when not.
 	arbiters atomic.Pointer[string]
+	// verifying is set while the service is asked about the arbiters: one
+	// asking at a time.
+	verifying atomic.Bool
 
 	run  carriedRun
 	live *workspace.Change // what the run has written so far
@@ -213,28 +215,25 @@ func (u *UI) watch(p *project) {
 // as it is now, and the window makes that run rather than only asking for
 // it. One run at a time; the project is read again when it ends.
 func (u *UI) verify(p *project) {
-	home := gate.Home()
-	if home != p.path || !gate.IsFramework(p.path) {
+	// A failure said stays said: the arbiters are not run again on every
+	// reading of the project.
+	if u.client == nil || p.arbiters.Load() != nil || !p.verifying.CompareAndSwap(false, true) {
 		return
 	}
-	if _, ok := gate.Verified(home)[gate.ArbitersKey(home)]; ok {
-		return
-	}
-	running := "the framework's own tests are running against it as it is now (R22)"
-	if !p.arbiters.CompareAndSwap(nil, &running) {
-		return
-	}
-	u.invalidate()
+	svc, path := u.client, p.path
 	go func() {
-		run, err := gate.Arbiters(u.ctx, home)
-		switch {
-		case err != nil:
-			msg := "the framework's tests could not be run: " + err.Error()
+		defer p.verifying.Store(false)
+		st, err := svc.Framework(u.ctx, path)
+		if err != nil || !st.Framework || st.Verified {
+			return
+		}
+		running := "the framework's own tests are running against it as it is now (R22)"
+		p.arbiters.Store(&running)
+		u.invalidate()
+		if err := svc.Verify(u.ctx, path); err != nil {
+			msg := err.Error()
 			p.arbiters.Store(&msg)
-		case !run.Passed:
-			msg := "the framework's own tests fail against it as it is now, so R22 holds its landings"
-			p.arbiters.Store(&msg)
-		default:
+		} else {
 			p.arbiters.Store(nil)
 		}
 		p.stale.Store(true)
@@ -268,7 +267,7 @@ func (u *UI) take(p *project, l *loaded) {
 	checked := new(atomic.Int64)
 	p.checked.Store(checked)
 	ws := l.ws
-	go ws.Check(u.ctx, u.gate, u.parallel, func(*workspace.Change) {
+	go ws.Check(u.ctx, u.check, u.parallel, func(*workspace.Change) {
 		checked.Add(1)
 		u.invalidate()
 	})
@@ -422,7 +421,7 @@ func statusOf(c *workspace.Change, n int) protocol.Status {
 	}
 	for _, it := range c.InArea(n) {
 		for _, f := range it.Findings {
-			if f.Severity == gate.Fail {
+			if f.Severity == protocol.Fail {
 				return protocol.Failed
 			}
 		}
