@@ -21,6 +21,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/method/meta"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // stubModel answers area 1 with a fixed specification, and keeps what it
@@ -1072,7 +1073,7 @@ func TestAPersonAffirmsWhatOnlyAPersonCanSee(t *testing.T) {
 	}{
 		{"affirmed", 0, true, 1},
 		{"refused once, then affirmed", 1, true, 2},
-		{"never affirmed", 99, false, 1 + maxRefusals},
+		{"never affirmed", 99, false, 1 + tuning.Default().Flow.Refusals},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -1154,7 +1155,7 @@ func TestARefusedChangeResumedIsMended(t *testing.T) {
 		}
 	}
 	var first *Run
-	refuse := 1 + maxRefusals
+	refuse := 1 + tuning.Default().Flow.Refusals
 	first = New(cfg, repo, "make it possible to shout the greeting", answer(&first, &refuse))
 	if err := first.Start(context.Background()); err == nil {
 		t.Fatal("a change never affirmed landed")
@@ -2028,7 +2029,7 @@ func TestAUnitTooLargeForOneAgentIsSentBack(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	r := &Run{repo: repo, dir: t.TempDir(), cfg: Config{Estate: estate.NewLocal(), PackTokens: 3000}}
+	r := &Run{repo: repo, dir: t.TempDir(), cfg: Config{Estate: estate.NewLocal(), Bounds: tuning.Set{Flow: tuning.Flow{PackTokens: 3000}}}}
 	if why := r.oversized(unit{kind: meta.CodeUnit, scope: []string{"a.go", "b.go"}}); !strings.Contains(why, "divide it") {
 		t.Errorf("a unit changing two files over the budget was let be: %q", why)
 	}

@@ -89,7 +89,7 @@ func TestTheLastAttemptGoesToTheStrongerModel(t *testing.T) {
 	cheap := named{scripted{answers: []string{wrong, wrong}, asked: &cheapAsked}, "cheap"}
 	strong := named{scripted{answers: []string{"=== FILE: a.txt\nright\n=== END\n=== SUMMARY: done"}, asked: &strongAsked}, "strong"}
 	check := []string{"sh", "-c", "grep -q right a.txt"}
-	res, err := Oneshot{Model: cheap, Stronger: strong}.Run(context.Background(),
+	res, err := Oneshot{Model: cheap, Stronger: strong, Attempts: 3}.Run(context.Background(),
 		Task{Workspace: ws, Goal: "make a.txt right", Scope: []string{"a.txt"}, Check: check}, func(Event) {})
 	if err != nil || res.Terminal != Candidate {
 		t.Fatalf("%+v %v", res, err)

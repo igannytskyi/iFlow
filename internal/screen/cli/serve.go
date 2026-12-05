@@ -43,7 +43,7 @@ func (app *App) Service(ctx context.Context, args []string) int {
 		app.describeService(c.Server(), socket)
 		return OK
 	case "start":
-		c, err := service.Connect(ctx, socket, "iflow service", nil)
+		c, err := service.Connect(ctx, app.bounds().Service, socket, "iflow service", nil)
 		if err != nil {
 			return app.fatal(err)
 		}
@@ -54,7 +54,7 @@ func (app *App) Service(ctx context.Context, args []string) int {
 		c, err := service.Dial(ctx, socket, "iflow service", nil)
 		if err == nil {
 			kept := c.Server().Running
-			if err := service.Replace(ctx, c, socket); err != nil {
+			if err := service.Replace(ctx, app.bounds().Service, c, socket); err != nil {
 				return app.fatal(err)
 			}
 			fmt.Fprintf(app.Out, "the service ended; %d run(s) kept, to be carried on by the next\n", kept)
@@ -64,7 +64,7 @@ func (app *App) Service(ctx context.Context, args []string) int {
 		if args[0] == "stop" {
 			return OK
 		}
-		c, err = service.Start(ctx, socket, "iflow service", nil)
+		c, err = service.Start(ctx, app.bounds().Service, socket, "iflow service", nil)
 		if err != nil {
 			return app.fatal(err)
 		}

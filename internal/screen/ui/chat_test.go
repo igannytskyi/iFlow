@@ -14,6 +14,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // Each task has its own conversation, kept in its folder and handed what
@@ -64,7 +65,7 @@ func TestEachTaskHasItsOwnConversation(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(old.Change.Dir, chat.File)); err != nil {
 		t.Errorf("the conversation is not kept beside its task: %v", err)
 	}
-	if about := chat.AboutTask(old.Change.Dir); !strings.Contains(about, "record") {
+	if about := chat.AboutTask(old.Change.Dir, tuning.Chat{}); !strings.Contains(about, "record") {
 		t.Errorf("the model is not handed the task's record:\n%s", about)
 	}
 	p.selected = ""

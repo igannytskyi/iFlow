@@ -20,6 +20,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/agent/models"
 	"github.com/igannytskyi/iflow/internal/service"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // areaNames are the six areas of the path, as the screen names them.
@@ -45,6 +46,9 @@ const (
 
 // Model is the screen.
 type Model struct {
+	// bounds are the person's tuning, as the settings said when the
+	// screen opened.
+	bounds  tuning.Set
 	ctx     context.Context
 	client  *service.Client
 	moved   chan string
@@ -117,7 +121,10 @@ func New(ctx context.Context, client *service.Client, moved chan string, project
 	}
 	ask := line("› ")
 	ask.Placeholder = "ask anything"
-	return Model{ctx: ctx, client: client, moved: moved, project: project, term: detect(os.Getenv), theme: theme, st: stylesOf(theme), area: 1,
+	// Settings that cannot be read leave every bound at its default; the
+	// settings screen says what is wrong with them when it is opened.
+	settings, _ := models.Load()
+	return Model{bounds: settings.Tuning, ctx: ctx, client: client, moved: moved, project: project, term: detect(os.Getenv), theme: theme, st: stylesOf(theme), area: 1,
 		input: line(""), ask: ask, told: &service.Teller{}, docs: map[string]protocol.ChangeDoc{}, steps: map[string]int{},
 		traces: map[string][]protocol.Event{}, diffs: map[string][]protocol.FileDiff{}, md: map[string]string{}}
 }
@@ -142,12 +149,14 @@ type (
 
 // Init asks for the projects and the runs, and watches every run.
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(m.listProjects, m.listRuns, m.waitMoved, m.waitLost, every())
+	return tea.Batch(m.listProjects, m.listRuns, m.waitMoved, m.waitLost, every(m.bounds.Screen))
 }
 
 // every asks for the projects again now and then: a change carried by
 // another program moves its folder, not a run this screen watches.
-func every() tea.Cmd { return tea.Tick(5*time.Second, func(time.Time) tea.Msg { return everyMsg{} }) }
+func every(b tuning.Screen) tea.Cmd {
+	return tea.Tick(b.Filled().Refresh.D(), func(time.Time) tea.Msg { return everyMsg{} })
+}
 
 func (m Model) listProjects() tea.Msg {
 	ps, err := m.client.Projects(m.ctx, m.project)
@@ -330,7 +339,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case diffMsg:
 		m.diffs[msg.key] = msg.files
 	case everyMsg:
-		return m, tea.Batch(m.listProjects, every())
+		return m, tea.Batch(m.listProjects, every(m.bounds.Screen))
 	case noteMsg:
 		m.note = string(msg)
 	case lostMsg:
@@ -446,7 +455,7 @@ func (m Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	if k.String() == "," {
 		m.settingsOpen = true
-		models.RefreshPrices(nil) // shown at the next tick
+		models.RefreshPrices(m.bounds.Models, nil) // shown at the next tick
 		return m, nil
 	}
 	p, t, has := m.current()

@@ -328,7 +328,7 @@ func (r *Run) planned(ctx context.Context, byTests []string, feedback string, fr
 		kept, handed := r.handed("planner", plannerSystem, prompt+why)
 		// The criteria a unit serves are the specification's: chosen among
 		// its ids, never written.
-		_, u, turns, err := r.study(llm.Within(ctx, "planner"), 2, m, plannerSystem, prompt+why, &p, map[string][]string{"units.criteria": r.criterionIDs()}, mending(afterReview, base != nil))
+		_, u, turns, err := r.study(llm.Within(ctx, "planner"), 2, m, plannerSystem, prompt+why, &p, map[string][]string{"units.criteria": r.criterionIDs()}, r.mending(afterReview, base != nil))
 		r.spend(u)
 		r.cost(artifact.Cost{Area: 2, What: attempted("the plan", afterReview, attempt), Actor: m.Name(), Turns: turns,
 			Handed: handed, Kept: kept}, u, time.Since(began))

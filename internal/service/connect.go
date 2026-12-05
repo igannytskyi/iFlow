@@ -9,33 +9,35 @@ import (
 	"time"
 
 	"github.com/igannytskyi/iflow/internal/service/protocol"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // Connect speaks to the service at socket as client, starting one apart
 // from the screen where none listens: the runs it carries go on when the
 // screen closes. A service running an older program than the screen's is
-// replaced first, its runs kept and carried on by the new one.
-func Connect(ctx context.Context, socket, client string, changed func(run string)) (*Client, error) {
+// replaced first, its runs kept and carried on by the new one. How long
+// each is waited for, b says.
+func Connect(ctx context.Context, b tuning.Service, socket, client string, changed func(run string)) (*Client, error) {
 	if c, err := Dial(ctx, socket, client, changed); err == nil {
 		if speaksTo(c.Server()) {
 			return c, nil
 		}
-		if err := Replace(ctx, c, socket); err != nil {
+		if err := Replace(ctx, b, c, socket); err != nil {
 			return nil, err
 		}
 	}
-	return Start(ctx, socket, client, changed)
+	return Start(ctx, b, socket, client, changed)
 }
 
 // Start starts a service at socket, apart from the screen, and connects to
-// it as client.
-func Start(ctx context.Context, socket, client string, changed func(run string)) (*Client, error) {
+// it as client, waiting for it as long as b says.
+func Start(ctx context.Context, b tuning.Service, socket, client string, changed func(run string)) (*Client, error) {
 	if err := spawn(socket); err != nil {
 		return nil, err
 	}
 	// The service comes up in a few milliseconds: it is looked for at once
 	// and then less and less often, not once every tenth of a second.
-	deadline, wait := time.Now().Add(5*time.Second), 2*time.Millisecond
+	deadline, wait := time.Now().Add(b.Filled().Start.D()), 2*time.Millisecond
 	for {
 		c, err := Dial(ctx, socket, client, changed)
 		if err == nil {
@@ -54,19 +56,20 @@ func Start(ctx context.Context, socket, client string, changed func(run string))
 }
 
 // Replace asks the service c speaks to to end, keeping its runs, and waits
-// until it no longer listens at socket.
-func Replace(ctx context.Context, c *Client, socket string) error {
+// until it no longer listens at socket, as long as b says.
+func Replace(ctx context.Context, b tuning.Service, c *Client, socket string) error {
+	b = b.Filled()
 	_, err := c.Shutdown(ctx, true)
 	_ = c.Close()
 	if err != nil {
 		// A service that ends at once may close before its answer is read:
 		// that it is gone is the answer.
-		if Gone(ctx, socket, 5*time.Second) == nil {
+		if Gone(ctx, socket, b.Start.D()) == nil {
 			return nil
 		}
 		return fmt.Errorf("the service at %s would not end: %w", socket, err)
 	}
-	return Gone(ctx, socket, 90*time.Second)
+	return Gone(ctx, socket, b.End.D())
 }
 
 // Gone waits until no service listens at socket, for at most within.

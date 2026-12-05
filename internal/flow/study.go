@@ -21,7 +21,7 @@ func (r *Run) study(ctx context.Context, area int, m llm.Model, system, prompt s
 		return answer, u, 1, err
 	}
 	repo := r.cfg.Estate.Repo(r.repo)
-	study := harness.Study{Dir: r.repo, Graph: estateGraph{repo: repo, root: r.repo}, System: system, Prompt: prompt, BudgetUSD: r.studyBudget(), MaxSteps: reads}
+	study := harness.Study{Dir: r.repo, Graph: estateGraph{repo: repo, root: r.repo}, System: system, Prompt: prompt, BudgetUSD: r.studyBudget(), MaxSteps: reads, Bounds: r.cfg.Bounds.Agent}
 	turns := 0
 	answer, u, _, err := study.Run(ctx, c, func(e harness.Event) {
 		switch e.Kind {
@@ -40,16 +40,13 @@ func (r *Run) study(ctx context.Context, area int, m llm.Model, system, prompt s
 	return answer, u, turns, nil
 }
 
-// mendReads is how many tools a study calls when it mends what it wrote —
-// after a review, or a check that refused it: the estate was studied for
-// the first answer, and what is mended is named.
-const mendReads = 4
-
 // mending is how many tools a study may call: few when it mends what was
-// written before, the study's own bound when it writes afresh.
-func mending(afterReview, again bool) int {
+// written before — after a review, or a check that refused it: the estate
+// was studied for the first answer, and what is mended is named — the
+// study's own bound when it writes afresh.
+func (r *Run) mending(afterReview, again bool) int {
 	if afterReview || again {
-		return mendReads
+		return r.cfg.Bounds.Agent.Filled().MendSteps
 	}
 	return 0
 }
@@ -75,15 +72,12 @@ func freeForm(m llm.Model) bool {
 	return !shaped
 }
 
-// studyFraction is how much of a change's budget one decision may spend
-// reading the code before it answers: deciding is a small part of doing.
-const studyFraction = 0.15
-
 // studyBudget is what one decision — a specification, a plan — may spend on
-// reading, of what is left of the change's budget.
+// reading, of what is left of the change's budget: its bounds' StudyShare,
+// since deciding is a small part of doing.
 func (r *Run) studyBudget() float64 {
 	if r.cfg.BudgetUSD <= 0 {
 		return 0
 	}
-	return min(r.left(), r.cfg.BudgetUSD*studyFraction)
+	return min(r.left(), r.cfg.BudgetUSD*r.cfg.Bounds.Flow.Filled().StudyShare)
 }

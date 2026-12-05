@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/igannytskyi/iflow/internal/agent/llm"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // The files a unit may change are in every turn as they stand, never cut:
@@ -39,7 +40,7 @@ func TestOldAnswersAreCutOnlyBeyondTheTurnsBound(t *testing.T) {
 	for range 8 {
 		msgs = append(msgs, llm.Message{Role: "assistant", Content: "a"}, llm.Message{Role: "tool", Content: answer})
 	}
-	for _, m := range compact(msgs) {
+	for _, m := range compact(msgs, tuning.Default().Agent.TurnTokens, tuning.Default().Agent.KeepWhole) {
 		if strings.Contains(m.Content, "[cut:") {
 			t.Fatal("an answer was cut from a turn of about 64k tokens")
 		}
@@ -47,7 +48,7 @@ func TestOldAnswersAreCutOnlyBeyondTheTurnsBound(t *testing.T) {
 	for range 8 {
 		msgs = append(msgs, llm.Message{Role: "assistant", Content: "a"}, llm.Message{Role: "tool", Content: answer})
 	}
-	sent, size, cut := compact(msgs), 0, 0
+	sent, size, cut := compact(msgs, tuning.Default().Agent.TurnTokens, tuning.Default().Agent.KeepWhole), 0, 0
 	for i, m := range sent {
 		size += tokens(m.Content)
 		if strings.Contains(m.Content, "[cut:") {
@@ -57,7 +58,7 @@ func TestOldAnswersAreCutOnlyBeyondTheTurnsBound(t *testing.T) {
 			}
 		}
 	}
-	if size > turnTokens || cut == 0 || cut > 5 {
+	if size > tuning.Default().Agent.TurnTokens || cut == 0 || cut > 5 {
 		t.Errorf("a turn of about 128k tokens came to %d, with %d answers cut", size, cut)
 	}
 }
@@ -84,7 +85,7 @@ func TestCannotBlamesOnlyWhatIsThere(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "internal", "ui", "remote.go"), []byte("package ui\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	ws := &workspace{dir: dir, tests: []string{"TestFeed", "TestStrip"}}
+	ws := &workspace{bounds: tuning.Default().Agent, dir: dir, tests: []string{"TestFeed", "TestStrip"}}
 	tool, _ := lookup("cannot")
 	_, err := tool.run(ws, map[string]string{"why": "the hook lives in remote.go", "tests": "TestFeed", "files": "./internal/ui/remote.go"})
 	var b Blocked
@@ -106,7 +107,7 @@ func TestCannotBlamesOnlyWhatIsThere(t *testing.T) {
 // the task can widen it, and that is said; refused, it is told why.
 func TestAFileBeyondTheUnitIsGivenOrRefusedWithWhy(t *testing.T) {
 	dir := t.TempDir()
-	ws := &workspace{dir: dir, scope: []string{"feed.go"}, widen: func(p string) string {
+	ws := &workspace{bounds: tuning.Default().Agent, dir: dir, scope: []string{"feed.go"}, widen: func(p string) string {
 		if p == "remote.go" {
 			return ""
 		}

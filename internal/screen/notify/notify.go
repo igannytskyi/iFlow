@@ -13,7 +13,6 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
-	"time"
 )
 
 // ErrNone is why nothing was posted: this system has no way here to post.
@@ -41,15 +40,13 @@ func found(name string) bool {
 	return err == nil
 }
 
-// Send posts a notification of title and body, waiting at most a few
-// seconds for the system to take it.
+// Send posts a notification of title and body, waiting for the system to
+// take it as long as ctx lets it.
 func Send(ctx context.Context, title, body string) error {
 	args := command(runtime.GOOS, found, oneLine(title), oneLine(body))
 	if args == nil {
 		return ErrNone
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
 	out, err := exec.CommandContext(ctx, args[0], args[1:]...).CombinedOutput()
 	if err != nil {
 		return errors.New(args[0] + ": " + strings.TrimSpace(string(out)) + " " + err.Error())

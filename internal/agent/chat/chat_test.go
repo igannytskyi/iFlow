@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/igannytskyi/iflow/internal/agent/llm"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 type asking struct{ system, prompt *string }
@@ -50,7 +51,7 @@ func TestAThreadIsKeptAndGoesOn(t *testing.T) {
 	}
 	var sys, prompt string
 	m := asking{&sys, &prompt}
-	th := Open(filepath.Join(dir, File), func() string { return AboutTask(dir) })
+	th := Open(filepath.Join(dir, File), func() string { return AboutTask(dir, tuning.Chat{}) })
 	askAndWait(t, th, m, "first")
 	if !strings.Contains(sys, "make x") {
 		t.Errorf("the model was not handed the task:\n%s", sys)

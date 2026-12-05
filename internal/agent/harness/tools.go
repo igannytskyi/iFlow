@@ -16,6 +16,7 @@ import (
 
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/estate/reader"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // The tools an agent is given, and nothing more: it reads anything in the
@@ -32,6 +33,7 @@ type tool struct {
 
 // workspace is where a run may act.
 type workspace struct {
+	bounds    tuning.Agent // filled: every field set
 	dir       string
 	scope     []string
 	tests     []string // the tests it must pass, by name
@@ -76,7 +78,7 @@ func (w *workspace) readable(p string) (string, error) {
 // says: whether it passes, what it said, and why it does not pass where a
 // judge says so.
 func (w *workspace) run() (ok bool, out, why string) {
-	ok, out = checkFirst(w.ctx, w.dir, w.first, w.check)
+	ok, out = checkFirst(w.ctx, w.bounds.CheckTime.D(), w.dir, w.first, w.check)
 	if w.judge != nil {
 		ok, why = w.judge(ok, out)
 	}
@@ -145,7 +147,7 @@ func (w *workspace) writable(rel string) bool {
 }
 
 var tools = []tool{
-	{"read_file", "Read a file in the repository, or of a library's source by its absolute path. A file of more than 250 lines answers with its outline — every declaration and its line — and from and to read the lines between them, at most 250 at a time.",
+	{"read_file", "Read a file in the repository, or of a library's source by its absolute path. A file of more than %[1]d lines answers with its outline — every declaration and its line — and from and to read the lines between them, at most %[1]d at a time.",
 		`{"type":"object","properties":{"path":{"type":"string"},"from":{"type":"integer","description":"first line to read"},"to":{"type":"integer","description":"last line to read"}},"required":["path"]}`,
 		func(w *workspace, a map[string]string) (string, error) {
 			p, err := w.readable(a["path"])
@@ -196,7 +198,7 @@ var tools = []tool{
 			}
 			var out []string
 			_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-				if err != nil || len(out) >= searchLines {
+				if err != nil || len(out) >= w.bounds.SearchLines {
 					return nil
 				}
 				if d.IsDir() {
@@ -211,7 +213,7 @@ var tools = []tool{
 				}
 				defer f.Close()
 				sc := bufio.NewScanner(f)
-				for n := 1; sc.Scan() && len(out) < searchLines; n++ {
+				for n := 1; sc.Scan() && len(out) < w.bounds.SearchLines; n++ {
 					if re.Match(sc.Bytes()) {
 						name := p // a library's file, by its absolute path
 						if rel, err := filepath.Rel(w.dir, p); err == nil && !strings.HasPrefix(rel, "..") {
@@ -222,7 +224,7 @@ var tools = []tool{
 				}
 				return nil
 			})
-			if len(out) == searchLines {
+			if len(out) == w.bounds.SearchLines {
 				out = append(out, "[more: narrow the pattern or the path]")
 			}
 			return strings.Join(out, "\n"), nil
@@ -311,7 +313,7 @@ var tools = []tool{
 					status += ": " + why
 				}
 			}
-			return status + "\n" + condense(out), nil
+			return status + "\n" + condense(out, w.bounds.CheckLines), nil
 		}, false},
 	{"find_definition", "Where a name — a function, type, method, constant — is defined in the repository as it stood before this change, with its first line: firmer than searching its text.",
 		`{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}`,
@@ -338,12 +340,12 @@ var tools = []tool{
 			if _, _, err := w.within(a["path"]); err != nil {
 				return "", err
 			}
-			ok, out := check(w.ctx, w.dir, w.focus(a["pattern"], a["path"]))
+			ok, out := check(w.ctx, w.bounds.CheckTime.D(), w.dir, w.focus(a["pattern"], a["path"]))
 			status := "passed"
 			if !ok {
 				status = "failed"
 			}
-			return status + "\n" + condense(out), nil
+			return status + "\n" + condense(out, w.bounds.CheckLines), nil
 		}, false},
 }
 
@@ -411,7 +413,7 @@ func (w *workspace) builds(rel string) string {
 	if len(cmd) == 0 {
 		return ""
 	}
-	ok, out := check(w.ctx, w.dir, cmd)
+	ok, out := check(w.ctx, w.bounds.CheckTime.D(), w.dir, cmd)
 	if ok {
 		return "; it builds"
 	}
@@ -450,11 +452,12 @@ func around(s, put string) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// condense keeps of a long output what an agent needs: how it began, every
-// line that says what failed and where, and how it ended.
-func condense(out string) string {
+// condense keeps of an output longer than whole lines what an agent needs:
+// how it began, every line that says what failed and where, and how it
+// ended.
+func condense(out string, whole int) string {
 	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
-	if len(lines) <= condenseWhole {
+	if len(lines) <= whole {
 		return strings.Join(lines, "\n")
 	}
 	keep := make([]bool, len(lines))
@@ -488,9 +491,6 @@ func condense(out string) string {
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
-
-// condenseWhole is the longest output kept whole.
-const condenseWhole = 120
 
 // failing is a line that says what failed, or where.
 var failing = regexp.MustCompile(`--- FAIL|^FAIL|panic:|^\s*[\w./-]+\.\w+:\d+|Error|error:|undefined|cannot |expected|got |want |assert`)
@@ -563,20 +563,14 @@ func replaceOnce(s, old, new string) (string, string, error) {
 	return strings.Join(out, "\n"), " (matched with spacing ignored)", nil
 }
 
-// searchLines bounds what a search answers.
-const searchLines = 40
-
-// wholeLines is the longest file answered whole; a longer one answers with
-// its outline, and is read a range at a time.
-const wholeLines = 250
-
-// read answers a read of a file: whole when it is short, its outline when
+// read answers a read of a file: whole when it is no longer than the
+// bounds' WholeLines, its outline when
 // it is long and no range is asked, the range asked otherwise; and, when
 // the same lines were read a few steps ago and the file has not changed
 // since, says so rather than hand them over again.
 func (w *workspace) read(path, text string, from, to int) string {
 	lines := strings.Split(text, "\n")
-	if from == 0 && to == 0 && len(lines) > wholeLines {
+	if from == 0 && to == 0 && len(lines) > w.bounds.WholeLines {
 		var b strings.Builder
 		fmt.Fprintf(&b, "%s has %d lines; its outline — read a range with from and to:\n", path, len(lines))
 		// What the file defines, as its language's reader sees it: each
@@ -604,8 +598,8 @@ func (w *workspace) read(path, text string, from, to int) string {
 	if to <= 0 || to > len(lines) {
 		to = len(lines)
 	}
-	if to-from+1 > wholeLines {
-		to = from + wholeLines - 1
+	if to-from+1 > w.bounds.WholeLines {
+		to = from + w.bounds.WholeLines - 1
 	}
 	if from > to {
 		return fmt.Sprintf("%s has %d lines", path, len(lines))
@@ -614,7 +608,7 @@ func (w *workspace) read(path, text string, from, to int) string {
 	if w.seen == nil {
 		w.seen = map[string]readAt{}
 	}
-	if was, ok := w.seen[key]; ok && was.text == text && w.calls-was.call <= recentReads {
+	if was, ok := w.seen[key]; ok && was.text == text && w.calls-was.call <= w.bounds.RecentReads {
 		return fmt.Sprintf("lines %d to %d of %s are unchanged since you read them %d step(s) ago; they are above", from, to, path, w.calls-was.call)
 	}
 	w.seen[key] = readAt{text, w.calls}
@@ -627,10 +621,6 @@ func (w *workspace) read(path, text string, from, to int) string {
 	}
 	return b.String()
 }
-
-// recentReads is how many steps back a read is still in the conversation
-// whole, so that reading it again hands over nothing new.
-const recentReads = 6
 
 type readAt struct {
 	text string
@@ -651,13 +641,17 @@ func numbered(s string) string {
 	return b.String()
 }
 
-// specs is the tools as a model is told about them.
-func specs() []llm.Tool {
+// specs is the tools as a model is told about them, with the bounds b they
+// answer within.
+func specs(b tuning.Agent) []llm.Tool {
 	out := make([]llm.Tool, len(tools))
 	for i, t := range tools {
 		out[i].Type = "function"
 		out[i].Function.Name = t.name
 		out[i].Function.Description = t.about
+		if strings.Contains(t.about, "%[1]d") {
+			out[i].Function.Description = fmt.Sprintf(t.about, b.WholeLines)
+		}
 		out[i].Function.Parameters = json.RawMessage(t.params)
 	}
 	return out

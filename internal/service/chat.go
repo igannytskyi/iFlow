@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"path/filepath"
 	"sync"
-	"time"
 
 	"github.com/igannytskyi/iflow/internal/agent/chat"
 	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // talk is the conversations the service holds, each about a task or a
@@ -21,6 +21,8 @@ type talk struct {
 	watchers map[string]map[*protocol.Conn]bool
 	// explaining is the tasks whose stop is being explained now, by folder.
 	explaining map[string]bool
+	// bounds is what a conversation is held to now: the person's tuning.
+	bounds func() tuning.Set
 }
 
 // key is where a conversation is kept: the task's folder, or the project's
@@ -40,12 +42,12 @@ func (t *talk) thread(r protocol.ChatRef) *chat.Thread {
 	if th, ok := t.threads[k]; ok {
 		return th
 	}
-	about := func() string { return chat.AboutProject(r.Project, taskLines(r.Project)) }
+	about := func() string { return chat.AboutProject(r.Project, taskLines(r.Project), t.bounds().Chat) }
 	if r.Dir != "" {
-		about = func() string { return chat.AboutTask(r.Dir) }
+		about = func() string { return chat.AboutTask(r.Dir, t.bounds().Chat) }
 	}
 	th := chat.Open(filepath.Join(k, chat.File), about)
-	th.Root = r.Project
+	th.Root, th.Bounds = r.Project, t.bounds
 	if t.threads == nil {
 		t.threads, t.watchers = map[string]*chat.Thread{}, map[string]map[*protocol.Conn]bool{}
 	}
@@ -117,10 +119,6 @@ func (s *Service) ask(p protocol.AskParams) error {
 	return nil
 }
 
-// explainBound is how long the model is given to say why a task could not
-// go on; a run is not shown ended until it has.
-const explainBound = 2 * time.Minute
-
 // explain writes into the conversation of the task v why it could not go
 // on, when it failed: not when it landed, held already, or was stopped.
 func (s *Service) explain(v flow.View, err error, stopped bool) {
@@ -136,7 +134,9 @@ func (s *Service) explain(v flow.View, err error, stopped bool) {
 	if !ok || m == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(s.ctx, explainBound)
+	// How long the model is given to say why a task could not go on: a run
+	// is not shown ended until it has.
+	ctx, cancel := context.WithTimeout(s.ctx, s.talk.bounds().Filled().Chat.Explain.D())
 	defer cancel()
 	r := protocol.ChatRef{Project: v.Repo, Dir: v.Dir}
 	if s.talk.thread(r).Explain(ctx, m, stop) == nil {
@@ -189,7 +189,7 @@ func (s *Service) explainStopped(r protocol.ChatRef) {
 	if m == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(s.ctx, explainBound)
+	ctx, cancel := context.WithTimeout(s.ctx, s.talk.bounds().Filled().Chat.Explain.D())
 	defer cancel()
 	if th.Explain(ctx, m, stop) == nil {
 		s.talk.told(r)

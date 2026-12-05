@@ -19,6 +19,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/method/ledger"
 	"github.com/igannytskyi/iflow/internal/service"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 const usage = `iflow — a change carried from intent to landing, by agents, checked at every step.
@@ -82,6 +83,13 @@ type App struct {
 func New(out, errw io.Writer) (*App, func()) {
 	est := estate.NewLocal()
 	return &App{Out: out, Err: errw, Estate: est, Gate: gate.New(est)}, func() {}
+}
+
+// bounds is the person's tuning; the defaults where the settings cannot be
+// read, which the commands that read them say.
+func (app *App) bounds() tuning.Set {
+	m, _ := models.Load()
+	return m.Tuning
 }
 
 // Run carries out one invocation and returns its exit status.

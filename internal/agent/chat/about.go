@@ -5,46 +5,48 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
-// Budgets, in runes, of what the model is handed about a subject: enough to
-// talk about it, never the whole estate.
-const (
-	aboutTask    = 40000
-	aboutProject = 24000
-)
+// What the model is handed about a subject is bounded, in runes, by the
+// bounds' parts: enough to talk about it, never the whole estate.
 
 // AboutTask is what a task has written about itself: its specification,
-// its plan, its units, its record, and how each unit's last run ended.
-func AboutTask(dir string) string {
+// its plan, its units, its record, and how each unit's last run ended,
+// within bounds; their defaults where zero.
+func AboutTask(dir string, bounds tuning.Chat) string {
+	l := bounds.Filled()
 	var b section
-	b.add("The task's specification (change.md)", read(filepath.Join(dir, "change.md")), 16000)
-	b.add("Its plan (plan.md)", read(filepath.Join(dir, "plan.md")), 8000)
+	b.add("The task's specification (change.md)", read(filepath.Join(dir, "change.md")), l.Spec)
+	b.add("Its plan (plan.md)", read(filepath.Join(dir, "plan.md")), l.Plan)
 	units, _ := filepath.Glob(filepath.Join(dir, "units", "*.md"))
 	sort.Strings(units)
 	for _, u := range units {
-		b.add("Unit "+strings.TrimSuffix(filepath.Base(u), ".md"), read(u), 2500)
+		b.add("Unit "+strings.TrimSuffix(filepath.Base(u), ".md"), read(u), l.Unit)
 	}
-	b.add("Its record (record.md), newest last", tailRunes(read(filepath.Join(dir, "record.md")), 6000), 6000)
+	b.add("Its record (record.md), newest last", tailRunes(read(filepath.Join(dir, "record.md")), l.Record), l.Record)
 	cands, _ := filepath.Glob(filepath.Join(dir, "candidates", "*", "trace.jsonl"))
 	sort.Strings(cands)
 	for _, c := range cands {
-		b.add("How "+filepath.Base(filepath.Dir(c))+" ended (last steps of its trace)", tailLines(read(c), 6), 2000)
+		b.add("How "+filepath.Base(filepath.Dir(c))+" ended (last steps of its trace)", tailLines(read(c), l.TraceLines), l.Trace)
 	}
-	return clip(b.String(), aboutTask)
+	return clip(b.String(), l.AboutTask)
 }
 
 // AboutProject is what a project says about itself: its readme, the
-// person's decisions, and its tasks, each named with where it stands.
-func AboutProject(repo string, tasks []string) string {
+// person's decisions, and its tasks, each named with where it stands,
+// within bounds; their defaults where zero.
+func AboutProject(repo string, tasks []string, bounds tuning.Chat) string {
+	l := bounds.Filled()
 	var b section
-	b.add("The project", filepath.Base(repo), 200)
+	b.add("The project", filepath.Base(repo), len(filepath.Base(repo)))
 	for _, name := range []string{"README.md", "AGENTS.md"} {
-		b.add(name, read(filepath.Join(repo, name)), 6000)
+		b.add(name, read(filepath.Join(repo, name)), l.Document)
 	}
-	b.add("The person's decisions", read(filepath.Join(repo, "changes", "decisions.md")), 4000)
-	b.add("Its tasks, newest first", strings.Join(tasks, "\n"), 8000)
-	return clip(b.String(), aboutProject)
+	b.add("The person's decisions", read(filepath.Join(repo, "changes", "decisions.md")), l.Decisions)
+	b.add("Its tasks, newest first", strings.Join(tasks, "\n"), l.Tasks)
+	return clip(b.String(), l.AboutProject)
 }
 
 type section struct{ strings.Builder }

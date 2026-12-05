@@ -110,7 +110,7 @@ func (u *UI) overhear(c *service.Client, connect func(func(string)) (*service.Cl
 				select {
 				case <-u.ctx.Done():
 					return
-				case <-time.After(time.Second):
+				case <-time.After(u.bounds().Screen.Redial.D()):
 				}
 				if next, err := connect(u.moved); err == nil {
 					c = next
@@ -123,7 +123,7 @@ func (u *UI) overhear(c *service.Client, connect func(func(string)) (*service.Cl
 			case <-u.ctx.Done():
 				return
 			}
-		case <-time.After(3 * time.Second):
+		case <-time.After(u.bounds().Screen.Relist.D()):
 		}
 	}
 }

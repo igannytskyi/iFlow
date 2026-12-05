@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/igannytskyi/iflow/internal/agent/llm"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // chatting answers each turn with the next of its turns, and keeps every
@@ -214,7 +215,7 @@ func TestAnAgentThatOnlyReadsIsStopped(t *testing.T) {
 		}
 	}
 	var turns []llm.Message
-	for i := range idleStop + 5 {
+	for i := range tuning.Default().Agent.IdleStop + 5 {
 		turns = append(turns, calling("read_file", map[string]string{"path": []string{"a.txt", "b.txt"}[i%2]}))
 	}
 	var sent [][]llm.Message
@@ -241,7 +242,7 @@ func TestReadingIsSparing(t *testing.T) {
 	for i := range 300 {
 		fmt.Fprintf(&b, "func F%d() {}\n", i)
 	}
-	w := &workspace{dir: t.TempDir()}
+	w := &workspace{bounds: tuning.Default().Agent, dir: t.TempDir()}
 	outline := w.read("a.go", b.String(), 0, 0)
 	if !strings.Contains(outline, "outline") || !strings.Contains(outline, "func F250()") || strings.Count(outline, "\n") > 310 {
 		t.Errorf("no outline:\n%.300s", outline)
@@ -347,7 +348,7 @@ func TestAnEditSaysWhetherTheCodeBuilds(t *testing.T) {
 	quick := func(files []string) []string {
 		return []string{"sh", "-c", "grep -q 'return 1' a.go || { echo 'a.go:4:9: undefined: two'; exit 1; }"}
 	}
-	w := &workspace{dir: ws, scope: []string{"a.go"}, quick: quick, ctx: context.Background()}
+	w := &workspace{bounds: tuning.Default().Agent, dir: ws, scope: []string{"a.go"}, quick: quick, ctx: context.Background()}
 	edit, _ := lookup("edit_file")
 	out, err := edit.run(w, map[string]string{"path": "a.go", "old": "return 1", "new": "return two"})
 	if err != nil {
@@ -373,7 +374,7 @@ func TestALongOutputKeepsWhatFailed(t *testing.T) {
 	for i := range 100 {
 		fmt.Fprintf(&b, "ok  \tmore/%d\t0.1s\n", i)
 	}
-	got := condense(b.String())
+	got := condense(b.String(), tuning.Default().Agent.CheckLines)
 	if !strings.Contains(got, "panic: runtime error") || !strings.Contains(got, "pkg/0\t") || !strings.Contains(got, "more/99") || strings.Count(got, "\n") > 80 {
 		t.Errorf("condensed:\n%s", got)
 	}
@@ -399,7 +400,7 @@ func TestAlmostJSONAndNearNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	read, _ := lookup("read_file")
-	_, err := read.run(&workspace{dir: ws}, map[string]string{"path": "ui/settings.go"})
+	_, err := read.run(&workspace{bounds: tuning.Default().Agent, dir: ws}, map[string]string{"path": "ui/settings.go"})
 	if err == nil || !strings.Contains(err.Error(), "internal/ui/settings.go") {
 		t.Errorf("a missing file was not answered with the near name: %v", err)
 	}
@@ -409,7 +410,7 @@ func TestAlmostJSONAndNearNames(t *testing.T) {
 func TestSomeTestsAreRunByName(t *testing.T) {
 	ws := t.TempDir()
 	var ran []string
-	w := &workspace{dir: ws, ctx: context.Background(), focus: func(pattern, path string) []string {
+	w := &workspace{bounds: tuning.Default().Agent, dir: ws, ctx: context.Background(), focus: func(pattern, path string) []string {
 		ran = []string{pattern, path}
 		return []string{"sh", "-c", "echo '--- FAIL: TestX'; exit 1"}
 	}}
@@ -509,7 +510,7 @@ func TestAUnitIsNotDoneWithoutWhatItProvides(t *testing.T) {
 // The fast check runs first; while it fails, the whole check is not run.
 func TestTheFastCheckRunsFirst(t *testing.T) {
 	ws := t.TempDir()
-	w := &workspace{dir: ws, ctx: context.Background(),
+	w := &workspace{bounds: tuning.Default().Agent, dir: ws, ctx: context.Background(),
 		first: []string{"sh", "-c", "echo the change test fails; exit 1"},
 		check: []string{"sh", "-c", "touch whole-ran; exit 0"}}
 	ok, out, _ := w.run()

@@ -20,10 +20,6 @@ type refused struct{ why string }
 
 func (e *refused) Error() string { return "the person did not affirm the change: " + e.why }
 
-// maxRefusals is how many times a change the person did not affirm is
-// carried again before the run stops and leaves it to them.
-const maxRefusals = 2
-
 // assure is area 5: evidence gathered in a copy of the estate holding every
 // candidate, by what judges the change, and a verdict on every criterion.
 func (r *Run) assure(ctx context.Context) error {
@@ -169,7 +165,7 @@ func (r *Run) assure(ctx context.Context) error {
 	if rep, err := r.check(ctx, 5); err != nil || !rep.Passed() {
 		return r.fail(5, "the assurance does not pass the gate")
 	}
-	if !allMet && refusal != "" && r.refusals < maxRefusals {
+	if !allMet && refusal != "" && r.refusals < r.cfg.Bounds.Flow.Filled().Refusals {
 		return &refused{why: refusal}
 	}
 	if !allMet {
