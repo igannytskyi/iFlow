@@ -214,7 +214,7 @@ func (u *UI) watch(p *project) {
 // it. One run at a time; the project is read again when it ends.
 func (u *UI) verify(p *project) {
 	home := gate.Home()
-	if home != p.path || !fileExists(filepath.Join(p.path, "internal", "gate", "gate.go")) {
+	if home != p.path || !gate.IsFramework(p.path) {
 		return
 	}
 	if _, ok := gate.Verified(home)[gate.ArbitersKey(home)]; ok {
@@ -241,8 +241,6 @@ func (u *UI) verify(p *project) {
 		u.invalidate()
 	}()
 }
-
-func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
 
 // at says whether a live process is carrying the change in dir now.
 func (p *project) at(dir string) bool {

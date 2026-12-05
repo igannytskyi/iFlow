@@ -26,11 +26,24 @@ type ArbiterRun struct {
 	Output string
 }
 
-// IsFramework says whether root is a copy of this framework: a change to
-// it is judged by its own arbiters, run against it as it now stands (R22).
+// Module is the framework's module path, by which a copy of it is known
+// wherever its packages lie.
+const Module = "github.com/igannytskyi/iflow"
+
+// IsFramework says whether root is a copy of this framework — its go.mod
+// declares Module: a change to it is judged by its own arbiters, run
+// against it as it now stands (R22).
 func IsFramework(root string) bool {
-	_, err := os.Stat(filepath.Join(root, "internal", "gate", "gate.go"))
-	return err == nil
+	b, err := os.ReadFile(filepath.Join(root, "go.mod"))
+	if err != nil {
+		return false
+	}
+	for line := range strings.Lines(string(b)) {
+		if path, ok := strings.CutPrefix(strings.TrimSpace(line), "module "); ok {
+			return strings.Trim(strings.TrimSpace(path), `"`) == Module
+		}
+	}
+	return false
 }
 
 // Arbiters runs every test of the framework at home.

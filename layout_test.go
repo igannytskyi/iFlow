@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/igannytskyi/iflow/internal/method/gate"
 )
 
 // The order packages may import one another in is the table in
@@ -27,7 +29,7 @@ var reached = map[string][]string{
 	"screen/ui": {"agent/chat", "estate", "flow", "method/gate"},
 }
 
-const module = "github.com/igannytskyi/iflow"
+const module = gate.Module
 
 // levels reads the table of levels from docs/code.md: each package's level.
 func levels(t *testing.T) map[string]int {
