@@ -12,17 +12,20 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/igannytskyi/iflow/internal/estate/reader"
 )
 
 // outsideNames are not the estate. A boundary nobody draws includes whatever
 // happens to be on disk: libraries installed beside the code, build output,
-// changes still in flight that hold copies of the source.
+// changes still in flight that hold copies of the source, and what is
+// derived of the estate itself, which moves whenever it is derived.
 var outsideNames = map[string]bool{
-	".git": true, "__pycache__": true, "node_modules": true, ".claude": true,
+	".git": true, ".estate": true, "__pycache__": true, "node_modules": true, ".claude": true,
 	".venv": true, "venv": true, "dist": true, "build": true, "changes": true,
 	"_lib": true, "vendor": true, "third_party": true, "site-packages": true,
 }
@@ -81,7 +84,18 @@ type file struct {
 	abs       string
 	readable  bool
 	generated bool
+	size      int64
+	mod       time.Time
+	// racy is set when the file was written so shortly before it was seen
+	// that its metadata cannot be trusted to say it is unchanged.
+	racy bool
 }
+
+// racyWithin is how long after a file was written its size and
+// modification time are not taken to say what it holds: a file system that
+// keeps times to the second could write it again in the same second, at the
+// same size, and leave both as they were.
+const racyWithin = 2 * time.Second
 
 // Repo is one repository of the estate, as it stands on disk now.
 type Repo struct {
@@ -89,6 +103,7 @@ type Repo struct {
 
 	walk    sync.Once
 	files   []file
+	at      map[string]int // rel → its place in files
 	history sync.Once
 	touched map[string][2]string
 
@@ -104,6 +119,14 @@ type Repo struct {
 	// changed: what it derived of a file holding the same is not derived
 	// again.
 	base *Repo
+	// prior is this repository as it was last seen: what was derived of a
+	// file it held unchanged is taken from it rather than read again.
+	prior   *Repo
+	priorMu sync.Mutex
+
+	// texts are the sources' contents, read once for this repository as it
+	// stands, for the questions that search them as text.
+	texts sync.Map // rel → []byte
 }
 
 // Over is the repository at root, a copy of this one with some files
@@ -130,6 +153,7 @@ func Open(root string) *Repo {
 // all is every file under the root that is not outside it, in path order.
 func (r *Repo) all() []file {
 	r.walk.Do(func() {
+		seen, prior := time.Now(), r.before()
 		_ = filepath.WalkDir(r.Root, func(p string, d fs.DirEntry, err error) error {
 			if err != nil || p == r.Root {
 				return nil
@@ -145,20 +169,32 @@ func (r *Repo) all() []file {
 			if isOutside(rel) {
 				return nil
 			}
+			var st fs.FileInfo
 			if d.Type()&fs.ModeSymlink != 0 {
-				if st, err := os.Stat(p); err != nil || !st.Mode().IsRegular() {
+				if st, err = os.Stat(p); err != nil || !st.Mode().IsRegular() {
 					return nil
 				}
 			} else if !d.Type().IsRegular() {
 				return nil
+			} else if st, err = d.Info(); err != nil {
+				return nil
 			}
-			f := file{rel: rel, abs: p, readable: reader.Readable(p)}
-			if f.readable {
-				f.generated = isGenerated(p)
+			f := file{rel: rel, abs: p, size: st.Size(), mod: st.ModTime(), racy: seen.Sub(st.ModTime()) < racyWithin}
+			if was, ok := prior.file(rel); ok && !f.racy && !was.racy && was.size == f.size && was.mod.Equal(f.mod) {
+				f.readable, f.generated = was.readable, was.generated
+			} else {
+				f.readable = reader.Readable(p)
+				if f.readable {
+					f.generated = isGenerated(p)
+				}
 			}
 			r.files = append(r.files, f)
 			return nil
 		})
+		r.at = make(map[string]int, len(r.files))
+		for i, f := range r.files {
+			r.at[f.rel] = i
+		}
 	})
 	return r.files
 }
@@ -167,12 +203,86 @@ func (r *Repo) all() []file {
 // path relative to the root, in path order.
 func (r *Repo) Sources() []string {
 	var out []string
+	for _, f := range r.sourceFiles() {
+		out = append(out, f.rel)
+	}
+	return out
+}
+
+func (r *Repo) sourceFiles() []file {
+	var out []file
 	for _, f := range r.all() {
 		if f.readable && !f.generated {
-			out = append(out, f.rel)
+			out = append(out, f)
 		}
 	}
 	return out
+}
+
+// text is the contents of the source rel, read once for this repository as
+// it stands, or taken from the repository as it was last seen where the file
+// has not moved since.
+func (r *Repo) text(f file) ([]byte, error) {
+	if b, ok := r.texts.Load(f.rel); ok {
+		return b.([]byte), nil
+	}
+	prior := r.before()
+	if was, ok := prior.file(f.rel); ok && !f.racy && !was.racy && was.size == f.size && was.mod.Equal(f.mod) {
+		if b, ok := prior.texts.Load(f.rel); ok {
+			r.texts.Store(f.rel, b)
+			return b.([]byte), nil
+		}
+	}
+	b, err := os.ReadFile(f.abs)
+	if err != nil {
+		return nil, err
+	}
+	r.texts.Store(f.rel, b)
+	return b, nil
+}
+
+func (r *Repo) setPrior(p *Repo) {
+	r.priorMu.Lock()
+	defer r.priorMu.Unlock()
+	r.prior = p
+}
+
+// before is this repository as it was last seen, or nil.
+func (r *Repo) before() *Repo {
+	r.priorMu.Lock()
+	defer r.priorMu.Unlock()
+	return r.prior
+}
+
+// file is the file rel of r as it was walked; a nil r holds none.
+func (r *Repo) file(rel string) (file, bool) {
+	if r == nil {
+		return file{}, false
+	}
+	r.all()
+	i, ok := r.at[rel]
+	if !ok {
+		return file{}, false
+	}
+	return r.files[i], true
+}
+
+// signature is the repository's files as their metadata says, in path
+// order: two that are equal hold the same files, unchanged, unless one was
+// written too recently to say.
+func (r *Repo) signature() (string, bool) {
+	var b strings.Builder
+	racy := false
+	for _, f := range r.all() {
+		racy = racy || f.racy
+		b.WriteString(f.rel)
+		b.WriteByte(':')
+		b.WriteString(strconv.FormatInt(f.size, 10))
+		b.WriteByte(':')
+		b.WriteString(strconv.FormatInt(f.mod.UnixNano(), 10))
+		b.WriteByte(';')
+	}
+	return b.String(), !racy
 }
 
 func (r *Repo) abs(rel string) string { return filepath.Join(r.Root, filepath.FromSlash(rel)) }

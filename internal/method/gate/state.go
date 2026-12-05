@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -65,6 +66,11 @@ func frameworkAbove(dir string) (string, bool) {
 // FrameworkState is one name for the state of everything that judges a change
 // here — every Go source of the framework and the module that pins its
 // dependencies — and any edit to it is a different name.
+//
+// The name is of the files' contents, but the contents are read again only
+// when a file's size or modification time has moved since they were last
+// read: asked of on every check of every change, it would otherwise read
+// the whole framework each time.
 func FrameworkState(home string) string {
 	var files []string
 	for _, dir := range []string{"cmd", "internal"} {
@@ -79,14 +85,21 @@ func FrameworkState(home string) string {
 	slices.SortFunc(files, func(x, y string) int {
 		return slices.Compare(strings.Split(filepath.ToSlash(x), "/"), strings.Split(filepath.ToSlash(y), "/"))
 	})
-	h := sha256.New()
+	var sig strings.Builder
 	for _, f := range files {
-		rel, _ := filepath.Rel(home, f)
-		h.Write([]byte(filepath.ToSlash(rel)))
-		b, _ := os.ReadFile(f)
-		h.Write(b)
+		sig.WriteString(f)
+		sig.WriteString(stampOf(f).String())
 	}
-	return hex.EncodeToString(h.Sum(nil))[:16]
+	return remembered("framework:"+home, sig.String(), files, func() string {
+		h := sha256.New()
+		for _, f := range files {
+			rel, _ := filepath.Rel(home, f)
+			h.Write([]byte(filepath.ToSlash(rel)))
+			b, _ := os.ReadFile(f)
+			h.Write(b)
+		}
+		return hex.EncodeToString(h.Sum(nil))[:16]
+	})
 }
 
 // ArbitersKey names the note that the arbiters passed against this framework.
@@ -95,9 +108,64 @@ func ArbitersKey(home string) string { return "arbiters:" + FrameworkState(home)
 // RepeatKey names the note that a command was repeated: the command and the
 // content of what it runs, as one.
 func RepeatKey(cmd []string) string {
-	body, _ := os.ReadFile(cmd[0])
-	h := sha256.Sum256(append([]byte(strings.Join(cmd, " ")), body...))
-	return "repeat:" + hex.EncodeToString(h[:])[:16]
+	line := strings.Join(cmd, " ")
+	return remembered("repeat:"+line, stampOf(cmd[0]).String(), cmd[:1], func() string {
+		body, _ := os.ReadFile(cmd[0])
+		h := sha256.Sum256(append([]byte(line), body...))
+		return "repeat:" + hex.EncodeToString(h[:])[:16]
+	})
+}
+
+// stamp is what a file's metadata says of its contents: a file whose size
+// and modification time are what they were is taken to hold what it held,
+// as git takes it.
+type stamp struct {
+	size int64
+	mod  time.Time
+}
+
+func stampOf(path string) stamp {
+	st, err := os.Stat(path)
+	if err != nil {
+		return stamp{size: -1}
+	}
+	return stamp{st.Size(), st.ModTime()}
+}
+
+func (s stamp) String() string {
+	return ":" + strconv.FormatInt(s.size, 10) + ":" + strconv.FormatInt(s.mod.UnixNano(), 10) + ";"
+}
+
+// racyWithin is how long after a file was written its stamp is not trusted:
+// a file system that keeps times to the second could write it again in the
+// same second, at the same size, and leave its stamp as it was.
+const racyWithin = 2 * time.Second
+
+// derivedOnce is what remembered holds: a value derived from files, the
+// stamps they had when it was, and whether it may be kept.
+type derivedOnce struct {
+	sig   string
+	value string
+}
+
+var derived sync.Map // name → derivedOnce
+
+// remembered is derive's value for name, derived again only when sig — the
+// stamps of the files it reads — has moved since the last time. A value read
+// from a file written within racyWithin of the reading is not kept.
+func remembered(name, sig string, files []string, derive func() string) string {
+	if d, ok := derived.Load(name); ok && d.(derivedOnce).sig == sig {
+		return d.(derivedOnce).value
+	}
+	began := time.Now()
+	v := derive()
+	for _, f := range files {
+		if s := stampOf(f); s.size >= 0 && began.Sub(s.mod) < racyWithin {
+			return v
+		}
+	}
+	derived.Store(name, derivedOnce{sig, v})
+	return v
 }
 
 func verifiedFile(home string) string { return filepath.Join(home, ".estate", "verified.json") }
