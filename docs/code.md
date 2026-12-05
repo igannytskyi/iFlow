@@ -38,6 +38,7 @@ internal/
   testrun/            a test runner's report, read
   textdiff/           a unified diff of two texts
   atomicfile/         a file written so that no reader sees half of it
+  markdown/           the blocks of the Markdown the method's documents are written in
 ```
 
 - Programs are in `cmd/<name>/` and hold no more than starting the program; everything else is in `internal/`, so that nothing outside this module can come to depend on it. There is no `pkg/`.
@@ -52,7 +53,7 @@ Imports run downward only, in this order. The table is read by [`layout_test.go`
 
 | Level | Packages | What it knows |
 |---|---|---|
-| 1 tools | `iflow` `atomicfile` `sandbox` `testrun` `textdiff` `estate/reader` `agent/llm` `method/meta` `method/adopt` `screen/home` `screen/icon` `screen/notify` | Nothing of the method |
+| 1 tools | `iflow` `atomicfile` `markdown` `sandbox` `testrun` `textdiff` `estate/reader` `agent/llm` `method/meta` `method/adopt` `screen/home` `screen/icon` `screen/notify` | Nothing of the method |
 | 2 documents | `method/artifact` `service/protocol` | The documents of a change, the messages of a screen |
 | 3 what is known | `method` `method/ledger` `estate` `agent/harness` `agent/models` | The method as data, the system, who works in it, the person's settings |
 | 4 judgement | `method/gate` `estate/measure` | What a change's evidence decides |

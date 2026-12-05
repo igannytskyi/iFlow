@@ -9,6 +9,8 @@ import (
 
 	"gioui.org/layout"
 	"gioui.org/unit"
+
+	"github.com/igannytskyi/iflow/internal/markdown"
 )
 
 // docs is everything the window shows from disk, read once and kept until
@@ -108,16 +110,10 @@ func (u *UI) prose(path, from string) []W {
 	return u.markdown(lines[start:])
 }
 
-// unstarred is text without the stars that make it bold in Markdown,
-// which a label cannot show.
-func unstarred(s string) string { return strings.ReplaceAll(s, "**", "") }
-
 // markdown is Markdown for a reader: headings, paragraphs, points and code,
 // without tables, which the inspector shows as objects.
 func (u *UI) markdown(lines []string) []W {
 	var out []W
-	var para, code []string
-	fenced := false
 	// A heading waits for something under it: one over nothing but a table
 	// says nothing here.
 	var heading W
@@ -128,55 +124,25 @@ func (u *UI) markdown(lines []string) []W {
 		}
 		out = append(out, w)
 	}
-	flush := func() {
-		if len(para) > 0 {
-			emit(u.text(sizeBody, u.p.Text, unstarred(strings.Join(para, " "))))
-			para = nil
-		}
-	}
-	for _, raw := range lines {
-		l := strings.TrimSpace(raw)
-		if strings.HasPrefix(l, "```") {
-			flush()
-			if fenced {
-				emit(box(u.p.Sunken, colorNRGBA{}, 6, 8, u.mono(sizeSmall, u.p.Text, strings.Join(code, "\n"))))
-				code = nil
+	for _, b := range markdown.Parse(lines) {
+		switch b.Kind {
+		case markdown.Paragraph:
+			emit(u.text(sizeBody, u.p.Text, b.Text))
+		case markdown.Heading:
+			switch b.Level {
+			case 1: // the document's title, which the window names already
+			case 2:
+				heading = inset(6, 0, u.strong(sizeSmall, u.p.Muted, b.Text))
+			default:
+				emit(u.strong(sizeBody, u.p.Text, b.Text))
 			}
-			fenced = !fenced
-			continue
+		case markdown.Point:
+			emit(u.point(b.Mark, b.Text))
+		case markdown.Code:
+			emit(box(u.p.Sunken, colorNRGBA{}, 6, 8, u.mono(sizeSmall, u.p.Text, b.Text)))
+		case markdown.Label:
+			emit(u.text(sizeSmall, u.p.Muted, b.Text))
 		}
-		if fenced {
-			code = append(code, strings.TrimRight(raw, " \t"))
-			continue
-		}
-		switch {
-		case l == "" || strings.HasPrefix(l, "|"):
-			flush()
-		case strings.HasPrefix(l, "# "):
-			flush()
-		case strings.HasPrefix(l, "## "):
-			flush()
-			heading = inset(6, 0, u.strong(sizeSmall, u.p.Muted, strings.TrimPrefix(l, "## ")))
-		case strings.HasPrefix(l, "### "), strings.HasPrefix(l, "#### "):
-			flush()
-			emit(u.strong(sizeBody, u.p.Text, strings.TrimLeft(l, "# ")))
-		case strings.HasPrefix(l, "- "), strings.HasPrefix(l, "* "):
-			flush()
-			emit(u.point("•", unstarred(l[2:])))
-		case len(l) > 2 && l[0] >= '0' && l[0] <= '9' && strings.Contains(l[:min(4, len(l))], ". "):
-			flush()
-			n, rest, _ := strings.Cut(l, ". ")
-			emit(u.point(n+".", rest))
-		case strings.HasSuffix(l, ":") && len(l) < 40:
-			flush()
-			emit(u.text(sizeSmall, u.p.Muted, l))
-		default:
-			para = append(para, l)
-		}
-	}
-	flush()
-	if len(code) > 0 {
-		emit(box(u.p.Sunken, colorNRGBA{}, 6, 8, u.mono(sizeSmall, u.p.Text, strings.Join(code, "\n"))))
 	}
 	return out
 }

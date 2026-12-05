@@ -8,9 +8,9 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/glamour"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/igannytskyi/iflow/internal/markdown"
 	"github.com/igannytskyi/iflow/internal/method/meta"
 	"github.com/igannytskyi/iflow/internal/service"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
@@ -189,20 +189,85 @@ func (m Model) spec(doc protocol.ChangeDoc, width int) []string {
 	key := fmt.Sprintf("%s@%d", doc.Change.Dir, width)
 	out, ok := m.md[key]
 	if !ok {
-		style := glamour.WithAutoStyle()
-		if m.theme == Light {
-			style = glamour.WithStandardStyle("light") // the terminal is set to white, whatever it says
-		}
-		r, err := glamour.NewTermRenderer(style, glamour.WithWordWrap(width-2))
-		if err == nil {
-			out, err = r.Render(doc.Document)
-		}
-		if err != nil {
-			out = doc.Document
-		}
+		out = m.markdown(doc.Document, max(width-2, 20))
 		m.md[key] = out
 	}
-	return strings.Split(strings.Trim(out, "\n"), "\n")
+	return strings.Split(out, "\n")
+}
+
+// markdown is a document's blocks drawn for a terminal width wide: a blank
+// line between blocks, none between the points of one list.
+func (m Model) markdown(text string, width int) string {
+	var out []string
+	last := markdown.Kind(-1)
+	for _, b := range markdown.Parse(strings.Split(text, "\n")) {
+		if len(out) > 0 && !(b.Kind == markdown.Point && last == markdown.Point) {
+			out = append(out, "")
+		}
+		last = b.Kind
+		switch b.Kind {
+		case markdown.Heading:
+			h := b.Text
+			if b.Level <= 2 {
+				h = strings.ToUpper(h)
+			}
+			out = append(out, m.st.strong.Render(ansi.Truncate(h, width, "…")))
+		case markdown.Paragraph:
+			out = append(out, strings.Split(wrap(b.Text, width), "\n")...)
+		case markdown.Point:
+			mark := b.Mark + " "
+			pad := strings.Repeat(" ", ansi.StringWidth(mark))
+			for i, l := range strings.Split(wrap(b.Text, width-len(pad)), "\n") {
+				if i == 0 {
+					out = append(out, m.st.faint.Render(mark)+l)
+				} else {
+					out = append(out, pad+l)
+				}
+			}
+		case markdown.Code:
+			for _, l := range strings.Split(b.Text, "\n") {
+				out = append(out, m.st.faint.Render("  "+ansi.Truncate(l, width-2, "…")))
+			}
+		case markdown.Label:
+			out = append(out, m.st.faint.Render(b.Text))
+		case markdown.Table:
+			out = append(out, m.table(b.Rows, width)...)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// table is rows drawn as columns, each as wide as its widest cell and the
+// last cut to the width; the header strong.
+func (m Model) table(rows [][]string, width int) []string {
+	var widths []int
+	for _, r := range rows {
+		for i, c := range r {
+			if i == len(widths) {
+				widths = append(widths, 0)
+			}
+			widths[i] = max(widths[i], ansi.StringWidth(c))
+		}
+	}
+	var out []string
+	for n, r := range rows {
+		var line strings.Builder
+		for i, c := range r {
+			if i > 0 {
+				line.WriteString("  ")
+			}
+			line.WriteString(c)
+			if i < len(r)-1 {
+				line.WriteString(strings.Repeat(" ", widths[i]-ansi.StringWidth(c)))
+			}
+		}
+		l := ansi.Truncate(line.String(), width, "…")
+		if n == 0 && len(rows) > 1 {
+			l = m.st.strong.Render(l)
+		}
+		out = append(out, l)
+	}
+	return out
 }
 
 // plan is the units the change is divided into, the one chosen open on its
