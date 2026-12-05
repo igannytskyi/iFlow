@@ -426,7 +426,7 @@ func TestTheArbitersRunIsKnownByItsCommand(t *testing.T) {
 		{[]string{"/opt/homebrew/bin/go", "test", "-count=1", "./..."}, true},
 		{[]string{"go", "test", "-count=1", "./..."}, true},
 		{[]string{"go", "test", "-count=1", "-run", "^(TestA)$", "./..."}, false},
-		{[]string{"go", "test", "./internal/gate/"}, false},
+		{[]string{"go", "test", "./internal/method/gate/"}, false},
 	} {
 		if got := IsArbiterRun(c.cmd); got != c.want {
 			t.Errorf("%v is the arbiters' run: %v", c.cmd, got)

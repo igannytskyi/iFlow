@@ -87,7 +87,8 @@ func Suppress(rules ...string) Option {
 }
 
 // suppressed is set only in a build made to break a rule, with
-// -ldflags "-X github.com/igannytskyi/iflow/internal/gate.suppressed=R7".
+// -ldflags "-X github.com/igannytskyi/iflow/internal/method/gate.suppressed=R7",
+// as Mutate makes it.
 // A gate built normally suppresses nothing.
 var suppressed string
 

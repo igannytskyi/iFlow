@@ -6,11 +6,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/igannytskyi/iflow/internal/method/ledger"
 	"github.com/igannytskyi/iflow/internal/method/meta"
 	"github.com/igannytskyi/iflow/internal/sandbox"
 )
@@ -89,6 +91,18 @@ func ArbitersRunning(home string) bool {
 	return err == nil && string(b) == ArbitersKey(home)
 }
 
+// The packages whose source the gate reads of itself, by their import
+// paths, so that where they lie in the module is never written down twice.
+var (
+	gatePackage   = reflect.TypeFor[Gate]().PkgPath()
+	ledgerPackage = reflect.TypeFor[ledger.Ledger]().PkgPath()
+)
+
+// packageDir is where the package of the import path lies in the module.
+func packageDir(path string) string {
+	return filepath.FromSlash(strings.TrimPrefix(path, Module+"/"))
+}
+
 // Mutation is one rule broken on purpose, and whether an arbiter noticed.
 type Mutation struct {
 	Rule    string
@@ -103,7 +117,7 @@ func Mutate(ctx context.Context, home string) ([]Mutation, error) {
 	var out []Mutation
 	for _, rule := range Rules() {
 		cmd := exec.CommandContext(ctx, "go", "test", "-count=1",
-			"-ldflags=-X github.com/igannytskyi/iflow/internal/gate.suppressed="+rule, "./internal/gate/")
+			"-ldflags=-X "+gatePackage+".suppressed="+rule, "./"+filepath.ToSlash(packageDir(gatePackage))+"/")
 		cmd.Dir, cmd.Env = home, sandbox.Env()
 		err := cmd.Run()
 		if _, ok := err.(*exec.ExitError); err != nil && !ok {
@@ -125,9 +139,9 @@ var (
 // ceremony — most exist for a person — but it makes the question askable.
 func Unused(home string) (columns map[string][]string, codes []string, err error) {
 	read := map[string]bool{}
-	sources, _ := filepath.Glob(filepath.Join(home, "internal", "gate", "*.go"))
-	ledger, _ := filepath.Glob(filepath.Join(home, "internal", "ledger", "*.go"))
-	sources = append(sources, ledger...)
+	sources, _ := filepath.Glob(filepath.Join(home, packageDir(gatePackage), "*.go"))
+	owed, _ := filepath.Glob(filepath.Join(home, packageDir(ledgerPackage), "*.go"))
+	sources = append(sources, owed...)
 	for _, f := range sources {
 		if strings.HasSuffix(f, "_test.go") {
 			continue
