@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/igannytskyi/iflow/internal/artifact"
-	"github.com/igannytskyi/iflow/internal/model"
+	"github.com/igannytskyi/iflow/internal/agent/llm"
+	"github.com/igannytskyi/iflow/internal/method/artifact"
 )
 
 // Reviewing is a consumer refusing at a boundary before a person is asked:
@@ -177,7 +177,7 @@ func (r *Run) reviewed(ctx context.Context, area int, kind, system, prompt strin
 	began := time.Now()
 	var v review
 	kept, handed := r.handed("reviewer of the "+kind, system, prompt)
-	_, u, err := model.AskJSON(model.Within(ctx, "reviewer of the "+kind), m, system, prompt, &v)
+	_, u, err := llm.AskJSON(llm.Within(ctx, "reviewer of the "+kind), m, system, prompt, &v)
 	r.spend(u)
 	r.cost(artifact.Cost{Area: area, What: fmt.Sprintf("review of the %s, round %d", kind, round), Actor: m.Name(), Turns: 1,
 		Handed: handed, Kept: kept}, u, time.Since(began))

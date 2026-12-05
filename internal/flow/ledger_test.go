@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/igannytskyi/iflow/internal/agent/harness"
 	"github.com/igannytskyi/iflow/internal/estate"
-	"github.com/igannytskyi/iflow/internal/harness"
-	"github.com/igannytskyi/iflow/internal/meta"
+	"github.com/igannytskyi/iflow/internal/method/meta"
 )
 
 // The ledger holds only as the tests unit wrote its tests: each test in it

@@ -10,8 +10,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/igannytskyi/iflow/internal/artifact"
-	"github.com/igannytskyi/iflow/internal/harness"
+	"github.com/igannytskyi/iflow/internal/agent/harness"
+	"github.com/igannytskyi/iflow/internal/method/artifact"
 )
 
 // rebased is what a landing enters where the estate moved under the change

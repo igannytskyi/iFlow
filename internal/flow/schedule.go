@@ -10,9 +10,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/igannytskyi/iflow/internal/artifact"
-	"github.com/igannytskyi/iflow/internal/meta"
-	"github.com/igannytskyi/iflow/internal/reader"
+	"github.com/igannytskyi/iflow/internal/estate/reader"
+	"github.com/igannytskyi/iflow/internal/method/artifact"
+	"github.com/igannytskyi/iflow/internal/method/meta"
 )
 
 // Area 4 is a graph of units, carried by one scheduler. Each unit waits

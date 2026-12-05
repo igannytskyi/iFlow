@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/igannytskyi/iflow/internal/artifact"
+	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/estate"
-	"github.com/igannytskyi/iflow/internal/meta"
-	"github.com/igannytskyi/iflow/internal/model"
+	"github.com/igannytskyi/iflow/internal/method/artifact"
+	"github.com/igannytskyi/iflow/internal/method/meta"
 )
 
 // draftCriterion is one criterion as the author states it.
@@ -419,12 +419,12 @@ func (r *Run) drafted(ctx context.Context, prompt, feedback string, from *draft)
 		}
 		began := time.Now()
 		kept, handed := r.handed("author", r.authorSystem(), prompt+feedback+note)
-		answer, u, turns, err := r.study(model.Within(ctx, "author"), 1, r.cfg.Model, r.authorSystem(), prompt+feedback+note, &d, nil, mending(afterReview, base != nil))
+		answer, u, turns, err := r.study(llm.Within(ctx, "author"), 1, r.cfg.Model, r.authorSystem(), prompt+feedback+note, &d, nil, mending(afterReview, base != nil))
 		r.spend(u)
 		r.cost(artifact.Cost{Area: 1, What: attempted("the specification", afterReview, attempt),
 			Actor: r.cfg.Model.Name(), Turns: turns, Handed: handed, Kept: kept}, u, time.Since(began))
-		if errors.Is(err, model.ErrUnreadable) {
-			where := model.Unreadable(err, "draft")
+		if errors.Is(err, llm.ErrUnreadable) {
+			where := llm.Unreadable(err, "draft")
 			note = "\n\nYour last answer does not read as the JSON object asked for: " + where + ". Every key holds what the shape above says it holds — a list of points is a list of strings."
 			r.say(1, "", "the draft is sent back: it does not read as asked (%s); it began %q and ended %q", where, head(answer, 80), tail(answer, 80))
 			continue

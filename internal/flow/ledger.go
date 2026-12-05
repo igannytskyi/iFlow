@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/igannytskyi/iflow/internal/meta"
+	"github.com/igannytskyi/iflow/internal/method/meta"
 )
 
 // LedgerFile is where a tests unit states its part of the test ledger, in

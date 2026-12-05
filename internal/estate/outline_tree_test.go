@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/igannytskyi/iflow/internal/reader"
+	"github.com/igannytskyi/iflow/internal/estate/reader"
 )
 
 // A file of any language its tree is read in is outlined as a Go file is:

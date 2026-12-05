@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igannytskyi/iflow/internal/protocol"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // A build is its code: the program and its copy signed apart for an app

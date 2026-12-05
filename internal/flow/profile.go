@@ -1,7 +1,7 @@
 package flow
 
 import (
-	"github.com/igannytskyi/iflow/internal/artifact"
+	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/sandbox"
 
 	"context"

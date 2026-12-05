@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/igannytskyi/iflow/internal/artifact"
+	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/estate"
-	"github.com/igannytskyi/iflow/internal/model"
+	"github.com/igannytskyi/iflow/internal/method/artifact"
 )
 
 const describeSystem = `You write, after the fact, the specification of a change that was carried out before specifications were written whole. You are given everything the change kept: what was asked, its specification's record, its plan, its admission, its execution, the files its candidates held, its verdicts and its landing. Describe the change as it was meant and as it was built, from these — not from whether its files are still in the repository, which may since have been rewritten in another language. Do not invent what they do not show; where they show nothing for a part, leave it empty. You answer with one JSON object and nothing else: {"document": {…}}, the document with exactly these keys, each as described:
@@ -67,7 +67,7 @@ func Describe(ctx context.Context, cfg Config, repo, dir string) error {
 		Document document `json:"document"`
 	}
 	began := time.Now()
-	_, u, err := model.AskJSON(ctx, cfg.Model, describeSystem, prompt, &answer)
+	_, u, err := llm.AskJSON(ctx, cfg.Model, describeSystem, prompt, &answer)
 	cost := artifact.Cost{At: time.Now().Format(time.RFC3339), Area: 1, What: "the specification, written after the fact", Actor: cfg.Model.Name(),
 		Turns: 1, Handed: estate.Tokens(describeSystem + prompt), Provenance: "derived", Model: u.Model,
 		Input: u.Input, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite, Output: u.Output, CostUSD: u.CostUSD, ElapsedMS: time.Since(began).Milliseconds()}
@@ -77,7 +77,7 @@ func Describe(ctx context.Context, cfg Config, repo, dir string) error {
 		}
 	}
 	_ = artifact.AppendCost(dir, cost)
-	if errors.Is(err, model.ErrUnreadable) {
+	if errors.Is(err, llm.ErrUnreadable) {
 		return fmt.Errorf("the model's answer did not read: %w", err)
 	}
 	if err != nil {

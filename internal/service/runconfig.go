@@ -8,11 +8,11 @@ import (
 	"os"
 	"strings"
 
+	"github.com/igannytskyi/iflow/internal/agent/harness"
+	"github.com/igannytskyi/iflow/internal/agent/llm"
+	"github.com/igannytskyi/iflow/internal/agent/models"
 	"github.com/igannytskyi/iflow/internal/flow"
-	"github.com/igannytskyi/iflow/internal/harness"
-	"github.com/igannytskyi/iflow/internal/model"
-	"github.com/igannytskyi/iflow/internal/models"
-	"github.com/igannytskyi/iflow/internal/protocol"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // What a run is carried out with is made here, once: the person's
@@ -42,11 +42,11 @@ func RunConfig(m models.Config, base flow.Config) (flow.Config, string) {
 		roles = models.Roles{Author: all, Reviewer: all, Planner: all, Executor: all}
 	}
 	var problems []string
-	pick := func(role, spec, effort string) model.Model {
+	pick := func(role, spec, effort string) llm.Model {
 		md, err := m.Model(spec, effort)
 		if err != nil {
 			problems = append(problems, role+": "+err.Error()+" — Claude Code (sonnet) does it instead")
-			return model.ClaudeCode{Model: "sonnet", Effort: effort}
+			return llm.ClaudeCode{Model: "sonnet", Effort: effort}
 		}
 		return md
 	}
@@ -73,9 +73,9 @@ func RunConfig(m models.Config, base flow.Config) (flow.Config, string) {
 
 // agent is the executor that works with tools on a model: Claude Code's own
 // agent for a model it runs, this method's loop for any other.
-func agent(m model.Model) harness.Executor {
+func agent(m llm.Model) harness.Executor {
 	switch md := m.(type) {
-	case model.ClaudeCode:
+	case llm.ClaudeCode:
 		return harness.ClaudeCode{Model: md.Model}
 	case harness.Chatter:
 		return harness.Loop{Model: md}
@@ -86,8 +86,8 @@ func agent(m model.Model) harness.Executor {
 // taped is cfg with every model it asks going through t: its answers
 // recorded on the tape, or replayed from it. An executor that is not the
 // framework's own — Claude Code's agent — cannot be taped, and is said.
-func taped(cfg flow.Config, t *model.Tape) (flow.Config, error) {
-	tape := func(m model.Model) model.Model {
+func taped(cfg flow.Config, t *llm.Tape) (flow.Config, error) {
+	tape := func(m llm.Model) llm.Model {
 		if m == nil {
 			return nil
 		}
@@ -143,11 +143,11 @@ func replayed(base flow.Config) flow.Config {
 type unasked struct{}
 
 func (unasked) Name() string { return "replayed" }
-func (unasked) Ask(context.Context, string, string) (string, model.Usage, error) {
-	return "", model.Usage{}, errors.New("a replayed run asks no model")
+func (unasked) Ask(context.Context, string, string) (string, llm.Usage, error) {
+	return "", llm.Usage{}, errors.New("a replayed run asks no model")
 }
-func (unasked) Chat(context.Context, []model.Message, []model.Tool) (model.Message, model.Usage, error) {
-	return model.Message{}, model.Usage{}, errors.New("a replayed run asks no model")
+func (unasked) Chat(context.Context, []llm.Message, []llm.Tool) (llm.Message, llm.Usage, error) {
+	return llm.Message{}, llm.Usage{}, errors.New("a replayed run asks no model")
 }
 
 // varied is cfg as one run is carried with v, unlike the person's
@@ -164,13 +164,13 @@ func varied(cfg flow.Config, v protocol.RunVary) (flow.Config, io.Closer, error)
 	if err := vary(&cfg, v); err != nil {
 		return cfg, nil, err
 	}
-	var tape *model.Tape
+	var tape *llm.Tape
 	var err error
 	switch {
 	case v.Replay != "":
-		tape, err = model.Replay(v.Replay)
+		tape, err = llm.Replay(v.Replay)
 	case v.Record != "":
-		tape, err = model.Record(v.Record)
+		tape, err = llm.Record(v.Record)
 	default:
 		return cfg, nil, nil
 	}
@@ -192,7 +192,7 @@ func vary(cfg *flow.Config, v protocol.RunVary) error {
 		if err != nil {
 			return err
 		}
-		role := func(name, spec, effort string, set func(model.Model)) error {
+		role := func(name, spec, effort string, set func(llm.Model)) error {
 			if spec == "" {
 				return nil
 			}
@@ -207,19 +207,19 @@ func vary(cfg *flow.Config, v protocol.RunVary) error {
 			return fmt.Errorf("executor %s, stronger %s: the executor is not the ladder of a cheap question and an agent", v.Executor, v.Stronger)
 		}
 		for _, err := range []error{
-			role("author", v.Author, "medium", func(md model.Model) { cfg.Model = md }),
-			role("reviewer", v.Reviewer, "medium", func(md model.Model) { cfg.Reviewer = md }),
-			role("planner", v.Planner, "medium", func(md model.Model) { cfg.Planner = md }),
+			role("author", v.Author, "medium", func(md llm.Model) { cfg.Model = md }),
+			role("reviewer", v.Reviewer, "medium", func(md llm.Model) { cfg.Reviewer = md }),
+			role("planner", v.Planner, "medium", func(md llm.Model) { cfg.Planner = md }),
 			// The executor's rungs: the one question of the cheap model,
 			// and the agent with tools that takes what that cannot carry.
-			role("executor", v.Executor, m.Effort.Executor, func(md model.Model) {
+			role("executor", v.Executor, m.Effort.Executor, func(md llm.Model) {
 				l := cfg.Executor.(harness.Ladder)
 				first, _ := l.First.(harness.Oneshot)
 				first.Model = md
 				l.First = first
 				cfg.Executor = l
 			}),
-			role("stronger", v.Stronger, m.Effort.Executor, func(md model.Model) {
+			role("stronger", v.Stronger, m.Effort.Executor, func(md llm.Model) {
 				l := cfg.Executor.(harness.Ladder)
 				l.Then = agent(md)
 				cfg.Executor = l

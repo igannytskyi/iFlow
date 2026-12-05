@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/estate"
-	"github.com/igannytskyi/iflow/internal/gate"
-	"github.com/igannytskyi/iflow/internal/model"
+	"github.com/igannytskyi/iflow/internal/method/gate"
 )
 
 // signalling is a model that says when the planner is first asked.
@@ -18,7 +18,7 @@ type signalling struct {
 	planned chan struct{}
 }
 
-func (s *signalling) Ask(ctx context.Context, system, prompt string) (string, model.Usage, error) {
+func (s *signalling) Ask(ctx context.Context, system, prompt string) (string, llm.Usage, error) {
 	if system == plannerSystem {
 		s.once.Do(func() { close(s.planned) })
 	}

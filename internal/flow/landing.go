@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/igannytskyi/iflow/internal/artifact"
-	"github.com/igannytskyi/iflow/internal/gate"
-	"github.com/igannytskyi/iflow/internal/meta"
-	"github.com/igannytskyi/iflow/internal/model"
+	"github.com/igannytskyi/iflow/internal/agent/llm"
+	"github.com/igannytskyi/iflow/internal/method/artifact"
+	"github.com/igannytskyi/iflow/internal/method/gate"
+	"github.com/igannytskyi/iflow/internal/method/meta"
 )
 
 // arbitrate runs the framework's own tests against it as it is now, where
@@ -31,7 +31,7 @@ func (r *Run) arbitrate(ctx context.Context) {
 	r.say(6, r.id("SPEC"), "the framework changed, so its own tests are run against it as it is now (R22)")
 	began := time.Now()
 	run, err := gate.Arbiters(ctx, home)
-	r.cost(artifact.Cost{Area: 6, What: "the framework's own tests, run against it as it is now", Actor: "go test"}, model.Usage{}, time.Since(began))
+	r.cost(artifact.Cost{Area: 6, What: "the framework's own tests, run against it as it is now", Actor: "go test"}, llm.Usage{}, time.Since(began))
 	switch {
 	case err != nil:
 		r.say(6, r.id("SPEC"), "the framework's tests could not be run: %v", err)
@@ -99,7 +99,7 @@ func (r *Run) land(ctx context.Context) error {
 			}
 		}
 		reps, err := r.cfg.Gate.RepeatAgainst(ctx, c, kept)
-		r.cost(artifact.Cost{Area: 6, What: "every claim to repeat, run twice", Actor: "the gate"}, model.Usage{}, time.Since(began))
+		r.cost(artifact.Cost{Area: 6, What: "every claim to repeat, run twice", Actor: "the gate"}, llm.Usage{}, time.Since(began))
 		if err == nil {
 			for _, rp := range reps {
 				if rp.Same {

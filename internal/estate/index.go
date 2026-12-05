@@ -7,8 +7,8 @@ import (
 	"runtime"
 	"sync"
 
-	"github.com/igannytskyi/iflow/internal/fsx"
-	"github.com/igannytskyi/iflow/internal/reader"
+	"github.com/igannytskyi/iflow/internal/atomicfile"
+	"github.com/igannytskyi/iflow/internal/estate/reader"
 )
 
 // Record is what one file was found to hold, and what it was derived from.
@@ -163,7 +163,7 @@ func (r *Repo) writeCache(files map[string]*Record) error {
 	if err != nil {
 		return err
 	}
-	return fsx.WriteAtomic(r.cacheFile(), b, 0o644)
+	return atomicfile.Write(r.cacheFile(), b, 0o644)
 }
 
 // Refresh derives again what moved and nothing else, and says what that was.

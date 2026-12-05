@@ -3,7 +3,7 @@ package service
 import (
 	"sync"
 
-	"github.com/igannytskyi/iflow/internal/protocol"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // Teller is what a screen tells the person of their runs, wherever it

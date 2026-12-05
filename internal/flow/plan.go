@@ -16,11 +16,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/igannytskyi/iflow/internal/artifact"
+	"github.com/igannytskyi/iflow/internal/agent/harness"
+	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/estate"
-	"github.com/igannytskyi/iflow/internal/harness"
-	"github.com/igannytskyi/iflow/internal/meta"
-	"github.com/igannytskyi/iflow/internal/model"
+	"github.com/igannytskyi/iflow/internal/method/artifact"
+	"github.com/igannytskyi/iflow/internal/method/meta"
 )
 
 // unit is one work unit as the plan derives it.
@@ -499,12 +499,12 @@ func (r *Run) planned(ctx context.Context, byTests []string, feedback string, fr
 		kept, handed := r.handed("planner", plannerSystem, prompt+why)
 		// The criteria a unit serves are the specification's: chosen among
 		// its ids, never written.
-		_, u, turns, err := r.study(model.Within(ctx, "planner"), 2, m, plannerSystem, prompt+why, &p, map[string][]string{"units.criteria": r.criterionIDs()}, mending(afterReview, base != nil))
+		_, u, turns, err := r.study(llm.Within(ctx, "planner"), 2, m, plannerSystem, prompt+why, &p, map[string][]string{"units.criteria": r.criterionIDs()}, mending(afterReview, base != nil))
 		r.spend(u)
 		r.cost(artifact.Cost{Area: 2, What: attempted("the plan", afterReview, attempt), Actor: m.Name(), Turns: turns,
 			Handed: handed, Kept: kept}, u, time.Since(began))
-		if errors.Is(err, model.ErrUnreadable) {
-			where := model.Unreadable(err, "planDraft")
+		if errors.Is(err, llm.ErrUnreadable) {
+			where := llm.Unreadable(err, "planDraft")
 			why = "\n\nYour last answer does not read as the JSON object asked for: " + where + ". Every key holds what the shape above says it holds."
 			r.say(2, "", "the plan is sent back: it does not read as asked (%s)", where)
 			continue
@@ -631,7 +631,7 @@ func (r *Run) qualifiers(file string) []string {
 }
 
 // canonical writes every name of the plan as the package it is declared in
-// writes it: a name the planner qualified by that package — model.Step,
+// writes it: a name the planner qualified by that package — llm.Step,
 // models.Config — is the package's own Step or Config. A field or method
 // said to belong to a type of another package is what no unit can add.
 func (r *Run) canonical(tests, code []unit) string {
@@ -1063,10 +1063,10 @@ func (r *Run) criterionIDs() []string {
 // decision needs (harness.Study), calling reads tools at most (its bound
 // when 0); any other is asked once, with what it is
 // handed. The answer, what it cost, and the turns it took.
-func (r *Run) study(ctx context.Context, area int, m model.Model, system, prompt string, into any, among map[string][]string, reads int) (string, model.Usage, int, error) {
+func (r *Run) study(ctx context.Context, area int, m llm.Model, system, prompt string, into any, among map[string][]string, reads int) (string, llm.Usage, int, error) {
 	c, ok := chatter(m)
 	if !ok {
-		answer, u, err := model.AskJSONOf(ctx, m, system, prompt, into, among)
+		answer, u, err := llm.AskJSONOf(ctx, m, system, prompt, into, among)
 		return answer, u, 1, err
 	}
 	repo := r.cfg.Estate.Repo(r.repo)
@@ -1083,8 +1083,8 @@ func (r *Run) study(ctx context.Context, area int, m model.Model, system, prompt
 	if err != nil {
 		return answer, u, turns, err
 	}
-	if err := model.JSON(answer, into); err != nil {
-		return answer, u, turns, fmt.Errorf("%w: %w", model.ErrUnreadable, err)
+	if err := llm.JSON(answer, into); err != nil {
+		return answer, u, turns, fmt.Errorf("%w: %w", llm.ErrUnreadable, err)
 	}
 	return answer, u, turns, nil
 }
@@ -1104,7 +1104,7 @@ func mending(afterReview, again bool) int {
 }
 
 // chatter is m as a model that holds a conversation, where it is one.
-func chatter(m model.Model) (harness.Chatter, bool) {
+func chatter(m llm.Model) (harness.Chatter, bool) {
 	c, ok := m.(harness.Chatter)
 	if t, taped := m.(interface{ Chats() bool }); taped && !t.Chats() {
 		ok = false // a tape around a model that holds no conversation
@@ -1116,11 +1116,11 @@ func chatter(m model.Model) (harness.Chatter, bool) {
 // studied in a conversation, or asked with no schema. Only then can it be
 // asked to mend by answering what it changes alone — a strict schema has
 // every key written, and what it leaves would come back emptied.
-func freeForm(m model.Model) bool {
+func freeForm(m llm.Model) bool {
 	if _, ok := chatter(m); ok {
 		return true
 	}
-	_, shaped := m.(model.Shaped)
+	_, shaped := m.(llm.Shaped)
 	return !shaped
 }
 

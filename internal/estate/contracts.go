@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/igannytskyi/iflow/internal/artifact"
+	"github.com/igannytskyi/iflow/internal/method/artifact"
 )
 
 // A contract is what one repository offers and another consumes: a route, an

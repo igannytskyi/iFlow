@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/igannytskyi/iflow/internal/artifact"
+	"github.com/igannytskyi/iflow/internal/method/artifact"
 )
 
 // Part says where an area stands relative to a change.

@@ -14,13 +14,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igannytskyi/iflow/internal/artifact"
+	"github.com/igannytskyi/iflow/internal/agent/harness"
+	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/estate"
-	"github.com/igannytskyi/iflow/internal/gate"
-	"github.com/igannytskyi/iflow/internal/harness"
-	"github.com/igannytskyi/iflow/internal/meta"
-	"github.com/igannytskyi/iflow/internal/model"
-	"github.com/igannytskyi/iflow/internal/reader"
+	"github.com/igannytskyi/iflow/internal/estate/reader"
+	"github.com/igannytskyi/iflow/internal/method/artifact"
+	"github.com/igannytskyi/iflow/internal/method/gate"
+	"github.com/igannytskyi/iflow/internal/method/meta"
 )
 
 // stubModel answers area 1 with a fixed specification, and keeps what it
@@ -31,24 +31,24 @@ type stubModel struct {
 }
 
 func (s stubModel) Name() string { return "stub" }
-func (s stubModel) Ask(_ context.Context, system, prompt string) (string, model.Usage, error) {
+func (s stubModel) Ask(_ context.Context, system, prompt string) (string, llm.Usage, error) {
 	if s.handed != nil {
 		*s.handed = append(*s.handed, prompt)
 	}
 	switch system {
 	case plannerSystem:
-		return plan, model.Usage{Model: "stub", Input: 80, Output: 40}, nil
+		return plan, llm.Usage{Model: "stub", Input: 80, Output: 40}, nil
 	case specReviewSystem:
 		// The first review sends the specification back; the second finds
 		// nothing that stops the work.
 		if !strings.Contains(prompt, "What a reviewer found") && s.handed != nil && countReviews(*s.handed) == 1 {
-			return `{"verdict":"insufficient","findings":[{"severity":"blocking","where":"Edge cases","finding":"an empty name is not covered","suggestion":"say what shouting nothing gives"},{"severity":"major","where":"Risks","finding":"the risks are thin","suggestion":""}],"questions_for_the_person":["should shouting add an exclamation mark?"]}`, model.Usage{Model: "stub"}, nil
+			return `{"verdict":"insufficient","findings":[{"severity":"blocking","where":"Edge cases","finding":"an empty name is not covered","suggestion":"say what shouting nothing gives"},{"severity":"major","where":"Risks","finding":"the risks are thin","suggestion":""}],"questions_for_the_person":["should shouting add an exclamation mark?"]}`, llm.Usage{Model: "stub"}, nil
 		}
-		return `{"verdict":"sufficient","findings":[{"severity":"minor","where":"Risks","finding":"thin","suggestion":""}],"questions_for_the_person":[]}`, model.Usage{Model: "stub"}, nil
+		return `{"verdict":"sufficient","findings":[{"severity":"minor","where":"Risks","finding":"thin","suggestion":""}],"questions_for_the_person":[]}`, llm.Usage{Model: "stub"}, nil
 	case planReviewSystem:
-		return `{"verdict":"sufficient","findings":[],"questions_for_the_person":[]}`, model.Usage{Model: "stub"}, nil
+		return `{"verdict":"sufficient","findings":[],"questions_for_the_person":[]}`, llm.Usage{Model: "stub"}, nil
 	}
-	return s.answer, model.Usage{Model: "stub", Input: 100, Output: 50}, nil
+	return s.answer, llm.Usage{Model: "stub", Input: 100, Output: 50}, nil
 }
 
 // countReviews is how many reviews of a specification were asked for.
@@ -1262,10 +1262,10 @@ type stoppedAtPlanning struct {
 	stop context.CancelFunc
 }
 
-func (s stoppedAtPlanning) Ask(ctx context.Context, system, prompt string) (string, model.Usage, error) {
+func (s stoppedAtPlanning) Ask(ctx context.Context, system, prompt string) (string, llm.Usage, error) {
 	if system == plannerSystem {
 		s.stop()
-		return "", model.Usage{}, ctx.Err()
+		return "", llm.Usage{}, ctx.Err()
 	}
 	return s.stubModel.Ask(ctx, system, prompt)
 }
@@ -1569,12 +1569,12 @@ type planned struct {
 	plan string
 }
 
-func (s planned) Ask(ctx context.Context, system, prompt string) (string, model.Usage, error) {
+func (s planned) Ask(ctx context.Context, system, prompt string) (string, llm.Usage, error) {
 	if system == plannerSystem {
 		if s.handed != nil {
 			*s.handed = append(*s.handed, prompt)
 		}
-		return s.plan, model.Usage{Model: "stub"}, nil
+		return s.plan, llm.Usage{Model: "stub"}, nil
 	}
 	return s.stubModel.Ask(ctx, system, prompt)
 }
@@ -1916,7 +1916,7 @@ func TestWhoseFaultAMissingNameIs(t *testing.T) {
 	t.Parallel()
 	l, _ := languageOfFile("a.go")
 	read := faultsOf(l, []string{"internal/cli/resolve.go"})
-	fs := read("internal/flow/advise_test.go:177:46: m.usage.Out undefined (type model.Usage has no field or method Out)\n" +
+	fs := read("internal/flow/advise_test.go:177:46: m.usage.Out undefined (type llm.Usage has no field or method Out)\n" +
 		"internal/cli/resolve_test.go:12:3: undefined: cli.Resolve\n" +
 		"    advise_test.go:57: got 2 paths, want 3\n")
 	if len(fs) != 2 || fs[0].File != "internal/flow/advise_test.go" || fs[0].Missing || fs[1].File != "internal/cli/resolve_test.go" || !fs[1].Missing {
@@ -2251,11 +2251,11 @@ type widePlanner struct {
 	asked *int
 }
 
-func (w widePlanner) Ask(ctx context.Context, system, prompt string) (string, model.Usage, error) {
+func (w widePlanner) Ask(ctx context.Context, system, prompt string) (string, llm.Usage, error) {
 	if system == plannerSystem {
 		*w.asked++
 		if *w.asked == 1 {
-			return strings.Replace(plan, `"scope":["greet.go"]`, `"scope":["greet.go","main.go"]`, 1), model.Usage{Model: "stub"}, nil
+			return strings.Replace(plan, `"scope":["greet.go"]`, `"scope":["greet.go","main.go"]`, 1), llm.Usage{Model: "stub"}, nil
 		}
 	}
 	return w.stubModel.Ask(ctx, system, prompt)

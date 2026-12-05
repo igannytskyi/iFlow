@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/igannytskyi/iflow/internal/protocol"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // What a candidate changed is set against how each file stood before the

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/igannytskyi/iflow/internal/meta"
+	"github.com/igannytskyi/iflow/internal/method/meta"
 )
 
 // declared writes src at name in a fresh directory, declares ps in it, and

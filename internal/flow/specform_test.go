@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/igannytskyi/iflow/internal/meta"
+	"github.com/igannytskyi/iflow/internal/method/meta"
 )
 
 // The author writes the short form unless the run asks for the full one,

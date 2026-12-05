@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/igannytskyi/iflow/internal/flow"
-	"github.com/igannytskyi/iflow/internal/protocol"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // FlowMaker makes runs as the path carries any, with what Config answers:

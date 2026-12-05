@@ -14,7 +14,7 @@ import (
 	"image/png"
 	"os"
 
-	"github.com/igannytskyi/iflow/internal/icon"
+	"github.com/igannytskyi/iflow/internal/screen/icon"
 )
 
 func main() {

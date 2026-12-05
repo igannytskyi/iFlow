@@ -7,9 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/igannytskyi/iflow/internal/chat"
+	"github.com/igannytskyi/iflow/internal/agent/chat"
 	"github.com/igannytskyi/iflow/internal/flow"
-	"github.com/igannytskyi/iflow/internal/protocol"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // talk is the conversations the service holds, each about a task or a
