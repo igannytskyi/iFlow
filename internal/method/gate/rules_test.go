@@ -264,7 +264,7 @@ func TestEachRuleIsNamedWhenBroken(t *testing.T) {
 		}},
 		{"R22", func(t *testing.T, root, _ string) {
 			// An estate that is a framework is asked whether its arbiters ran.
-			write(t, filepath.Join(root, "internal", "gate", "gate.go"), "package gate\n")
+			write(t, filepath.Join(root, "go.mod"), "module "+Module+"\n\ngo 1.22\n")
 		}},
 	}
 	covered := map[string]bool{}
@@ -361,7 +361,7 @@ func TestHandedKeptUnderSuperseded(t *testing.T) {
 func TestR22WaitsForArbitersBeingRun(t *testing.T) {
 	needGo(t)
 	root, dir := fixture(t)
-	write(t, filepath.Join(root, "internal", "gate", "gate.go"), "package gate\n")
+	write(t, filepath.Join(root, "go.mod"), "module "+Module+"\n\ngo 1.22\n")
 	home := t.TempDir()
 	c, err := artifact.Load(dir)
 	if err != nil {
