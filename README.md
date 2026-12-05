@@ -52,11 +52,12 @@ Runs are carried by the service, so these are read when it starts: after changin
 iflow tui [project]                     # the path in a terminal: tasks, areas, the units as a graph, what each changed (d), the conversation beside them
 iflow desk <project>...                 # the same in a window
 iflow run [--accept|--ask] <project> <task>  # carry a task, printing each step
-iflow models                            # which model does each piece of work
+iflow models [--try]                    # which model does each piece of work; --try asks each one
 iflow stop <change>                     # stop the run carrying a change, wherever it was started
-iflow resume [--ask] <change>           # carry a stopped change on from where it stopped
-iflow reopen [--ask] <change> <1|2> <what is to change>  # carry a change again in its own folder,
-                                        # from its specification (1) or its plan (2)
+iflow resume [--accept|--ask] <change>  # carry a stopped change on from where it stopped
+iflow reopen [--accept|--ask] <change> <1|2> <what is to change>  # carry a change again in its own
+                                        # folder, from its specification (1) or its plan (2)
+iflow close <change> <why>              # close a change that will not be finished
 iflow settle <change> <n> <decision>    # close an escalation the change raised by your decision
 iflow service status                    # the service: which build, since when, how many runs
 ```
@@ -107,6 +108,8 @@ iflow estate <question>                 # what a change reaches, what judges it,
 iflow baseline <project>... [--method]  # the present way of working, and the method beside it
 iflow measure <project>...              # what the estate model is worth
 iflow adopt openspec|speckit <folder>   # another method's change, read as intent and criteria
+iflow describe <change>...              # the whole specification of changes carried before it was whole
+iflow migrate [--dry] [changes...]      # every change written in the data model, as JSON
 ```
 
 ## The repository

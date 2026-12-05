@@ -91,7 +91,7 @@ Imports run downward only, in this order. The table is read by [`layout_test.go`
 
 ## Tests
 
-- A test lives beside what it tests, in a file named after the file it tests (`plan.go`, `plan_test.go`), or after the behaviour when that spans files. A file is renamed when what it tests is.
+- A test lives beside what it tests, in a file named after the file it tests (`pack.go`, `pack_test.go`), or after the behaviour when that spans files. A file is renamed when what it tests is.
 - A test's name says the behaviour, as a sentence: `TestAnAnswerCutOffIsAskedAgain`.
 - No assertion library: `if got != want { t.Errorf(...) }`. A failure says what was called, with what, what came and what was wanted, in that order: `Price(%q) = %q, want %q`. It is written for someone who is not its author.
 - `t.Error` by default, so one run shows every failure; `t.Fatal` when what follows cannot run — a failed setup, a nil that would panic. `t.Fatal` only from the test's own goroutine.
