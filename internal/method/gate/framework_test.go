@@ -28,3 +28,20 @@ func TestTheFrameworkIsKnownByItsModule(t *testing.T) {
 		t.Error("IsFramework = true for a folder with no go.mod")
 	}
 }
+
+// What the gate reads of its own source, and the package it builds with a
+// rule broken, are where the module keeps them.
+func TestTheGatesOwnPackagesAreWhereItLooks(t *testing.T) {
+	t.Parallel()
+	_, file, _, _ := runtime.Caller(0)
+	root := filepath.Join(filepath.Dir(file), "..", "..", "..")
+	for _, pkg := range []string{gatePackage, ledgerPackage} {
+		files, _ := filepath.Glob(filepath.Join(root, packageDir(pkg), "*.go"))
+		if len(files) == 0 {
+			t.Errorf("no source of %s at %s", pkg, packageDir(pkg))
+		}
+	}
+	if got, want := filepath.Dir(file), filepath.Join(root, packageDir(gatePackage)); filepath.Clean(got) != filepath.Clean(want) {
+		t.Errorf("packageDir(%q) = %q, but the gate lies at %q", gatePackage, want, got)
+	}
+}
