@@ -1196,7 +1196,7 @@ func TestWhatHoldsAlreadyIsAnAnswer(t *testing.T) {
 		t.Error("something was changed")
 	}
 	c, _ := artifact.Load(run.View().Dir)
-	if why, closed := gate.Closed(c); !closed || !strings.Contains(why, "holds already") {
+	if why, closed := c.Closed(); !closed || !strings.Contains(why, "holds already") {
 		t.Errorf("not closed as holding already: %q", why)
 	}
 	if rep := cfg.Gate.Check(context.Background(), c); !rep.Passed() {

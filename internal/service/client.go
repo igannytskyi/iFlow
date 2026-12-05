@@ -266,3 +266,24 @@ func (c *Client) Settle(ctx context.Context, dir, ref, decision string) error {
 func (c *Client) Describe(ctx context.Context, dir string) error {
 	return c.conn.Call(ctx, protocol.Describe, protocol.ChangeRef{Dir: dir}, nil)
 }
+
+// Check is what the gate finds in the change in dir.
+func (c *Client) Check(ctx context.Context, dir string) (protocol.Report, error) {
+	var r protocol.Report
+	err := c.conn.Call(ctx, protocol.Check, protocol.ChangeRef{Dir: dir}, &r)
+	return r, err
+}
+
+// Framework says whether project is the framework the service judges by,
+// and whether its arbiters have passed against it as it is now.
+func (c *Client) Framework(ctx context.Context, project string) (protocol.FrameworkState, error) {
+	var st protocol.FrameworkState
+	err := c.conn.Call(ctx, protocol.Framework, protocol.ProjectRef{Project: project}, &st)
+	return st, err
+}
+
+// Verify runs the framework's own arbiters against project, and returns
+// when they have; an error says they could not be run or failed.
+func (c *Client) Verify(ctx context.Context, project string) error {
+	return c.conn.Call(ctx, protocol.Verify, protocol.ProjectRef{Project: project}, nil)
+}

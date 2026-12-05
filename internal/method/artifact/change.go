@@ -299,3 +299,17 @@ func (d *Doc) Written(headers ...string) []Row {
 	}
 	return out
 }
+
+// Closed reports whether a person closed the change — the last crossing
+// of its own path says so — and why. A migration into the data model, or
+// an escalation settled by a decision, is bookkeeping after it.
+func (c *Change) Closed() (why string, ok bool) {
+	for i := len(c.Meta.Record) - 1; i >= 0; i-- {
+		switch cr := c.Meta.Record[i]; cr.Stage {
+		case "migrated", "settled":
+		default:
+			return cr.Note, cr.Stage == "closed"
+		}
+	}
+	return "", false
+}

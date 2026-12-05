@@ -21,6 +21,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
+	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
@@ -54,6 +55,9 @@ type Config struct {
 	// Model is who a conversation beside the work talks with; nil leaves
 	// the service without conversations.
 	Model func() llm.Model
+	// Gate judges a change's documents when a screen asks; nil leaves the
+	// service unable to say what the gate finds.
+	Gate *gate.Gate
 	// KeepFile is where a service asked to shut down keeping its runs
 	// leaves them, and where the next one finds them to carry on.
 	KeepFile string
@@ -67,6 +71,7 @@ type Service struct {
 	ctx      context.Context
 	projects func() []string
 	model    func() llm.Model
+	gate     *gate.Gate
 	talk     talk
 
 	since    time.Time
@@ -82,7 +87,7 @@ type Service struct {
 
 // New is a service made with cfg. Its runs end when ctx does.
 func New(ctx context.Context, cfg Config) *Service {
-	return &Service{maker: cfg.Maker, person: cfg.Person, projects: cfg.Projects, model: cfg.Model, ctx: ctx, runs: map[string]*entry{},
+	return &Service{maker: cfg.Maker, person: cfg.Person, projects: cfg.Projects, model: cfg.Model, gate: cfg.Gate, ctx: ctx, runs: map[string]*entry{},
 		since: time.Now(), keepFile: cfg.KeepFile}
 }
 
@@ -260,6 +265,24 @@ func (s *Service) Handle(ctx context.Context, c *protocol.Conn, method string, p
 			return nil, err
 		}
 		return nil, s.maker.Describe(s.ctx, p.Dir)
+	case protocol.Check:
+		var p protocol.ChangeRef
+		if err := protocol.Decode(params, &p); err != nil {
+			return nil, err
+		}
+		return s.check(ctx, p.Dir)
+	case protocol.Framework:
+		var p protocol.ProjectRef
+		if err := protocol.Decode(params, &p); err != nil {
+			return nil, err
+		}
+		return frameworkState(p.Project), nil
+	case protocol.Verify:
+		var p protocol.ProjectRef
+		if err := protocol.Decode(params, &p); err != nil {
+			return nil, err
+		}
+		return nil, verify(s.ctx, p.Project)
 	case protocol.Trace:
 		var p protocol.TraceParams
 		if err := protocol.Decode(params, &p); err != nil {

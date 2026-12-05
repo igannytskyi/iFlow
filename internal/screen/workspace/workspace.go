@@ -15,7 +15,7 @@ import (
 
 	"github.com/igannytskyi/iflow/internal/method"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
-	"github.com/igannytskyi/iflow/internal/method/gate"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // Field is one named value of an item.
@@ -36,7 +36,7 @@ type Item struct {
 	Fields []Field
 	// Refs are the identifiers this item cites.
 	Refs     []string
-	Findings []gate.Finding
+	Findings []protocol.Finding
 }
 
 // Field returns the value of a field, or "".
@@ -73,9 +73,9 @@ const (
 type Change struct {
 	Change  *artifact.Change
 	Items   []*Item
-	Report  gate.Report
+	Report  protocol.Report
 	State   State
-	General []gate.Finding // findings that name no item
+	General []protocol.Finding // findings that name no item
 	// Costs are the change's cost records, and Spent their sum.
 	Costs []artifact.Cost
 	Spent artifact.Cost
@@ -303,7 +303,7 @@ func artifactID(id string) string {
 
 // attach hangs each finding on the items its message names, or on the change
 // when it names none.
-func (wc *Change) attach(rep gate.Report) {
+func (wc *Change) attach(rep protocol.Report) {
 	wc.Report = rep
 	wc.State = Checked
 	wc.General = nil
@@ -387,10 +387,14 @@ func Open(model *method.Model, roots ...string) (*Workspace, error) {
 	return ws, nil
 }
 
+// Checker is what the gate finds in the change in a folder: a service asked.
+type Checker func(ctx context.Context, dir string) (protocol.Report, error)
+
 // Check asks the gate about every change, a few at a time, and calls done
 // after each answer arrives. It returns when every change has been answered
-// or ctx ends.
-func (ws *Workspace) Check(ctx context.Context, g *gate.Gate, parallel int, done func(*Change)) {
+// or ctx ends. A change the gate could not be asked about is answered with
+// a note that says so, never left waiting.
+func (ws *Workspace) Check(ctx context.Context, check Checker, parallel int, done func(*Change)) {
 	limit := make(chan struct{}, max(parallel, 1))
 	var wg sync.WaitGroup
 	for _, c := range ws.Changes {
@@ -401,9 +405,12 @@ func (ws *Workspace) Check(ctx context.Context, g *gate.Gate, parallel int, done
 				return
 			}
 			defer func() { <-limit }()
-			rep := g.Check(ctx, c.Change)
+			rep, err := check(ctx, c.Change.Dir)
 			if ctx.Err() != nil {
 				return
+			}
+			if err != nil {
+				rep = protocol.Report{Findings: []protocol.Finding{{Severity: protocol.Note, Message: "the gate could not be asked: " + err.Error()}}}
 			}
 			ws.mu.Lock()
 			c.attach(rep)
@@ -436,7 +443,7 @@ func (ws *Workspace) Rules() RuleCount {
 		}
 		type key struct {
 			rule string
-			sev  gate.Severity
+			sev  protocol.Severity
 		}
 		seen := map[key]bool{}
 		for _, f := range c.Report.Findings {
@@ -445,7 +452,7 @@ func (ws *Workspace) Rules() RuleCount {
 				continue
 			}
 			seen[k] = true
-			if f.Severity == gate.Fail {
+			if f.Severity == protocol.Fail {
 				rc.Failed[f.Rule]++
 			} else {
 				rc.Noted[f.Rule]++
@@ -462,6 +469,6 @@ const ClosedStage = "closed"
 
 // Closed reports whether a person closed the change, and what they said.
 func (c *Change) Closed() (bool, string) {
-	why, ok := gate.Closed(c.Change)
+	why, ok := c.Change.Closed()
 	return ok, why
 }

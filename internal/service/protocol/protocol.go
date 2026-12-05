@@ -38,6 +38,9 @@ const (
 	Close      = "change.close"     // CloseParams → nothing
 	Settle     = "change.settle"    // SettleParams → nothing
 	Describe   = "change.describe"  // ChangeRef → nothing, once its specification is written
+	Check      = "change.check"     // ChangeRef → Report: what the gate finds in it
+	Framework  = "framework.state"  // ProjectRef → FrameworkState
+	Verify     = "framework.verify" // ProjectRef → nothing, once its arbiters have run; an error says they failed
 	Trace      = "unit.trace"       // TraceParams → []Event
 	Diff       = "unit.diff"        // TraceParams → []FileDiff
 	Ask        = "chat.ask"         // AskParams → nothing; ChatChanged follows for who watches
@@ -335,6 +338,59 @@ const (
 // ChangeRef names a change by its folder.
 type ChangeRef struct {
 	Dir string `json:"dir"`
+}
+
+// ProjectRef names a project by its folder.
+type ProjectRef struct {
+	Project string `json:"project"`
+}
+
+// Severity is how much a finding of the gate weighs.
+type Severity string
+
+// The weights of a finding.
+const (
+	Fail Severity = "fail" // a rule broken: the change does not pass
+	Note Severity = "note" // something the gate could not ask, or an obligation the change predates
+)
+
+// Finding is one thing the gate found in a change.
+type Finding struct {
+	Rule     string   `json:"rule"`
+	Severity Severity `json:"severity"`
+	Message  string   `json:"message"`
+}
+
+// Report is everything the gate found in one change.
+type Report struct {
+	Findings []Finding `json:"findings,omitempty"`
+}
+
+// Problems is the failures, in the order they were found.
+func (r Report) Problems() []Finding { return r.only(Fail) }
+
+// Notes is the notes, in the order they were found.
+func (r Report) Notes() []Finding { return r.only(Note) }
+
+// Passed reports whether nothing failed.
+func (r Report) Passed() bool { return len(r.Problems()) == 0 }
+
+func (r Report) only(s Severity) []Finding {
+	var out []Finding
+	for _, f := range r.Findings {
+		if f.Severity == s {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// FrameworkState says whether a project is the framework the service
+// judges by, and if so whether its own arbiters have passed against it as
+// it is now (R22).
+type FrameworkState struct {
+	Framework bool `json:"framework"`
+	Verified  bool `json:"verified"`
 }
 
 // CloseParams closes a change that will not be finished, and says why:

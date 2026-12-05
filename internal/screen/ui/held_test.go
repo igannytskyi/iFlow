@@ -259,7 +259,7 @@ func TestTheWindowFollowsTheServiceThatReplacedIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	go func() {
-		_ = service.New(sctx, service.Config{Maker: service.FlowMaker{Config: func() flow.Config { return cfg }}, Person: "a test"}).Serve(sctx, l)
+		_ = service.New(sctx, service.Config{Maker: service.FlowMaker{Config: func() flow.Config { return cfg }}, Gate: cfg.Gate, Person: "a test"}).Serve(sctx, l)
 	}()
 	waitFor(t, "the window to speak to the new service", func() bool { draw(u); return u.client != old })
 

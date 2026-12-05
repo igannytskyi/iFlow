@@ -10,7 +10,6 @@ import (
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/method"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
-	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
@@ -77,9 +76,9 @@ func (u *UI) itemDetail(p *project, c *workspace.Change, it *workspace.Item) []W
 
 // finding is what the gate said, with the rule it said it under — and the
 // rule's own words beside it, which is where a reader needs them.
-func (u *UI) finding(f gate.Finding) W {
+func (u *UI) finding(f protocol.Finding) W {
 	bg, fg := u.p.FailSoft, u.p.Fail
-	if f.Severity == gate.Note {
+	if f.Severity == protocol.Note {
 		bg, fg = u.p.NoteSoft, u.p.Note
 	}
 	rule := ""
