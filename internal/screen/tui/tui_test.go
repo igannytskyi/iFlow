@@ -564,3 +564,28 @@ func TestTheUnitsAreDrawnAsTheirGraph(t *testing.T) {
 		}
 	}
 }
+
+// A specification reads in the terminal as it is written: its headings,
+// its points under their marks, wrapped under themselves, and its tables
+// as columns.
+func TestTheSpecificationIsDrawnForTheTerminal(t *testing.T) {
+	m := New(context.Background(), &service.Client{}, nil, "/estate", Terminal)
+	doc := "# Greeting\n\n## Requirements\n\n1. **R1** the greeting says good morning before noon, whatever else it says after\n- a point\n\n| Criterion | Judge |\n|---|---|\n| CR-1 | the tests |\n"
+	got := ansi.Strip(m.markdown(doc, 30))
+	want := strings.Join([]string{
+		"GREETING",
+		"",
+		"REQUIREMENTS",
+		"",
+		"1. R1 the greeting says good",
+		"   morning before noon,",
+		"   whatever else it says after",
+		"• a point",
+		"",
+		"Criterion  Judge",
+		"CR-1       the tests",
+	}, "\n")
+	if got != want {
+		t.Errorf("markdown(…, 30) =\n%s\nwant\n%s", got, want)
+	}
+}
