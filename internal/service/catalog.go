@@ -43,6 +43,7 @@ func changeOf(dir string) (protocol.Change, bool) {
 	if st, err := os.Stat(dir); err == nil {
 		out.Modified = st.ModTime()
 	}
+	out.Stopped = c.StoppedIn()
 	_, closed := c.Closed()
 	switch {
 	case artifact.Running(dir):

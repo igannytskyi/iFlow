@@ -1298,6 +1298,11 @@ func TestARunStoppedWhilePlanningStops(t *testing.T) {
 	if a := run.View().Areas; a[2] != Failed || slices.Contains(a[:], Working) {
 		t.Errorf("a stopped run's areas stand as %v", a)
 	}
+	// And its record keeps where: a screen opened later marks the same
+	// area.
+	if again, _ := artifact.Load(run.View().Dir); again.StoppedIn() != 2 {
+		t.Errorf("StoppedIn() = %d, want 2, the area the run was stopped in", again.StoppedIn())
+	}
 }
 
 // A configuration that leaves out the estate and the gate carries a task

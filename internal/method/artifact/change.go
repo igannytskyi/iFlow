@@ -304,12 +304,29 @@ func (d *Doc) Written(headers ...string) []Row {
 // of its own path says so — and why. A migration into the data model, or
 // an escalation settled by a decision, is bookkeeping after it.
 func (c *Change) Closed() (why string, ok bool) {
+	cr, ok := c.last()
+	return cr.Note, ok && cr.Stage == "closed"
+}
+
+// StoppedIn is the area of the path the run carrying the change was in
+// when it stopped, where its record says it stopped last and names the
+// area; 0 otherwise.
+func (c *Change) StoppedIn() int {
+	if cr, ok := c.last(); ok && cr.Stage == "stopped" {
+		return cr.Area
+	}
+	return 0
+}
+
+// last is the record's last crossing that says how the change stands: a
+// migration or a settled escalation does not.
+func (c *Change) last() (Crossing, bool) {
 	for i := len(c.Meta.Record) - 1; i >= 0; i-- {
 		switch cr := c.Meta.Record[i]; cr.Stage {
 		case "migrated", "settled":
 		default:
-			return cr.Note, cr.Stage == "closed"
+			return cr, true
 		}
 	}
-	return "", false
+	return Crossing{}, false
 }

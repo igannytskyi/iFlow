@@ -437,6 +437,7 @@ type Crossing struct {
 	Object string `json:"object" doc:"the object"`
 	Digest string `json:"digest,omitempty" doc:"a digest the crossing fixes"`
 	Note   string `json:"note,omitempty" doc:"a note"`
+	Area   int    `json:"area,omitempty" doc:"for a stop, the area of the path the run was in"`
 }
 
 // UnmarshalJSON exists solely to load documents written before the Relies
