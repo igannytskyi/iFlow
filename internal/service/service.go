@@ -19,6 +19,7 @@ import (
 
 	"github.com/igannytskyi/iflow/internal/agent/harness"
 	"github.com/igannytskyi/iflow/internal/agent/llm"
+	"github.com/igannytskyi/iflow/internal/estate"
 	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/method/gate"
@@ -55,6 +56,9 @@ type Config struct {
 	// Model is who a conversation beside the work talks with; nil leaves
 	// the service without conversations.
 	Model func() llm.Model
+	// Estate is what the service reads of a project when a screen asks; nil
+	// leaves it unable to.
+	Estate *estate.Local
 	// Gate judges a change's documents when a screen asks; nil leaves the
 	// service unable to say what the gate finds.
 	Gate *gate.Gate
@@ -72,6 +76,7 @@ type Service struct {
 	projects func() []string
 	model    func() llm.Model
 	gate     *gate.Gate
+	estate   *estate.Local
 	talk     talk
 
 	since    time.Time
@@ -87,7 +92,7 @@ type Service struct {
 
 // New is a service made with cfg. Its runs end when ctx does.
 func New(ctx context.Context, cfg Config) *Service {
-	return &Service{maker: cfg.Maker, person: cfg.Person, projects: cfg.Projects, model: cfg.Model, gate: cfg.Gate, ctx: ctx, runs: map[string]*entry{},
+	return &Service{maker: cfg.Maker, person: cfg.Person, projects: cfg.Projects, model: cfg.Model, gate: cfg.Gate, estate: cfg.Estate, ctx: ctx, runs: map[string]*entry{},
 		since: time.Now(), keepFile: cfg.KeepFile}
 }
 
@@ -271,6 +276,12 @@ func (s *Service) Handle(ctx context.Context, c *protocol.Conn, method string, p
 			return nil, err
 		}
 		return s.check(ctx, p.Dir)
+	case protocol.Estate:
+		var p protocol.ProjectRef
+		if err := protocol.Decode(params, &p); err != nil {
+			return nil, err
+		}
+		return s.estateFacts(p.Project)
 	case protocol.Framework:
 		var p protocol.ProjectRef
 		if err := protocol.Decode(params, &p); err != nil {

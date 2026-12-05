@@ -39,6 +39,7 @@ const (
 	Settle     = "change.settle"    // SettleParams → nothing
 	Describe   = "change.describe"  // ChangeRef → nothing, once its specification is written
 	Check      = "change.check"     // ChangeRef → Report: what the gate finds in it
+	Estate     = "estate.facts"     // ProjectRef → EstateFacts
 	Framework  = "framework.state"  // ProjectRef → FrameworkState
 	Verify     = "framework.verify" // ProjectRef → nothing, once its arbiters have run; an error says they failed
 	Trace      = "unit.trace"       // TraceParams → []Event
@@ -383,6 +384,46 @@ func (r Report) only(s Severity) []Finding {
 		}
 	}
 	return out
+}
+
+// EstateFacts is what the estate model says of a project as a whole: area
+// 7, and what area 10 has learned into it.
+type EstateFacts struct {
+	Files     int       `json:"files"`
+	Names     int       `json:"names"`
+	Refs      int       `json:"refs"`
+	IndexedAt time.Time `json:"indexed_at,omitzero"`
+	// Unwatched is how many regions no test watches.
+	Unwatched   int          `json:"unwatched"`
+	Regions     []Region     `json:"regions,omitempty"`
+	Sources     []SourceFile `json:"sources,omitempty"`
+	Corrections []Correction `json:"corrections,omitempty"`
+}
+
+// Region is a directory holding code, and whether any test names what it
+// defines.
+type Region struct {
+	Path       string  `json:"path"`
+	Symbols    int     `json:"symbols"`
+	Named      int     `json:"named"`
+	Share      float64 `json:"share"`
+	TestGround bool    `json:"test_ground,omitempty"`
+	Verdict    string  `json:"verdict"`
+}
+
+// SourceFile is a source file and the names it defines: what an author is
+// shown instead of the code.
+type SourceFile struct {
+	Path    string   `json:"path"`
+	Defines []string `json:"defines,omitempty"`
+}
+
+// Correction is an edge a landing taught that reading did not find.
+type Correction struct {
+	At   string   `json:"at"`
+	From []string `json:"from"`
+	To   []string `json:"to"`
+	Why  string   `json:"why"`
 }
 
 // FrameworkState says whether a project is the framework the service

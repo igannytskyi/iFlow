@@ -3,69 +3,34 @@ package ui
 import (
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
-	"time"
 
-	"github.com/igannytskyi/iflow/internal/estate"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // estateFacts is what the estate model says about a project as a whole —
-// area 7 and what area 10 has learned into it — read once in the
-// background, since reading an estate takes time a frame does not have.
+// area 7 and what area 10 has learned into it — as the service read it,
+// asked once beside the window; err is why it could not be.
 type estateFacts struct {
-	files, names, calls int
-	regions, unwatched  int
-	indexedAt           time.Time
-	corrections         int
-	err                 string
-	// What the detail of areas 7 and 10 lists.
-	regionRows []estate.RegionRow
-	fileNames  [][2]string // file, the names it defines
-	learned    []estate.CorrectionRecord
+	protocol.EstateFacts
+	err string
 }
 
-func readEstate(l *estate.Local, root string) *estateFacts {
-	f := &estateFacts{}
-	if l == nil {
-		f.err = "no estate model is configured"
-		return f
-	}
-	repo := l.Repo(root)
-	ix, err := repo.Index()
+// readEstate asks the service what the estate model says of the project
+// at root.
+func (u *UI) readEstate(root string) *estateFacts {
+	svc, err := u.service()
 	if err != nil {
-		f.err = err.Error()
-		return f
+		return &estateFacts{err: err.Error()}
 	}
-	f.files, f.names, f.calls = len(ix.Files), len(ix.Names), len(ix.Refs)
-	for _, rel := range repo.Sources() {
-		var names []string
-		if rec := ix.Files[rel]; rec != nil {
-			for _, s := range rec.Symbols {
-				if !slices.Contains(names, s.Name) {
-					names = append(names, s.Name)
-				}
-			}
-		}
-		f.fileNames = append(f.fileNames, [2]string{rel, strings.Join(names, ", ")})
+	f, err := svc.EstateFacts(u.ctx, root)
+	if err != nil {
+		return &estateFacts{err: err.Error()}
 	}
-	if st, err := os.Stat(filepath.Join(repo.Home(), "index.json")); err == nil {
-		f.indexedAt = st.ModTime()
-	}
-	if regions, err := repo.EveryRegion(); err == nil {
-		f.regions, f.regionRows = len(regions), regions
-		for _, g := range regions {
-			if g.Verdict == "unclaimed" && !g.TestGround {
-				f.unwatched++
-			}
-		}
-	}
-	f.learned = repo.Corrections()
-	f.corrections = len(f.learned)
-	return f
+	return &estateFacts{EstateFacts: f}
 }
 
 // foundation is one of areas 7 to 13 as it stands for a project: a few
@@ -149,11 +114,11 @@ func foundationsOf(p *project, e *estateFacts) []foundation {
 		out7 = foundation{n: 7, empty: e.err}
 	default:
 		when := "never"
-		if !e.indexedAt.IsZero() {
-			when = e.indexedAt.Format("2 Jan 15:04")
+		if !e.IndexedAt.IsZero() {
+			when = e.IndexedAt.Format("2 Jan 15:04")
 		}
-		out7 = foundation{n: 7, facts: [][2]string{{itoa(e.files), "files read"}, {itoa(e.names), "names defined"},
-			{itoa(e.calls), "references between them"}, {itoa(e.regions), "regions"}, {itoa(e.unwatched), "regions no test watches"}, {when, "last read"}}}
+		out7 = foundation{n: 7, facts: [][2]string{{itoa(e.Files), "files read"}, {itoa(e.Names), "names defined"},
+			{itoa(e.Refs), "references between them"}, {itoa(len(e.Regions)), "regions"}, {itoa(e.Unwatched), "regions no test watches"}, {when, "last read"}}}
 	}
 	return []foundation{
 		out7,
@@ -174,7 +139,7 @@ func (e *estateFacts) correctionsOr() int {
 	if e == nil {
 		return 0
 	}
-	return e.corrections
+	return len(e.Corrections)
 }
 
 func itoa(v int) string { return strconv.Itoa(v) }

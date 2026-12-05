@@ -70,16 +70,16 @@ func (u *UI) foundationDetail(p *project, n int) []W {
 			return []W{u.text(sizeBody, u.p.Muted, "The estate has not been read.")}
 		}
 		var regions [][]string
-		for _, g := range e.regionRows {
+		for _, g := range e.Regions {
 			verdict := g.Verdict
 			if g.TestGround {
 				verdict = "where tests are kept"
 			}
-			regions = append(regions, []string{g.Region, fmt.Sprint(g.Symbols), fmt.Sprintf("%d (%.0f%%)", g.Named, g.Share*100), verdict})
+			regions = append(regions, []string{g.Path, fmt.Sprint(g.Symbols), fmt.Sprintf("%d (%.0f%%)", g.Named, g.Share*100), verdict})
 		}
 		var files [][]string
-		for _, f := range e.fileNames {
-			files = append(files, []string{f[0], f[1]})
+		for _, f := range e.Sources {
+			files = append(files, []string{f.Path, strings.Join(f.Defines, ", ")})
 		}
 		out = append(out, u.text(sizeSmall, u.p.Faint, "Regions — directories holding code, and whether any test names what they define"),
 			table([]string{"Region", "Names", "Named by a test", "Verdict"}, regions, []int{220, 70, 120, 0}),
@@ -143,7 +143,7 @@ func (u *UI) foundationDetail(p *project, n int) []W {
 		}
 		var learned [][]string
 		if e != nil {
-			for _, c := range e.learned {
+			for _, c := range e.Corrections {
 				learned = append(learned, []string{c.At, strings.Join(c.From, ", "), strings.Join(c.To, ", "), c.Why})
 			}
 		}

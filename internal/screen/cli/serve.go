@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/igannytskyi/iflow/internal/agent/llm"
+	"github.com/igannytskyi/iflow/internal/estate"
 	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/screen/home"
 	"github.com/igannytskyi/iflow/internal/service"
@@ -114,7 +115,7 @@ func (app *App) Serve(ctx context.Context) int {
 	id, at := service.Build()
 	fmt.Fprintf(app.Out, "%s carrying runs for the screens at %s, build %s of %s, process %d\n",
 		time.Now().Format(time.DateTime), socket, id, at.Format(time.DateTime), os.Getpid())
-	err = service.New(ctx, service.Config{Maker: service.FlowMaker{Config: app.flowConfigLogged}, Gate: app.Gate, Person: person(),
+	err = service.New(ctx, service.Config{Maker: service.FlowMaker{Config: app.flowConfigLogged}, Gate: app.Gate, Estate: app.Estate.(*estate.Local), Person: person(),
 		Projects: home.Projects, Model: func() llm.Model { return app.flowConfigLogged().Model }, KeepFile: service.KeepFile(socket)}).Serve(ctx, l)
 	fmt.Fprintf(app.Out, "%s the service ended\n", time.Now().Format(time.DateTime))
 	if err != nil {

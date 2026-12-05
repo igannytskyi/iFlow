@@ -116,7 +116,7 @@ func testUIServed(t *testing.T, cfg *flow.Config, projects ...string) (*UI, stri
 		t.Fatal(err)
 	}
 	go func() {
-		_ = service.New(ctx, service.Config{Maker: service.FlowMaker{Config: func() flow.Config { return carried }}, Gate: gate.New(est), Person: "a test"}).Serve(ctx, l)
+		_ = service.New(ctx, service.Config{Maker: service.FlowMaker{Config: func() flow.Config { return carried }}, Gate: gate.New(est), Estate: est, Person: "a test"}).Serve(ctx, l)
 	}()
 	o.Connect = func(changed func(string)) (*service.Client, error) {
 		return service.Dial(ctx, socket, "a test", changed)
