@@ -172,11 +172,12 @@ func (r *Repo) NamedBy(paths []string) ([]Reached, error) {
 		needles = append(needles, w, filepath.Base(w))
 	}
 	var out []Reached
-	for _, rel := range r.Sources() {
+	for _, f := range r.sourceFiles() {
+		rel := f.rel
 		if wanted[rel] {
 			continue
 		}
-		text, err := os.ReadFile(r.abs(rel))
+		text, err := r.text(f)
 		if err != nil {
 			return nil, &Error{Kind: "OSError"}
 		}

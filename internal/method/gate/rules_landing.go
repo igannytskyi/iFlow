@@ -173,9 +173,10 @@ func verifiedBeforeEntry(r *run) {
 	// which may be another copy of it.
 	root := r.c.Root
 	held := Verified(r.gate.home)
-	if _, ok := Verified(root)[ArbitersKey(root)]; !ok && ArbitersRunning(root) {
+	key := ArbitersKey(root)
+	if _, ok := Verified(root)[key]; !ok && arbitersRunningAs(root, key) {
 		r.note("R22", "the arbiters are being run against this framework as it is now; this is checked again when they end")
-	} else if _, ok := Verified(root)[ArbitersKey(root)]; !ok {
+	} else if !ok {
 		r.fail("R22", "this entered before the arbiters were run against this framework, so nothing here knows whether what judges it still passes; run `iflow check --arbiters`")
 	}
 	ev := repeatable(r.c)

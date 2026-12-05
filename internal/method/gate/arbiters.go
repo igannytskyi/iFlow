@@ -81,14 +81,18 @@ func arbitersRunning(home string) string { return filepath.Join(home, ".estate",
 // ArbitersRunning reports whether the arbiters are being run now against
 // the framework at home as it is: started within the last quarter hour,
 // against this very state of it.
-func ArbitersRunning(home string) bool {
+func ArbitersRunning(home string) bool { return arbitersRunningAs(home, ArbitersKey(home)) }
+
+// arbitersRunningAs is ArbitersRunning, against the framework's key as
+// already known.
+func arbitersRunningAs(home, key string) bool {
 	p := arbitersRunning(home)
 	st, err := os.Stat(p)
 	if err != nil || time.Since(st.ModTime()) > 15*time.Minute {
 		return false
 	}
 	b, err := os.ReadFile(p)
-	return err == nil && string(b) == ArbitersKey(home)
+	return err == nil && string(b) == key
 }
 
 // The packages whose source the gate reads of itself, by their import

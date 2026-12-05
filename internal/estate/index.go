@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 
 	"github.com/igannytskyi/iflow/internal/atomicfile"
 	"github.com/igannytskyi/iflow/internal/estate/reader"
@@ -24,6 +25,19 @@ type Record struct {
 	Fields     []reader.Symbol `json:"fields,omitempty"`
 	Calls      []reader.Call   `json:"calls"`
 	Unresolved []string        `json:"unresolved"`
+	// Size and Mod are what the file's metadata said when it was read: a
+	// file whose size and modification time have not moved is not read
+	// again to be digested.
+	Size int64 `json:"size,omitempty"`
+	Mod  int64 `json:"mod,omitempty"`
+}
+
+// unmoved says whether f still holds what rec was derived from, by its
+// metadata alone: its size and modification time as they were, and written
+// long enough before it was read that it could not have been written again
+// in the same tick of a coarse clock.
+func (rec *Record) unmoved(f file, how string) bool {
+	return rec != nil && rec.ReadBy == how && rec.Calls != nil && rec.Size == f.size && rec.Mod == f.mod.UnixNano() && rec.Mod != 0 && !f.racy
 }
 
 // Ref is one reference: which file makes it, to what name, and how.
@@ -81,7 +95,17 @@ func (r *Repo) Index() (*Index, error) {
 // index — and keeps the rest as it was.
 func (r *Repo) derive() (*Index, error) {
 	how := reader.Derivation()
-	was := r.Cached()
+	var was map[string]*Record
+	switch prior := r.before(); {
+	case prior != nil:
+		pix, err := prior.Index()
+		if err != nil {
+			return nil, err
+		}
+		was = pix.Files
+	default:
+		was = r.Cached()
+	}
 	if r.base != nil {
 		bix, err := r.base.Index()
 		if err != nil {
@@ -89,29 +113,42 @@ func (r *Repo) derive() (*Index, error) {
 		}
 		was = bix.Files
 	}
-	sources := r.Sources()
+	files := r.sourceFiles()
+	sources := make([]string, len(files))
+	for i, f := range files {
+		sources[i] = f.rel
+	}
 	recs := make([]*Record, len(sources))
+	var moved atomic.Int32
 	problems := make([]string, len(sources))
 	jobs := make(chan int)
 	var wg sync.WaitGroup
 	for range runtime.GOMAXPROCS(0) {
 		wg.Go(func() {
 			for i := range jobs {
-				rel := sources[i]
+				rel, f := sources[i], files[i]
+				if keep := was[rel]; keep.unmoved(f, how) {
+					recs[i] = keep
+					continue
+				}
 				src, err := os.ReadFile(r.abs(rel))
 				if err != nil {
 					problems[i] = "file could not be read"
 					continue
 				}
 				digest := digestOf(src)
+				moved.Add(1)
 				if keep := was[rel]; keep != nil && keep.Digest == digest && keep.ReadBy == how && keep.Calls != nil {
-					recs[i] = keep
+					again := *keep
+					again.Size, again.Mod = f.size, f.mod.UnixNano()
+					recs[i] = &again
 					continue
 				}
 				commit, when := r.stamp(rel, digest)
 				got := reader.Read(rel, src)
 				recs[i] = &Record{Commit: commit, Digest: digest, When: when, ReadBy: how,
-					Symbols: nonNil(got.Symbols), Fields: got.Fields, Calls: nonNil(got.Calls), Unresolved: nonNil(got.Unresolved)}
+					Symbols: nonNil(got.Symbols), Fields: got.Fields, Calls: nonNil(got.Calls), Unresolved: nonNil(got.Unresolved),
+					Size: f.size, Mod: f.mod.UnixNano()}
 			}
 		})
 	}
@@ -142,7 +179,7 @@ func (r *Repo) derive() (*Index, error) {
 		}
 		ix.Files[rel] = rec
 	}
-	if r.base == nil && len(ix.Files) > 0 {
+	if r.base == nil && len(ix.Files) > 0 && (moved.Load() > 0 || len(was) != len(ix.Files)) {
 		// The cache is disposable: an answer derived and not kept is still
 		// the answer, and the next query derives it again. A repository over
 		// another is for one piece of work, and keeps none.

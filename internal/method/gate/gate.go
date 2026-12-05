@@ -145,6 +145,8 @@ func (r *run) has(s artifact.Stage) bool { return r.c.Has(s) }
 // Check runs every check against one change, in the order the rules were
 // written.
 func (g *Gate) Check(ctx context.Context, c *artifact.Change) Report {
+	// Every question of one judgement is asked of one sight of the estate.
+	ctx = estate.OneLook(ctx)
 	r := &run{ctx: ctx, gate: g, c: c}
 	for _, ch := range registry {
 		if ctx.Err() != nil {
