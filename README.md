@@ -89,7 +89,7 @@ In the window:
 - Cmd/Ctrl+1…9 choose a project; Escape closes the open object, handover, foundation page, then the settings.
 - **Settings** at the bottom left: which model does each piece of work, and what each costs.
 
-On a Mac the window can also live in an app bundle; after copying a new `iflow` into it, sign the bundle again (`codesign --force -s <identity> <bundle>`), or macOS starts the program without showing its window. An estate may keep its own test runner as `test.sh` at its root: run with no arguments it runs every test; run with names, one an argument — each a regular expression matching the test's name — it runs those tests. Without one, the runner of the estate's language is used (`go test`, pytest, `node --test`). Its icon is drawn by `internal/icon`: the window shows it in the Dock however it was started, `bin/iflow desk` too, and `go run ./cmd/iflow-icon icon.png` writes it out; the command's documentation says how to make the bundle's `Contents/Resources/iFlow.icns` from it, which `CFBundleIconFile` in `Info.plist` names.
+On a Mac the window can also live in an app bundle; after copying a new `iflow` into it, sign the bundle again (`codesign --force -s <identity> <bundle>`), or macOS starts the program without showing its window. An estate may keep its own test runner as `test.sh` at its root: run with no arguments it runs every test; run with names, one an argument — each a regular expression matching the test's name — it runs those tests. Without one, the runner of the estate's language is used (`go test`, pytest, `node --test`). Its icon is drawn by `internal/screen/icon`: the window shows it in the Dock however it was started, `bin/iflow desk` too, and `go run ./cmd/iflow-icon icon.png` writes it out; the command's documentation says how to make the bundle's `Contents/Resources/iFlow.icns` from it, which `CFBundleIconFile` in `Info.plist` names.
 
 ```bash
 iflow check <changes/slug>              # one change, against every rule
@@ -116,7 +116,7 @@ iflow adopt openspec|speckit <folder>   # another method's change, read as inten
 | [`docs/`](docs/) | All of the documentation: the research, the process drawn, the method's vocabulary, codes and rules, and the shapes of the artefacts. Start at [`docs/README.md`](docs/README.md) |
 | [`AGENTS.md`](AGENTS.md) | How any agent works in this repository. Tool-neutral and the single source; `CLAUDE.md` and the skill point at it |
 | `cmd/iflow` | The program |
-| `internal/` | The framework: the gate and its rules, the estate and the language readers, the harness, the flow through the areas, measurement, the workbench |
+| `internal/` | The framework, by area: the method and its gate, the estate and the language readers, the agents and their models, the flow through the areas, the service, and the screens — laid out in [docs/code.md](docs/code.md) |
 | `examples/greeting` | A small estate with changes carried through the method, the first written by hand and the second by agents |
 
 A change carried through the method lives in a folder of its own — seven artefacts, an append-only record, its candidates, its evidence and what it cost. That folder is the output of using the framework on one estate and is kept with that estate, not here.

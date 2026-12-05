@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igannytskyi/iflow/internal/chat"
+	"github.com/igannytskyi/iflow/internal/agent/chat"
+	"github.com/igannytskyi/iflow/internal/agent/harness"
+	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/flow"
-	"github.com/igannytskyi/iflow/internal/harness"
-	"github.com/igannytskyi/iflow/internal/model"
-	"github.com/igannytskyi/iflow/internal/protocol"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // fakeRun is a run that says it began, asks the person one question, and
@@ -292,8 +292,8 @@ func TestAChangeIsReadWhole(t *testing.T) {
 type saying string
 
 func (saying) Name() string { return "a test model" }
-func (s saying) Ask(context.Context, string, string) (string, model.Usage, error) {
-	return string(s), model.Usage{CostUSD: 0.001}, nil
+func (s saying) Ask(context.Context, string, string) (string, llm.Usage, error) {
+	return string(s), llm.Usage{CostUSD: 0.001}, nil
 }
 
 // A conversation about a task is had through the service: the screen that
@@ -308,7 +308,7 @@ func TestAConversationIsHadThroughTheService(t *testing.T) {
 		t.Fatal(err)
 	}
 	go func() {
-		_ = New(ctx, Config{Maker: fakeMaker{}, Person: "a test", Model: func() model.Model { return saying("it landed") }}).Serve(ctx, l)
+		_ = New(ctx, Config{Maker: fakeMaker{}, Person: "a test", Model: func() llm.Model { return saying("it landed") }}).Serve(ctx, l)
 	}()
 	moved := make(chan string, 16)
 	c, err := Dial(ctx, socket, "a test", func(k string) { moved <- k })
@@ -421,7 +421,7 @@ func TestOnlyAnOlderServiceIsReplaced(t *testing.T) {
 // A task that failed says why in its conversation before it is shown
 // ended; one stopped by a person, or that landed, says nothing unasked.
 func TestAFailedTaskSaysWhyInItsConversation(t *testing.T) {
-	s := New(context.Background(), Config{Maker: fakeMaker{}, Person: "a test", Model: func() model.Model { return saying("the tests failed; carry it on") }})
+	s := New(context.Background(), Config{Maker: fakeMaker{}, Person: "a test", Model: func() llm.Model { return saying("the tests failed; carry it on") }})
 	kept := func(dir string) []chat.Message {
 		return chat.Open(filepath.Join(dir, chat.File), nil).Messages()
 	}

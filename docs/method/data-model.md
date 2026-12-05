@@ -1,6 +1,6 @@
 # The data model
 
-Every document a change keeps about itself has one type, in [`internal/meta`](../../internal/meta/meta.go). The type is the definition: every field has a name, a type and a description, every code is one of the values [conventions.md](conventions.md) defines, and every identifier has the form conventions.md gives it. The JSON Schema in [`schema/`](schema/) is generated from the types and a test fails when the two differ.
+Every document a change keeps about itself has one type, in [`internal/method/meta`](../../internal/method/meta/meta.go). The type is the definition: every field has a name, a type and a description, every code is one of the values [conventions.md](conventions.md) defines, and every identifier has the form conventions.md gives it. The JSON Schema in [`schema/`](schema/) is generated from the types and a test fails when the two differ.
 
 ## What is kept, and where
 
@@ -42,4 +42,4 @@ R1 holds the specification fixed from admission: the digest taken at admission i
 
 ## Changing the model
 
-A field is added to the type with its `json` name and its `doc` description; a field a document may leave out is `omitempty`, any other is required. A new code is added to `meta.Codes` and to conventions.md together. Then the schema is written anew — `IFLOW_WRITE_SCHEMA=1 go test ./internal/meta` — and a change of shape or meaning raises that document's version (`meta.Version`) and teaches the reader (`artifact.upgrade`) and `Migrate` to carry the documents of the version before it.
+A field is added to the type with its `json` name and its `doc` description; a field a document may leave out is `omitempty`, any other is required. A new code is added to `meta.Codes` and to conventions.md together. Then the schema is written anew — `IFLOW_WRITE_SCHEMA=1 go test ./internal/method/meta` — and a change of shape or meaning raises that document's version (`meta.Version`) and teaches the reader (`artifact.upgrade`) and `Migrate` to carry the documents of the version before it.

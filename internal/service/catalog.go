@@ -5,12 +5,12 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/igannytskyi/iflow/internal/artifact"
 	"github.com/igannytskyi/iflow/internal/flow"
-	"github.com/igannytskyi/iflow/internal/gate"
 	"github.com/igannytskyi/iflow/internal/method"
-	"github.com/igannytskyi/iflow/internal/protocol"
-	"github.com/igannytskyi/iflow/internal/workspace"
+	"github.com/igannytskyi/iflow/internal/method/artifact"
+	"github.com/igannytskyi/iflow/internal/method/gate"
+	"github.com/igannytskyi/iflow/internal/screen/workspace"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // Catalog is the projects at paths and their changes, each as its folder

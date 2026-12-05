@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/igannytskyi/iflow/internal/harness"
+	"github.com/igannytskyi/iflow/internal/agent/harness"
 )
 
 // realCase is what a real run left, kept to be judged again: the commit of

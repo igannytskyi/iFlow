@@ -11,11 +11,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/igannytskyi/iflow/internal/artifact"
+	"github.com/igannytskyi/iflow/internal/agent/harness"
+	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/estate"
-	"github.com/igannytskyi/iflow/internal/harness"
-	"github.com/igannytskyi/iflow/internal/meta"
-	"github.com/igannytskyi/iflow/internal/model"
+	"github.com/igannytskyi/iflow/internal/method/artifact"
+	"github.com/igannytskyi/iflow/internal/method/meta"
 )
 
 // codeScope is every file the code units of the plan may change, in plan
@@ -254,7 +254,7 @@ func (r *Run) carry(ctx context.Context, i int, on []onto, prof profile, ok bool
 			return c, fmt.Errorf("%s wrote no test this estate's runner can name", u.id)
 		}
 		run := runTests(ctx, ws, prof, names)
-		r.cost(artifact.Cost{Area: 4, Unit: u.id, What: "the tests run against the estate as it stands", Actor: prof.name}, model.Usage{}, run.Took)
+		r.cost(artifact.Cost{Area: 4, Unit: u.id, What: "the tests run against the estate as it stands", Actor: prof.name}, llm.Usage{}, run.Took)
 		_ = os.WriteFile(filepath.Join(c.store, "failing-before.txt"), []byte(run.Out), 0o644)
 		if run.Unbuilt != "" {
 			return c, fmt.Errorf("%s: its tests do not build on the contract, so they judge nothing yet: %s", u.id, lastLines(run.Unbuilt, 6))
@@ -378,7 +378,7 @@ func (r *Run) byAgent(ctx context.Context, i int, ws string, on []onto, scope []
 		task.Focus = func(pattern, path string) []string { return resolve(ws, prof.focus(pattern, path)) }
 	}
 	r.say(4, u.id, "%s handed to %s: %d tokens, of %d an agent is handed at most", u.id, r.cfg.Executor.Name(), handed, r.cfg.packBudget())
-	res, err := r.cfg.Executor.Run(model.Within(ctx, "unit "+u.id), task, func(e harness.Event) {
+	res, err := r.cfg.Executor.Run(llm.Within(ctx, "unit "+u.id), task, func(e harness.Event) {
 		r.mu.Lock()
 		r.agent[u.id] = append(r.agent[u.id], e)
 		r.mu.Unlock()

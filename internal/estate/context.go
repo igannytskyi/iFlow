@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/igannytskyi/iflow/internal/reader"
+	"github.com/igannytskyi/iflow/internal/estate/reader"
 )
 
 // Every other answer here is shaped for a decision. This one is shaped for

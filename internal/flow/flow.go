@@ -22,12 +22,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/igannytskyi/iflow/internal/artifact"
+	"github.com/igannytskyi/iflow/internal/agent/harness"
+	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/estate"
-	"github.com/igannytskyi/iflow/internal/gate"
-	"github.com/igannytskyi/iflow/internal/harness"
-	"github.com/igannytskyi/iflow/internal/meta"
-	"github.com/igannytskyi/iflow/internal/model"
+	"github.com/igannytskyi/iflow/internal/method/artifact"
+	"github.com/igannytskyi/iflow/internal/method/gate"
+	"github.com/igannytskyi/iflow/internal/method/meta"
 )
 
 // Status is where an area stands in a run.
@@ -56,9 +56,9 @@ type Config struct {
 	// Model states the intent and its specification; Reviewer and Planner,
 	// where given, review documents and divide the work, and are Model
 	// where not.
-	Model    model.Model
-	Reviewer model.Model
-	Planner  model.Model
+	Model    llm.Model
+	Reviewer llm.Model
+	Planner  llm.Model
 	Executor harness.Executor
 	// Estate and Gate read and judge the estate; where left out, the
 	// estate on disk and the gate over it.
@@ -90,10 +90,10 @@ type Config struct {
 	FullSpec bool
 }
 
-func (c Config) reviewer() model.Model { return orModel(c.Reviewer, c.Model) }
-func (c Config) planner() model.Model  { return orModel(c.Planner, c.Model) }
+func (c Config) reviewer() llm.Model { return orModel(c.Reviewer, c.Model) }
+func (c Config) planner() llm.Model  { return orModel(c.Planner, c.Model) }
 
-func orModel(m, otherwise model.Model) model.Model {
+func orModel(m, otherwise llm.Model) llm.Model {
 	if m != nil {
 		return m
 	}
@@ -139,7 +139,7 @@ type Run struct {
 	question  string
 	asked     int // questions asked so far
 	answer    chan decision
-	spent     model.Usage
+	spent     llm.Usage
 	costs     []artifact.Cost
 	unkept    []artifact.Cost // recorded before the change had a folder
 	finished  bool
@@ -236,7 +236,7 @@ type View struct {
 	// Reviewed is what the reviewing agent still found in the document the
 	// person is asked about, if anything.
 	Reviewed string
-	Spent    model.Usage
+	Spent    llm.Usage
 	Costs    []artifact.Cost
 	Finished bool
 }
@@ -305,7 +305,7 @@ func (r *Run) set(area int, s Status) {
 	r.changed()
 }
 
-func (r *Run) spend(u model.Usage) {
+func (r *Run) spend(u llm.Usage) {
 	r.mu.Lock()
 	r.spent = r.spent.Add(u)
 	over := r.cfg.BudgetUSD > 0 && r.spent.CostUSD >= r.cfg.BudgetUSD && !r.overspent
@@ -331,7 +331,7 @@ func (r *Run) left() float64 {
 
 // cost records what one piece of work consumed, against the area and unit it
 // was for: in the change's folder where it has one, and kept until it does.
-func (r *Run) cost(c artifact.Cost, u model.Usage, elapsed time.Duration) {
+func (r *Run) cost(c artifact.Cost, u llm.Usage, elapsed time.Duration) {
 	c.At = time.Now().Format(time.RFC3339)
 	c.Provenance = "derived"
 	c.Model = u.Model

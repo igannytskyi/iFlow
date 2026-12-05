@@ -8,10 +8,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/igannytskyi/iflow/internal/artifact"
-	"github.com/igannytskyi/iflow/internal/harness"
-	"github.com/igannytskyi/iflow/internal/meta"
-	"github.com/igannytskyi/iflow/internal/model"
+	"github.com/igannytskyi/iflow/internal/agent/harness"
+	"github.com/igannytskyi/iflow/internal/agent/llm"
+	"github.com/igannytskyi/iflow/internal/method/artifact"
+	"github.com/igannytskyi/iflow/internal/method/meta"
 )
 
 // refused is a finished change the person read and did not affirm: its
@@ -58,7 +58,7 @@ func (r *Run) assure(ctx context.Context) error {
 		run := runTests(ctx, ws, prof, names)
 		ok, out, took := len(run.failed(names)) == 0, run.Out, run.Took
 		ev := r.id("EV", i+1, 1)
-		r.cost(artifact.Cost{Area: 5, Unit: prep.id, What: ev + ": the tests written first", Actor: prof.name}, model.Usage{}, took)
+		r.cost(artifact.Cost{Area: 5, Unit: prep.id, What: ev + ": the tests written first", Actor: prof.name}, llm.Usage{}, took)
 		passed[ev] = ok
 		r.keepOutput(ev, out)
 		if run.Reported && run.Cmd != nil && len(run.Results) > 0 {
@@ -85,7 +85,7 @@ func (r *Run) assure(ctx context.Context) error {
 	}
 	ok2, out, took := runIn(ctx, ws, resolve(ws, prof.suite))
 	suite := r.id("EV", len(r.units), 1)
-	r.cost(artifact.Cost{Area: 5, What: suite + ": the whole suite", Actor: prof.name}, model.Usage{}, took)
+	r.cost(artifact.Cost{Area: 5, What: suite + ": the whole suite", Actor: prof.name}, llm.Usage{}, took)
 	passed[suite] = ok2
 	r.keepOutput(suite, out)
 	doc.Evidence = append(doc.Evidence, meta.Evidence{ID: suite, Subject: meta.OfCandidate, Kind: meta.TestRun, Producer: shown(prof.suite),

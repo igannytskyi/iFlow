@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/estate"
-	"github.com/igannytskyi/iflow/internal/meta"
-	"github.com/igannytskyi/iflow/internal/model"
+	"github.com/igannytskyi/iflow/internal/method/meta"
 )
 
 // A mend is laid over the last draft: the keys it names are taken whole,
@@ -32,7 +32,7 @@ func TestAMendIsLaidOverTheLastDraft(t *testing.T) {
 	}
 
 	d := was.clone()
-	if err := model.JSON(`{"scope": ["greet.go", "loud.go"], "document": {"summary": "It shouts loudly."}}`, &d); err != nil {
+	if err := llm.JSON(`{"scope": ["greet.go", "loud.go"], "document": {"summary": "It shouts loudly."}}`, &d); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(d.Scope, []string{"greet.go", "loud.go"}) || d.Document.Summary != "It shouts loudly." {
@@ -46,7 +46,7 @@ func TestAMendIsLaidOverTheLastDraft(t *testing.T) {
 	}
 
 	whole := was.clone()
-	if err := model.JSON(was.json(), &whole); err != nil || !reflect.DeepEqual(whole, was) {
+	if err := llm.JSON(was.json(), &whole); err != nil || !reflect.DeepEqual(whole, was) {
 		t.Errorf("a draft written whole again is not that draft (%v)", err)
 	}
 }
@@ -66,7 +66,7 @@ func TestAPlanIsMendedUnitByUnit(t *testing.T) {
 		return out
 	}
 	p := was.clone()
-	if err := model.JSON(`{"units": {"3": {"title": "code, mended", "kind": "code", "scope": ["a.go", "b.go"]}, "2": null, "4": {"title": "docs", "kind": "code"}}}`, &p); err != nil {
+	if err := llm.JSON(`{"units": {"3": {"title": "code, mended", "kind": "code", "scope": ["a.go", "b.go"]}, "2": null, "4": {"title": "docs", "kind": "code"}}}`, &p); err != nil {
 		t.Fatal(err)
 	}
 	if got := titles(p); !reflect.DeepEqual(got, []string{"tests", "code, mended", "docs"}) || p.Approach.Summary != "three units" {
@@ -76,11 +76,11 @@ func TestAPlanIsMendedUnitByUnit(t *testing.T) {
 		t.Errorf("the plan mended over was changed: %v", titles(was))
 	}
 	whole := was.clone()
-	if err := model.JSON(`{"units": [{"title": "one", "kind": "code"}]}`, &whole); err != nil || !reflect.DeepEqual(titles(whole), []string{"one"}) {
+	if err := llm.JSON(`{"units": [{"title": "one", "kind": "code"}]}`, &whole); err != nil || !reflect.DeepEqual(titles(whole), []string{"one"}) {
 		t.Errorf("a list is not the units whole: %v (%v)", titles(whole), err)
 	}
 	bad := was.clone()
-	if err := model.JSON(`{"units": {"7": {"title": "far"}}}`, &bad); err == nil {
+	if err := llm.JSON(`{"units": {"7": {"title": "far"}}}`, &bad); err == nil {
 		t.Error("a unit with no number in the plan was mended")
 	}
 	if n := was.numbered(); n != "1. tests\n2. contract\n3. code\n" {
@@ -103,8 +103,8 @@ func TestAPartialMendIsAskedOnlyWhereKeysMayBeLeftOut(t *testing.T) {
 
 type shapedStub struct{ stubModel }
 
-func (shapedStub) AskShaped(context.Context, string, string, string, map[string]any) (string, model.Usage, error) {
-	return "{}", model.Usage{}, nil
+func (shapedStub) AskShaped(context.Context, string, string, string, map[string]any) (string, llm.Usage, error) {
+	return "{}", llm.Usage{}, nil
 }
 
 // A name two units give to two types is used by its type: Config.Floor
@@ -178,7 +178,7 @@ func TestAPlanIsReadWhereItCanMeanOneThing(t *testing.T) {
 	}
 
 	var tk ticket
-	if err := model.JSON(`{"title": "t", "done_when": "the tests pass", "scope": ["a.go"]}`, &tk); err != nil {
+	if err := llm.JSON(`{"title": "t", "done_when": "the tests pass", "scope": ["a.go"]}`, &tk); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(tk.DoneWhen, points{"the tests pass"}) || !slices.Equal(tk.Scope, points{"a.go"}) {

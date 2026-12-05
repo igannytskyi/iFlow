@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/igannytskyi/iflow/internal/reader"
+	"github.com/igannytskyi/iflow/internal/estate/reader"
 )
 
 // TreeOutline is a file of any language its tree is read in, as an agent

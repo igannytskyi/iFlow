@@ -9,14 +9,14 @@ A method for accepting change: a person states what is to be achieved and what w
 | | |
 |---|---|
 | `docs/` | Everything written: the research, the process drawn, the vocabulary, the codes, the rules, the artefact shapes |
-| `cmd/iflow`, `internal/` | The program: the gate and its rules, the estate, the harness, the flow through the areas, the workbench |
+| `cmd/iflow`, `internal/` | The program, by area — `method/` and its gate, `estate/`, `agent/`, `flow/`, `service/`, `screen/` — as [`docs/code.md`](docs/code.md) lays it out |
 | `examples/greeting` | A small estate with changes carried through the method |
 
 Read [`docs/method/glossary.md`](docs/method/glossary.md) to learn what the words mean, and [`docs/method/conventions.md`](docs/method/conventions.md) before writing any artefact. Every code is defined there and nowhere else.
 
 ## How a change is carried
 
-One change lives in `changes/<slug>/` as seven documents written in order, plus an append-only record. Each document is JSON in the shape of its type in [`internal/meta`](internal/meta/meta.go), described in [`docs/method/data-model.md`](docs/method/data-model.md) and checked when it is written; its Markdown beside it is rendered for people and never read back. Write documents with `artifact.Save` and the record with `artifact.AppendRecord`, never by hand; the templates in `docs/templates/` show the rendered shape. Never invent a field: add it to the type, its description and the schema.
+One change lives in `changes/<slug>/` as seven documents written in order, plus an append-only record. Each document is JSON in the shape of its type in [`internal/method/meta`](internal/method/meta/meta.go), described in [`docs/method/data-model.md`](docs/method/data-model.md) and checked when it is written; its Markdown beside it is rendered for people and never read back. Write documents with `artifact.Save` and the record with `artifact.AppendRecord`, never by hand; the templates in `docs/templates/` show the rendered shape. Never invent a field: add it to the type, its description and the schema.
 
 | Step | Writes | What it does |
 |---|---|---|

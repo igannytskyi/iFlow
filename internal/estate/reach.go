@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/igannytskyi/iflow/internal/fsx"
-	"github.com/igannytskyi/iflow/internal/reader"
+	"github.com/igannytskyi/iflow/internal/atomicfile"
+	"github.com/igannytskyi/iflow/internal/estate/reader"
 )
 
 // Grade is how far a statement is to be trusted, and why.
@@ -242,7 +242,7 @@ func (r *Repo) Correct(scope, reached []string, by, why string) ([]CorrectionRec
 	if err != nil {
 		return nil, err
 	}
-	return held, fsx.WriteAtomic(r.correctionsFile(), b, 0o644)
+	return held, atomicfile.Write(r.correctionsFile(), b, 0o644)
 }
 
 func sortedCopy(s []string) []string {

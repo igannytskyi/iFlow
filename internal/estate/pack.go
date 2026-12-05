@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/igannytskyi/iflow/internal/reader"
+	"github.com/igannytskyi/iflow/internal/estate/reader"
 )
 
 // Tokens is about how many tokens a model reads text as: four bytes to a

@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/igannytskyi/iflow/internal/protocol"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // A service is replaced, never patched: a screen built later than the

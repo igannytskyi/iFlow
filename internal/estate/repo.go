@@ -15,7 +15,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/igannytskyi/iflow/internal/reader"
+	"github.com/igannytskyi/iflow/internal/estate/reader"
 )
 
 // outsideNames are not the estate. A boundary nobody draws includes whatever

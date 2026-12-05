@@ -24,7 +24,7 @@ internal/
     llm/              one question to a language model, and what it cost
     harness/          one unit carried out by an agent in a copy of the estate
     chat/             a conversation with a model beside the work
-    roles/            which model does each piece of work: the person's settings
+    models/           which model does each piece of work: the person's settings
   flow/               one task carried through the areas, area by area
   service/            holds every run for every screen that asks
     protocol/         how a screen speaks to the service
@@ -54,7 +54,7 @@ Imports run downward only, in this order. The table is read by [`layout_test.go`
 |---|---|---|
 | 1 tools | `iflow` `atomicfile` `sandbox` `testrun` `textdiff` `estate/reader` `agent/llm` `method/meta` `method/adopt` `screen/home` `screen/icon` `screen/notify` | Nothing of the method |
 | 2 documents | `method/artifact` `service/protocol` | The documents of a change, the messages of a screen |
-| 3 what is known | `method` `method/ledger` `estate` `agent/harness` `agent/roles` | The method as data, the system, who works in it, the person's settings |
+| 3 what is known | `method` `method/ledger` `estate` `agent/harness` `agent/models` | The method as data, the system, who works in it, the person's settings |
 | 4 judgement | `method/gate` `estate/measure` | What a change's evidence decides |
 | 5 carrying | `flow` `agent/chat` `screen/workspace` | One task through the areas |
 | 6 the service | `service` | Every run, for every screen; where settings become what a run is carried out with |
@@ -63,14 +63,14 @@ Imports run downward only, in this order. The table is read by [`layout_test.go`
 | 9 programs | `cmd/iflow` `cmd/iflow-icon` | Starting it |
 
 - A package imports only from levels below its own. Two packages on one level do not import each other; when one must, it belongs a level up.
-- A screen shows what the service holds and asks the service to act. It reads the method's data — documents, the workspace, the messages of the protocol — and never imports what carries or judges the work — `flow`, `agent/harness`, `agent/chat`, `method/gate`, `estate`, as `layout_test.go` names them. Where a screen does so today, the test lists it as known; the list only shrinks.
+- A screen — the window, the terminal — shows what the service holds and asks the service to act. It reads the method's data — documents, the workspace, the messages of the protocol — and never imports what carries or judges the work — `flow`, `agent/harness`, `agent/chat`, `method/gate`, `estate`, as `layout_test.go` names them. Where a screen does so today, the test lists it as known; the list only shrinks.
 - Settings are data. Turning them into what a run is carried out with — models, executors, a tape to replay — is done once, in the service, which is the only package that knows both.
 - An interface is declared where it is used, not beside what implements it, and only once something uses it. An interface brought in to break an import cycle means the packages are drawn wrong.
 
 ## Names
 
-- A package is named for what it gives, short and in lower case, read at the call: `llm.Ask`, `textdiff.Unified`, `atomicfile.Write`. Never `util`, `common`, `helper`, `misc`, `types`, `api`, `model`; never the name of a standard package; never a word callers want for their own variables.
-- A name does not repeat its package: `roles.Load`, not `roles.LoadRoles`; `atomicfile.Write`, not `atomicfile.WriteAtomic`.
+- A package is named for what it gives, short and in lower case, read at the call: `llm.Usage`, `textdiff.Unified`, `atomicfile.Write`. Never `util`, `common`, `helper`, `misc`, `types`, `api`, `model`; never the name of a standard package; never a word callers want for their own variables.
+- A name does not repeat its package: `models.Load`, not `models.LoadModels`; `atomicfile.Write`, not `atomicfile.WriteAtomic`.
 - MixedCaps, never underscores; an initialism keeps one case: `URL`, `ID`, `ServeHTTP`. No `Get` on a getter.
 - A name's length follows its reach: one letter in a three-line loop, a word across a package. A receiver is one or two letters, the same on every method of its type.
 

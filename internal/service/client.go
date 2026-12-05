@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/igannytskyi/iflow/internal/protocol"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // State is a run as a screen holds it: everything it was told, put

@@ -17,9 +17,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/flow"
-	"github.com/igannytskyi/iflow/internal/model"
-	"github.com/igannytskyi/iflow/internal/protocol"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // Run is a run the service carries; *flow.Run is one.
@@ -48,7 +48,7 @@ type Config struct {
 	Projects func() []string
 	// Model is who a conversation beside the work talks with; nil leaves
 	// the service without conversations.
-	Model func() model.Model
+	Model func() llm.Model
 	// KeepFile is where a service asked to shut down keeping its runs
 	// leaves them, and where the next one finds them to carry on.
 	KeepFile string
@@ -61,7 +61,7 @@ type Service struct {
 	person   string
 	ctx      context.Context
 	projects func() []string
-	model    func() model.Model
+	model    func() llm.Model
 	talk     talk
 
 	since    time.Time

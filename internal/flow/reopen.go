@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/igannytskyi/iflow/internal/artifact"
-	"github.com/igannytskyi/iflow/internal/meta"
+	"github.com/igannytskyi/iflow/internal/method/artifact"
+	"github.com/igannytskyi/iflow/internal/method/meta"
 )
 
 // Reopen prepares the change in dir to be carried again from one of its

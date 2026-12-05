@@ -11,8 +11,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/igannytskyi/iflow/internal/cli"
-	"github.com/igannytskyi/iflow/internal/ui"
+	"github.com/igannytskyi/iflow/internal/screen/cli"
+	"github.com/igannytskyi/iflow/internal/screen/ui"
 )
 
 func main() {

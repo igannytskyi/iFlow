@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/igannytskyi/iflow/internal/reader"
+	"github.com/igannytskyi/iflow/internal/estate/reader"
 )
 
 // Local answers the gate's questions from the estate on disk, one Repo per
