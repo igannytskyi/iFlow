@@ -7,7 +7,6 @@ import (
 
 	"github.com/igannytskyi/iflow/internal/method"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
-	"github.com/igannytskyi/iflow/internal/screen/workspace"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
@@ -17,7 +16,7 @@ func Catalog(paths []string) []protocol.Project {
 	out := make([]protocol.Project, 0, len(paths))
 	for _, path := range paths {
 		p := protocol.Project{Path: path, Name: filepath.Base(path)}
-		for _, dir := range workspace.Folders(filepath.Join(path, "changes")) {
+		for _, dir := range artifact.Folders(filepath.Join(path, "changes")) {
 			if c, ok := changeOf(dir); ok {
 				p.Changes = append(p.Changes, c)
 			}

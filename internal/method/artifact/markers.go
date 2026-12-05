@@ -32,3 +32,25 @@ func Running(dir string) bool {
 // was settled once. Area 10: knowledge kept because something could have
 // shown it wrong, and nothing has yet.
 const DecisionsFile = "decisions.md"
+
+// Folders lists the change folders under each root: a root that is itself a
+// change is taken as one, a directory of changes as many.
+func Folders(roots ...string) []string {
+	var out []string
+	for _, root := range roots {
+		if _, err := os.Stat(filepath.Join(root, string(Intent)+".md")); err == nil {
+			out = append(out, root)
+			continue
+		}
+		entries, err := os.ReadDir(root)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if _, err := os.Stat(filepath.Join(root, e.Name(), string(Intent)+".md")); e.IsDir() && err == nil {
+				out = append(out, filepath.Join(root, e.Name()))
+			}
+		}
+	}
+	return out
+}

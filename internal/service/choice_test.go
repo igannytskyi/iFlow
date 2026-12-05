@@ -10,6 +10,7 @@ import (
 )
 
 func TestAScreenIsToldWhatARunIsCarriedWith(t *testing.T) {
+	t.Parallel()
 	c, _, _ := serve(t)
 	got, err := c.Choice(context.Background())
 	if err != nil {
@@ -21,6 +22,7 @@ func TestAScreenIsToldWhatARunIsCarriedWith(t *testing.T) {
 }
 
 func TestTheFlowMakerSaysItsChoice(t *testing.T) {
+	t.Parallel()
 	m := FlowMaker{Config: func() (flow.Config, string) {
 		return flow.Config{Model: llm.ClaudeCode{Model: "opus"}, BudgetUSD: 3, Person: "a test"}, "planner: no key"
 	}}
