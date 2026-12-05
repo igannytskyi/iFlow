@@ -167,8 +167,8 @@ func (u *UI) foundationBody(f foundation, name string) W {
 func (u *UI) newIntentView(p *project) W {
 	return func(gtx C) D {
 		who := "the configured model"
-		if c := u.flowConfig; c != nil {
-			who = c.Model.Name()
+		if c := u.carriedWith; c != nil && c.Author != "" {
+			who = c.Author
 		}
 		steps := []string{
 			"An author (" + who + ") writes the specification: the change described, numbered requirements, design, edge cases, open questions, and the criteria that will judge it.",

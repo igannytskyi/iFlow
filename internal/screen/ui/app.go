@@ -23,7 +23,6 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
-	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/method"
 	"github.com/igannytskyi/iflow/internal/screen/notify"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
@@ -41,7 +40,6 @@ type UI struct {
 	dark     bool
 	model    *method.Model
 
-	flowConfig *flow.Config
 	// client is the window's side of the service that carries its runs;
 	// serviceErr why there is none, where there is none.
 	client     *service.Client
@@ -54,12 +52,15 @@ type UI struct {
 	// notification, while the window was not the one they looked at;
 	// focused says whether it is, written by the window's loop and read on
 	// the client's goroutine.
-	told       service.Teller
-	focused    atomic.Bool
-	post       func(ctx context.Context, title, body, run string) error // the system's notification, about a run
-	runOf      map[string]*project
-	rebuild    func() (flow.Config, string)
-	modelsNote string
+	told    service.Teller
+	focused atomic.Bool
+	post    func(ctx context.Context, title, body, run string) error // the system's notification, about a run
+	runOf   map[string]*project
+	// carriedWith is what a run started now would be carried with, as the
+	// service last said; modelsNote what went wrong saving or asking for
+	// it, if anything.
+	carriedWith *protocol.Choice
+	modelsNote  string
 	// openList is the role whose model list is open in the Settings, "" for
 	// none, so that at most one list is drawn in a frame.
 	openList   string
@@ -99,13 +100,6 @@ type Options struct {
 	// Examples are opened when no project is named and none is remembered,
 	// so that a first start has something to show.
 	Examples []string
-	// Flow is what a task is carried out with; nil leaves the workbench
-	// able to show but not to run.
-	Flow *flow.Config
-	// ModelsProblem is what is wrong with the choice of models, if
-	// anything; Rebuild makes Flow again after the choice changes.
-	ModelsProblem string
-	Rebuild       func() (flow.Config, string)
 	// Connect speaks to the service that carries the runs, telling changed
 	// whenever one the window watches moves; nil leaves the window able to
 	// show but not to run.
@@ -113,7 +107,7 @@ type Options struct {
 }
 
 func newUI(ctx context.Context, o Options, s *settings) *UI {
-	u := &UI{model: o.Model, flowConfig: o.Flow, rebuild: o.Rebuild, modelsNote: o.ModelsProblem, settings: s, ctx: ctx, parallel: max(o.Parallel, 1),
+	u := &UI{model: o.Model, settings: s, ctx: ctx, parallel: max(o.Parallel, 1),
 		clicks: clicks{}, lists: lists{}, docs: newDocs(), splits: map[string]*split{}}
 	u.adding.SingleLine, u.adding.Submit = true, true
 	u.post = func(ctx context.Context, title, body, _ string) error { return notify.Send(ctx, title, body) }
@@ -130,6 +124,7 @@ func newUI(ctx context.Context, o Options, s *settings) *UI {
 	}
 	u.found, u.redialed = make(chan []carried, 1), make(chan *service.Client, 1)
 	if u.client != nil {
+		u.askChoice()
 		go u.overhear(u.client, o.Connect)
 	}
 	u.chosen = make(chan chosen, 1)

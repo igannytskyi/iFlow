@@ -18,7 +18,7 @@ import (
 // Version is the version of the protocol this side speaks. A service
 // answers initialize and shutdown in every version, whatever the screen's,
 // so that a screen newer than the service can always replace it.
-const Version = 7
+const Version = 8
 
 // The methods a screen calls.
 const (
@@ -42,6 +42,7 @@ const (
 	Estate     = "estate.facts"     // ProjectRef → EstateFacts
 	Framework  = "framework.state"  // ProjectRef → FrameworkState
 	Verify     = "framework.verify" // ProjectRef → nothing, once its arbiters have run; an error says they failed
+	Chosen     = "models.choice"    // nothing → Choice
 	Trace      = "unit.trace"       // TraceParams → []Event
 	Diff       = "unit.diff"        // TraceParams → []FileDiff
 	Ask        = "chat.ask"         // AskParams → nothing; ChatChanged follows for who watches
@@ -432,6 +433,17 @@ type Correction struct {
 type FrameworkState struct {
 	Framework bool `json:"framework"`
 	Verified  bool `json:"verified"`
+}
+
+// Choice is what a run started now would be carried with, as the
+// person's settings make it: the author's model, what one unit may spend,
+// who accepts the criteria, and what is wrong with the choice of models,
+// if anything — a role whose model cannot be had is done by Claude Code.
+type Choice struct {
+	Author    string  `json:"author"`
+	BudgetUSD float64 `json:"budget_usd"`
+	Person    string  `json:"person"`
+	Problems  string  `json:"problems,omitempty"`
 }
 
 // CloseParams closes a change that will not be finished, and says why:

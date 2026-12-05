@@ -116,7 +116,7 @@ func (app *App) Serve(ctx context.Context) int {
 	fmt.Fprintf(app.Out, "%s carrying runs for the screens at %s, build %s of %s, process %d\n",
 		time.Now().Format(time.DateTime), socket, id, at.Format(time.DateTime), os.Getpid())
 	err = service.New(ctx, service.Config{Maker: service.FlowMaker{Config: app.flowConfigLogged}, Gate: app.Gate, Estate: app.Estate.(*estate.Local), Person: person(),
-		Projects: home.Projects, Model: func() llm.Model { return app.flowConfigLogged().Model }, KeepFile: service.KeepFile(socket)}).Serve(ctx, l)
+		Projects: home.Projects, Model: func() llm.Model { cfg, _ := app.flowConfigLogged(); return cfg.Model }, KeepFile: service.KeepFile(socket)}).Serve(ctx, l)
 	fmt.Fprintf(app.Out, "%s the service ended\n", time.Now().Format(time.DateTime))
 	if err != nil {
 		return app.fatal(err)
@@ -126,10 +126,10 @@ func (app *App) Serve(ctx context.Context) int {
 
 // flowConfigLogged is the configuration a run is carried with, saying on
 // standard error what is wrong with the choice of models, if anything.
-func (app *App) flowConfigLogged() flow.Config {
+func (app *App) flowConfigLogged() (flow.Config, string) {
 	cfg, problems := app.FlowConfig()
 	if problems != "" {
 		fmt.Fprintln(app.Err, problems)
 	}
-	return cfg
+	return cfg, problems
 }

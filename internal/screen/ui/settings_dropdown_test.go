@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/igannytskyi/iflow/internal/agent/models"
-	"github.com/igannytskyi/iflow/internal/flow"
 )
 
 // dropdownModelsFile points the choice of models at a file of the test's
@@ -196,10 +195,10 @@ func TestTheTriggerNamesTheChosenModelsLabelAndPrice(t *testing.T) {
 	}
 }
 
-// TestPressingAModelKeepsItAndRebuildsTheNextTask judges CR-067-06: a
+// TestPressingAModelKeepsItAndAsksAgain judges CR-067-06: a
 // trigger opens its role's list, an item's press closes it, keeps the spec
-// in models.json and makes the next task's configuration again once.
-func TestPressingAModelKeepsItAndRebuildsTheNextTask(t *testing.T) {
+// in models.json and asks the service again what the next task is carried with.
+func TestPressingAModelKeepsItAndAsksAgain(t *testing.T) {
 	dropdownModelsFile(t)
 	cfg := models.Default()
 	cfg.Roles.Planner = ""
@@ -207,12 +206,8 @@ func TestPressingAModelKeepsItAndRebuildsTheNextTask(t *testing.T) {
 
 	u := testUI(t, nil, exampleDir(t))
 	u.preferring = true
-	rebuilds := 0
-	u.rebuild = func() (flow.Config, string) {
-		rebuilds++
-		return flow.Config{}, ""
-	}
 	draw(u)
+	u.carriedWith = nil // what the service says, asked for again only after a choice is kept
 
 	u.clicks.of("model/open/planner").Click()
 	draw(u)
@@ -232,8 +227,8 @@ func TestPressingAModelKeepsItAndRebuildsTheNextTask(t *testing.T) {
 	if got := dropdownLoad(t).Roles.Planner; got != spec {
 		t.Errorf("CR-067-06: models.json holds planner %q, want %q", got, spec)
 	}
-	if rebuilds != 1 {
-		t.Errorf("CR-067-06: picking rebuilt the next task's configuration %d times, want once", rebuilds)
+	if u.carriedWith == nil {
+		t.Errorf("CR-067-06: picking did not ask the service again what the next task is carried with")
 	}
 }
 
@@ -246,7 +241,6 @@ func TestOnlyOneListIsOpenAndOpeningDoesNotWrite(t *testing.T) {
 
 	u := testUI(t, nil, exampleDir(t))
 	u.preferring = true
-	u.rebuild = func() (flow.Config, string) { return flow.Config{}, "" }
 	draw(u)
 
 	before, err := os.ReadFile(path)
@@ -320,12 +314,8 @@ func TestTheStrongerExecutorsListBeginsWithNoneAndPickingItUnsetsIt(t *testing.T
 
 	u := testUI(t, nil, exampleDir(t))
 	u.preferring = true
-	rebuilds := 0
-	u.rebuild = func() (flow.Config, string) {
-		rebuilds++
-		return flow.Config{}, ""
-	}
 	draw(u)
+	u.carriedWith = nil // what the service says, asked for again only after a choice is kept
 
 	u.clicks.of("model/open/stronger").Click()
 	draw(u)
@@ -341,15 +331,15 @@ func TestTheStrongerExecutorsListBeginsWithNoneAndPickingItUnsetsIt(t *testing.T
 	if got := dropdownLoad(t).Roles.Stronger; got != "" {
 		t.Errorf("CR-067-08: picking None left the stronger executor as %q, want unset", got)
 	}
-	if rebuilds != 1 {
-		t.Errorf("CR-067-08: picking None rebuilt the next task's configuration %d times, want once", rebuilds)
+	if u.carriedWith == nil {
+		t.Errorf("CR-067-08: picking None did not ask the service again what the next task is carried with")
 	}
 }
 
-// TestTheEffortPressIsKeptAndRebuilds judges CR-067-09: pressing high in a
-// role's row keeps that effort in models.json and makes the next task's
-// configuration again once.
-func TestTheEffortPressIsKeptAndRebuilds(t *testing.T) {
+// TestTheEffortPressIsKeptAndAsksAgain judges CR-067-09: pressing high in a
+// role's row keeps that effort in models.json and asks the service again
+// what the next task is carried with.
+func TestTheEffortPressIsKeptAndAsksAgain(t *testing.T) {
 	dropdownModelsFile(t)
 	cfg := models.Default()
 	cfg.Effort.Planner = "low"
@@ -357,20 +347,16 @@ func TestTheEffortPressIsKeptAndRebuilds(t *testing.T) {
 
 	u := testUI(t, nil, exampleDir(t))
 	u.preferring = true
-	rebuilds := 0
-	u.rebuild = func() (flow.Config, string) {
-		rebuilds++
-		return flow.Config{}, ""
-	}
 	draw(u)
+	u.carriedWith = nil // what the service says, asked for again only after a choice is kept
 
 	u.clicks.of("effort/planner/high").Click()
 	draw(u)
 	if got := dropdownLoad(t).Effort.Planner; got != "high" {
 		t.Errorf("CR-067-09: models.json holds planner effort %q, want high", got)
 	}
-	if rebuilds != 1 {
-		t.Errorf("CR-067-09: pressing high rebuilt the next task's configuration %d times, want once", rebuilds)
+	if u.carriedWith == nil {
+		t.Errorf("CR-067-09: pressing high did not ask the service again what the next task is carried with")
 	}
 }
 
@@ -397,7 +383,7 @@ func TestTheModelsGroupShowsTheReadFailureAndOffersNoList(t *testing.T) {
 
 // TestAFailedSaveIsNotedAndTheFileKeepsItsModel judges CR-067-11: a pick
 // that cannot be written is shown in the panel's note, applies nothing,
-// rebuilds nothing, and the next frame's file still holds the old model.
+// asks the service nothing, and the next frame's file still holds the old model.
 func TestAFailedSaveIsNotedAndTheFileKeepsItsModel(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("CR-067-11: root can write into a read-only directory")
@@ -411,12 +397,8 @@ func TestAFailedSaveIsNotedAndTheFileKeepsItsModel(t *testing.T) {
 
 	u := testUI(t, nil, exampleDir(t))
 	u.preferring = true
-	rebuilds := 0
-	u.rebuild = func() (flow.Config, string) {
-		rebuilds++
-		return flow.Config{}, ""
-	}
 	draw(u)
+	u.carriedWith = nil // what the service says, asked for again only after a choice is kept
 
 	dir := filepath.Dir(path)
 	if err := os.Chmod(dir, 0o555); err != nil {
@@ -449,8 +431,8 @@ func TestAFailedSaveIsNotedAndTheFileKeepsItsModel(t *testing.T) {
 	if u.modelsNote == "" {
 		t.Error("CR-067-11: a failed save left no reason in the panel's failure note")
 	}
-	if rebuilds != 0 {
-		t.Errorf("CR-067-11: a failed save rebuilt the next task's configuration %d times, want none", rebuilds)
+	if u.carriedWith != nil {
+		t.Errorf("CR-067-11: a failed save asked the service what the next task is carried with")
 	}
 	if got := dropdownLoad(t).Roles.Planner; got != kept {
 		t.Errorf("CR-067-11: models.json holds planner %q after the failed save, want %q", got, kept)

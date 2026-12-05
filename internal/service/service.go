@@ -43,6 +43,8 @@ type Maker interface {
 	// Describe writes, after the fact, the whole specification of a change
 	// carried before one was written.
 	Describe(ctx context.Context, dir string) error
+	// Choice is what a run started now would be carried with.
+	Choice() protocol.Choice
 }
 
 // Config is what a service is made with.
@@ -294,6 +296,8 @@ func (s *Service) Handle(ctx context.Context, c *protocol.Conn, method string, p
 			return nil, err
 		}
 		return nil, verify(s.ctx, p.Project)
+	case protocol.Chosen:
+		return s.maker.Choice(), nil
 	case protocol.Trace:
 		var p protocol.TraceParams
 		if err := protocol.Decode(params, &p); err != nil {

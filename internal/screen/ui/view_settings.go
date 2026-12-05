@@ -118,12 +118,16 @@ func (u *UI) modelFacts() []W {
 		u.choice("route/cheapest", "Cheapest", route == llm.Cheapest, func() { u.setRoute(llm.Cheapest) }),
 		u.choice("route/fastest", "Fastest", route == llm.Fastest, func() { u.setRoute(llm.Fastest) }),
 		u.choice("route/openrouter", "OpenRouter decides", route == models.ByOpenRouter, func() { u.setRoute(models.ByOpenRouter) }))))
-	if c := u.flowConfig; c != nil {
+	note := u.modelsNote
+	if c := u.carriedWith; c != nil {
 		out = append(out, u.text(sizeSmall, u.p.Muted, fmt.Sprintf("Each unit may spend at most %s; criteria are accepted by %s.", money(c.BudgetUSD), c.Person)))
+		if note == "" {
+			note = c.Problems
+		}
 	}
-	if u.modelsNote != "" {
+	if note != "" {
 		var lines []W
-		for _, l := range strings.Split(u.modelsNote, "\n") {
+		for _, l := range strings.Split(note, "\n") {
 			lines = append(lines, u.text(sizeSmall, u.p.Fail, l))
 		}
 		out = append(out, box(u.p.FailSoft, colorNRGBA{}, 6, 10, column(4, lines...)))
@@ -131,17 +135,14 @@ func (u *UI) modelFacts() []W {
 	return out
 }
 
-// applyModels keeps a new choice of models and makes what the next task is
-// carried out with from it.
+// applyModels keeps a new choice of models, and asks the service, which
+// makes the next task's configuration from it, what it makes of it.
 func (u *UI) applyModels(m models.Config) {
 	if err := m.Save(); err != nil {
 		u.modelsNote = err.Error()
 		return
 	}
-	if u.rebuild != nil {
-		cfg, problems := u.rebuild()
-		u.flowConfig, u.modelsNote = &cfg, problems
-	}
+	u.askChoice()
 }
 
 func (u *UI) projectSettings() []W {
@@ -185,8 +186,8 @@ func (u *UI) forget(p *project) {
 
 // setRoute chooses which provider of the same model OpenRouter serves: it
 // loads the choice of models, sets the route on it, and applies it through
-// applyModels — saved to models.json at once, and the flow configuration
-// rebuilt — the same path a model choice takes.
+// applyModels — saved to models.json at once, and the service asked what
+// it makes of it — the same path a model choice takes.
 func (u *UI) setRoute(r string) {
 	m, err := models.Load()
 	if err != nil {
