@@ -20,10 +20,7 @@ func TestAGoRunIsReadFromItsReport(t *testing.T) {
 		"go.mod": "module example.com/greet\n\ngo 1.22\n",
 		"greet_test.go": `package greet
 
-import (
-	"testing"
-	"time"
-)
+import "testing"
 
 func TestPasses(t *testing.T) {}
 
@@ -41,7 +38,7 @@ func TestReachedAfterAPanic(t *testing.T) {}
 func TestPanicsInAGoroutine(t *testing.T) {
 	t.Parallel()
 	go func() { panic("boom") }()
-	time.Sleep(time.Second)
+	select {} // the panic ends the binary
 }
 `,
 	} {
