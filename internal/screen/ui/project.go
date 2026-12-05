@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"gioui.org/widget"
+	"github.com/igannytskyi/iflow/internal/fswatch"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/method/ledger"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
@@ -167,25 +168,37 @@ func (u *UI) read(p *project) *loaded {
 	return &loaded{ws, newestFirst(ws.Changes), led}
 }
 
-// watch looks at a project's changes once a second, beside the window: a
-// run started anywhere — a terminal, another window — moves what is on
-// disk, and the window reads it again; which changes are being carried now
-// is kept for the frame to read without touching the disk.
+// watch looks at a project's changes whenever the system says something
+// under them moved — about ten milliseconds after — and once a second,
+// beside the window: a run started
+// anywhere — a terminal, another window — moves what is on disk, and the
+// window reads it again; which changes are being carried now is kept for
+// the frame to read without touching the disk.
 func (u *UI) watch(p *project) {
 	if p.watched.Swap(true) {
 		return
 	}
+	changes := filepath.Join(p.path, "changes")
+	moved := make(chan struct{}, 1)
+	w, err := fswatch.New(changes, nil, func() {
+		select {
+		case moved <- struct{}{}:
+		default: // a look is already due, and sees this too
+		}
+	})
 	go func() {
+		if err == nil {
+			defer w.Close()
+		}
+		// Once a second all the same: a run whose process died moves no
+		// file, and is seen to have stopped only by looking.
+		every := time.NewTicker(time.Second)
+		defer every.Stop()
 		var last string
 		for {
-			select {
-			case <-u.ctx.Done():
-				return
-			case <-time.After(time.Second):
-			}
 			var sig strings.Builder
 			running := map[string]bool{}
-			dirs, _ := filepath.Glob(filepath.Join(p.path, "changes", "*"))
+			dirs, _ := filepath.Glob(filepath.Join(changes, "*"))
 			for _, d := range dirs {
 				entries, _ := os.ReadDir(d)
 				for _, e := range entries {
@@ -204,6 +217,12 @@ func (u *UI) watch(p *project) {
 				}
 				last = s
 				u.invalidate()
+			}
+			select {
+			case <-u.ctx.Done():
+				return
+			case <-moved:
+			case <-every.C:
 			}
 		}
 	}()
