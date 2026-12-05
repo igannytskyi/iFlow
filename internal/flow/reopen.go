@@ -28,7 +28,7 @@ func Reopen(cfg Config, repo, dir string, from int, notes string, changed func()
 		return nil, fmt.Errorf("a change is reopened from its specification (1) or its plan (2), not area %d", from)
 	case notes == "":
 		return nil, errors.New("a change is reopened to change something; say what")
-	case Running(dir):
+	case artifact.Running(dir):
 		return nil, errors.New("the change is being carried now; stop it first")
 	}
 	c, err := artifact.Load(dir)
@@ -155,7 +155,7 @@ func moveAside(dir string, moving []string) error {
 // resumed. A plan written before the model kept its units whole is made
 // again.
 func Resume(cfg Config, repo, dir string, changed func()) (*Run, error) {
-	if Running(dir) {
+	if artifact.Running(dir) {
 		return nil, errors.New("the change is being carried now")
 	}
 	c, err := artifact.Load(dir)
@@ -301,7 +301,7 @@ func Close(dir, person, why string) error {
 	if why == "" {
 		why = "no longer needed"
 	}
-	if Running(dir) {
+	if artifact.Running(dir) {
 		return errors.New("the change is being carried now; stop it first")
 	}
 	c, err := artifact.Load(dir)

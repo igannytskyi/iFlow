@@ -84,6 +84,8 @@ func (fakeMaker) Reopen(string, int, string, []string, func()) (Run, error) {
 	return nil, errors.New("not here")
 }
 
+func (fakeMaker) Describe(context.Context, string) error { return errors.New("not here") }
+
 // serve starts a service on a fresh socket and answers a screen connected
 // to it, told whenever a run moves.
 func serve(t *testing.T) (*Client, chan string, string) {

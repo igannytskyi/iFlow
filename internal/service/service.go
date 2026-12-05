@@ -20,6 +20,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/agent/harness"
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/flow"
+	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
@@ -37,6 +38,9 @@ type Maker interface {
 	New(p protocol.StartParams, changed func()) (Run, error)
 	Resume(dir string, settles []string, changed func()) (Run, error)
 	Reopen(dir string, from int, notes string, settles []string, changed func()) (Run, error)
+	// Describe writes, after the fact, the whole specification of a change
+	// carried before one was written.
+	Describe(ctx context.Context, dir string) error
 }
 
 // Config is what a service is made with.
@@ -232,6 +236,30 @@ func (s *Service) Handle(ctx context.Context, c *protocol.Conn, method string, p
 			return nil, err
 		}
 		return document(p.Dir)
+	case protocol.Halt:
+		var p protocol.ChangeRef
+		if err := protocol.Decode(params, &p); err != nil {
+			return nil, err
+		}
+		return nil, flow.Stop(p.Dir, s.person)
+	case protocol.Close:
+		var p protocol.CloseParams
+		if err := protocol.Decode(params, &p); err != nil {
+			return nil, err
+		}
+		return nil, flow.Close(p.Dir, s.person, p.Why)
+	case protocol.Settle:
+		var p protocol.SettleParams
+		if err := protocol.Decode(params, &p); err != nil {
+			return nil, err
+		}
+		return nil, flow.Settle(projectOf(p.Dir), p.Dir, p.Ref, s.person, p.Decision)
+	case protocol.Describe:
+		var p protocol.ChangeRef
+		if err := protocol.Decode(params, &p); err != nil {
+			return nil, err
+		}
+		return nil, s.maker.Describe(s.ctx, p.Dir)
 	case protocol.Trace:
 		var p protocol.TraceParams
 		if err := protocol.Decode(params, &p); err != nil {
@@ -315,7 +343,7 @@ func (s *Service) Handle(ctx context.Context, c *protocol.Conn, method string, p
 		e.mu.Lock()
 		e.stopped = true
 		e.mu.Unlock()
-		if dir := e.run.View().Dir; dir != "" && flow.Running(dir) {
+		if dir := e.run.View().Dir; dir != "" && artifact.Running(dir) {
 			return nil, flow.Stop(dir, s.person)
 		}
 		e.cancel()

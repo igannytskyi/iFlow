@@ -34,6 +34,10 @@ const (
 	Projects   = "projects"         // ProjectsParams → []Project
 	Record     = "change.record"    // ChangeRef → []Crossing
 	Get        = "change.get"       // ChangeRef → ChangeDoc
+	Halt       = "change.stop"      // ChangeRef → nothing; stops the run carrying it, wherever it was started
+	Close      = "change.close"     // CloseParams → nothing
+	Settle     = "change.settle"    // SettleParams → nothing
+	Describe   = "change.describe"  // ChangeRef → nothing, once its specification is written
 	Trace      = "unit.trace"       // TraceParams → []Event
 	Diff       = "unit.diff"        // TraceParams → []FileDiff
 	Ask        = "chat.ask"         // AskParams → nothing; ChatChanged follows for who watches
@@ -331,6 +335,21 @@ const (
 // ChangeRef names a change by its folder.
 type ChangeRef struct {
 	Dir string `json:"dir"`
+}
+
+// CloseParams closes a change that will not be finished, and says why:
+// nothing it made enters the estate, and nothing it wrote is deleted.
+type CloseParams struct {
+	Dir string `json:"dir"`
+	Why string `json:"why"`
+}
+
+// SettleParams settles an escalation of a change by the person's decision,
+// which the project keeps with its others.
+type SettleParams struct {
+	Dir      string `json:"dir"`
+	Ref      string `json:"ref"`
+	Decision string `json:"decision"`
 }
 
 // Crossing is one line of a change's record: what crossed, when, and why.

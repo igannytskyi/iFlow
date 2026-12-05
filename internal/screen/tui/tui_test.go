@@ -100,6 +100,8 @@ func (fakeMaker) Reopen(string, int, string, []string, func()) (service.Run, err
 	return nil, errors.New("no")
 }
 
+func (fakeMaker) Describe(context.Context, string) error { return errors.New("not here") }
+
 // drive applies msg and what its commands answer, as the program would.
 // What waits on the service — told by moved — is the test's to feed: what
 // a run's move asks is never run here.

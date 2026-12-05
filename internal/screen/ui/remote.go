@@ -256,3 +256,12 @@ func settlesOf(ref string) []string {
 func errNoService(why string) error {
 	return errors.New("the service that carries runs could not be reached (" + why + "), so nothing can be carried from here")
 }
+
+// service is the client the window asks of the service, or why there is
+// none.
+func (u *UI) service() (*service.Client, error) {
+	if u.client == nil {
+		return nil, errNoService(u.serviceErr)
+	}
+	return u.client, nil
+}

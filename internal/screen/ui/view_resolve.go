@@ -8,9 +8,8 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/widget/material"
-
-	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
+	"github.com/igannytskyi/iflow/internal/service"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
@@ -98,7 +97,10 @@ func (u *UI) resolveForm(p *project, c *workspace.Change, ref string) W {
 				var err error
 				switch p.resolveMode {
 				case resolveSettle:
-					err = flow.Settle(p.path, c.Change.Dir, ref, u.flowConfig.Person, text)
+					var svc *service.Client
+					if svc, err = u.service(); err == nil {
+						err = svc.Settle(u.ctx, c.Change.Dir, ref, text)
+					}
 					p.stale.Store(true)
 				case resolveSpec:
 					err = u.reopen(p, c, 1, text, ref)
@@ -165,11 +167,4 @@ func (u *UI) resume(p *project, c *workspace.Change) error {
 	return u.begin(p, p.area, func(ctx context.Context) (string, error) {
 		return u.client.Resume(ctx, protocol.ResumeParams{Dir: c.Change.Dir})
 	})
-}
-
-func (u *UI) person() string {
-	if u.flowConfig != nil && u.flowConfig.Person != "" {
-		return u.flowConfig.Person
-	}
-	return "the person at the workbench"
 }

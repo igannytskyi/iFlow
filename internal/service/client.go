@@ -243,3 +243,26 @@ func (c *Client) Chat(r protocol.ChatRef) (protocol.ChatState, bool) {
 	s, ok := c.chats[ChatKey(r)]
 	return s, ok
 }
+
+// Halt stops the run carrying the change in dir, wherever it was started.
+func (c *Client) Halt(ctx context.Context, dir string) error {
+	return c.conn.Call(ctx, protocol.Halt, protocol.ChangeRef{Dir: dir}, nil)
+}
+
+// CloseChange closes the change in dir, which will not be finished, and
+// says why.
+func (c *Client) CloseChange(ctx context.Context, dir, why string) error {
+	return c.conn.Call(ctx, protocol.Close, protocol.CloseParams{Dir: dir, Why: why}, nil)
+}
+
+// Settle settles an escalation of the change in dir by the person's
+// decision.
+func (c *Client) Settle(ctx context.Context, dir, ref, decision string) error {
+	return c.conn.Call(ctx, protocol.Settle, protocol.SettleParams{Dir: dir, Ref: ref, Decision: decision}, nil)
+}
+
+// Describe has the whole specification of the change in dir written after
+// the fact, and returns when it is.
+func (c *Client) Describe(ctx context.Context, dir string) error {
+	return c.conn.Call(ctx, protocol.Describe, protocol.ChangeRef{Dir: dir}, nil)
+}
