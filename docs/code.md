@@ -98,7 +98,7 @@ Imports run downward only, in this order. The table is read by [`layout_test.go`
 - A helper calls `t.Helper()`, does setup or teardown, and leaves the judging to the test; teardown is `t.Cleanup`, a directory is `t.TempDir()`.
 - Structures are compared whole, not field by field. Output that is serialised is parsed and compared for meaning, not byte for byte.
 - A test is independent of every other and of the order they run in; it calls `t.Parallel()` unless it changes something shared — the environment, the working directory, a package variable — and then says so.
-- A test does not wait on the clock. What it waits for is a signal — a channel, a callback — never a `time.Sleep` that is long enough on this machine today.
+- A test does not wait on the clock. What it waits for is a signal — a channel, a callback — or, where the code gives none, a condition polled up to a deadline; never a `time.Sleep` that is long enough on this machine today.
 - A real implementation over a double: a temporary directory over a fake file system, a local server over a fake client. Where a double is needed, it is named for what it does (`answersOnce`, `neverAnswers`) and lives in the test.
 - Nothing in a test reaches the network or a paid model. A model's answers come from a stub or a recorded tape.
 - `make test` is the gate: `gofmt`, `go vet`, and every test under the race detector. It passes before every commit.
