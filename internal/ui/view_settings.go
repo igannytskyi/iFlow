@@ -14,6 +14,7 @@ import (
 // settingsView is what the workbench is set to: how it looks, what carries a
 // task out, and which projects it remembers.
 func (u *UI) settingsView(gtx C) D {
+	models.RefreshPrices(u.invalidate) // the prices shown, read again while the settings are open
 	section := func(title, note string, ws ...W) W {
 		head := []W{u.strong(sizeBody, u.p.Text, title)}
 		if note != "" {

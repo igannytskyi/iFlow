@@ -303,21 +303,20 @@ func Agent(m model.Model) harness.Executor {
 	return harness.Oneshot{Model: m}
 }
 
-// Choice is a model one can pick for a role, with what it costs.
+// Choice is a model one can pick for a role; what it costs is PriceOf its
+// spec, read from OpenRouter's catalogue.
 type Choice struct {
-	Spec, Label, Price string
+	Spec, Label string
 }
 
-// Catalogue is the models offered for picking: prices as OpenRouter listed
-// them on 2026-11-28, per million tokens in and out; Claude Code runs on a
-// subscription and its price is what the same work would cost by the API.
+// Catalogue is the models offered for picking.
 var Catalogue = []Choice{
-	{"openrouter:z-ai/glm-5.3-flash", "GLM 5.3 Flash", "$0.15 / $0.50"},
-	{"openrouter:z-ai/glm-5.3", "GLM 5.3", "$0.07 / $1.40"},
-	{"openrouter:deepseek/deepseek-v4.1-flash", "DeepSeek V4.1 Flash", "$0.05 / $0.57"},
-	{"openrouter:amazon/ergo-1.0", "Amazon Ergo 1.0", "$1.00 / $3.00"}, // listed 2026-12-01
-	{"claude-code:haiku", "Claude Haiku", "subscription"},
-	{"claude-code:sonnet", "Claude Sonnet", "subscription"},
+	{"openrouter:z-ai/glm-5.3-flash", "GLM 5.3 Flash"},
+	{"openrouter:z-ai/glm-5.3", "GLM 5.3"},
+	{"openrouter:deepseek/deepseek-v4.1-flash", "DeepSeek V4.1 Flash"},
+	{"openrouter:amazon/ergo-1.0", "Amazon Ergo 1.0"},
+	{"claude-code:haiku", "Claude Haiku"},
+	{"claude-code:sonnet", "Claude Sonnet"},
 }
 
 // Try asks each model named a one-word question, once, and says what the

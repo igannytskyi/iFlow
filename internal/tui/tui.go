@@ -17,6 +17,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/igannytskyi/iflow/internal/models"
 	"github.com/igannytskyi/iflow/internal/protocol"
 	"github.com/igannytskyi/iflow/internal/service"
 )
@@ -445,6 +446,7 @@ func (m Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	if k.String() == "," {
 		m.settingsOpen = true
+		models.RefreshPrices(nil) // shown at the next tick
 		return m, nil
 	}
 	p, t, has := m.current()

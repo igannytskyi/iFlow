@@ -36,7 +36,7 @@ func modelLabel(spec string) string {
 	}
 	for _, c := range models.Catalogue {
 		if c.Spec == spec {
-			return c.Label + "  " + c.Price
+			return strings.TrimSpace(c.Label + "  " + models.PriceOf(c.Spec))
 		}
 	}
 	return spec
@@ -52,7 +52,7 @@ func modelList(spec string, stronger bool) []modelOption {
 	offered := make(map[string]bool, len(models.Catalogue))
 	for _, c := range models.Catalogue {
 		h := dropdownHeading(c.Spec)
-		blocks[h] = append(blocks[h], modelOption{Heading: h, Spec: c.Spec, Label: c.Label, Price: c.Price})
+		blocks[h] = append(blocks[h], modelOption{Heading: h, Spec: c.Spec, Label: c.Label, Price: models.PriceOf(c.Spec)})
 		offered[c.Spec] = true
 	}
 	if spec != "" && !offered[spec] {
