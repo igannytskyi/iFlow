@@ -20,7 +20,7 @@ docs/links.md
 # framework. Nobody adopting it needs our intentions, and a list of them in
 # the repository is a second copy of what the escalation ledger already
 # computes from the changes in flight.
-BACKLOG.md
+docs/backlog.md
 
 # Derived state, rebuilt from the code whenever the code moves.
 .estate/
