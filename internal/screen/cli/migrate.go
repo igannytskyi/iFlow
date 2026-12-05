@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/igannytskyi/iflow/internal/method/artifact"
-	"github.com/igannytskyi/iflow/internal/screen/workspace"
 )
 
 // Migrate writes every change under the folders named in the data model:
@@ -26,7 +25,7 @@ func (app *App) Migrate(args []string) int {
 		roots = []string{"changes"}
 	}
 	stuck, moved := 0, 0
-	for _, dir := range workspace.Folders(roots...) {
+	for _, dir := range artifact.Folders(roots...) {
 		m, err := artifact.Migrate(dir, dry)
 		if err != nil {
 			return app.fatal(err)

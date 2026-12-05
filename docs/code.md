@@ -63,7 +63,8 @@ Imports run downward only, in this order. The table is read by [`layout_test.go`
 | 9 programs | `cmd/iflow` `cmd/iflow-icon` | Starting it |
 
 - A package imports only from levels below its own. Two packages on one level do not import each other; when one must, it belongs a level up.
-- A screen — the window, the terminal — shows what the service holds and asks the service to act. It reads the method's data — documents, the workspace, the messages of the protocol — and never imports what carries or judges the work — `flow`, `agent/harness`, `agent/chat`, `method/gate`, `estate`, as `layout_test.go` names them. Where a screen does so today, the test lists it as known; the list only shrinks.
+- A screen — the window, the terminal — shows what the service holds and asks the service to act. It reads the method's data — documents, the workspace, the messages of the protocol — and never imports what carries or judges the work — `flow`, `agent/harness`, `agent/chat`, `method/gate`, `estate`, as `layout_test.go` names them. Whatever a screen needs of them is a method of the protocol.
+- Nothing outside `screen/` and `cmd/` imports a package under `screen/`: the service knows no screen.
 - Settings are data. Turning them into what a run is carried out with — models, executors, a tape to replay — is done once, in the service, which is the only package that knows both.
 - An interface is declared where it is used, not beside what implements it, and only once something uses it. An interface brought in to break an import cycle means the packages are drawn wrong.
 

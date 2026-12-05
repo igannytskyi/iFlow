@@ -156,3 +156,17 @@ func TestScreensDoNotReachTheEngine(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyScreensImportScreens(t *testing.T) {
+	t.Parallel()
+	for pkg, imps := range imports(t) {
+		if strings.HasPrefix(pkg, "screen/") || strings.HasPrefix(pkg, "cmd/") {
+			continue
+		}
+		for _, imp := range imps {
+			if strings.HasPrefix(imp, "screen/") {
+				t.Errorf("%s imports %s: the service and what it carries know no screen", pkg, imp)
+			}
+		}
+	}
+}
