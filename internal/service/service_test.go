@@ -85,6 +85,7 @@ func (fakeMaker) Reopen(string, int, string, []string, func()) (Run, error) {
 }
 
 func (fakeMaker) Describe(context.Context, string) error { return errors.New("not here") }
+func (fakeMaker) Choice() protocol.Choice                { return protocol.Choice{Author: "a fake"} }
 
 // serve starts a service on a fresh socket and answers a screen connected
 // to it, told whenever a run moves.

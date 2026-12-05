@@ -101,6 +101,7 @@ func (fakeMaker) Reopen(string, int, string, []string, func()) (service.Run, err
 }
 
 func (fakeMaker) Describe(context.Context, string) error { return errors.New("not here") }
+func (fakeMaker) Choice() protocol.Choice                { return protocol.Choice{Author: "a fake"} }
 
 // drive applies msg and what its commands answer, as the program would.
 // What waits on the service — told by moved — is the test's to feed: what

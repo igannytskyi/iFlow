@@ -139,6 +139,7 @@ func (u *UI) takeRedialed() {
 		return
 	}
 	u.client, u.serviceErr = c, ""
+	u.askChoice()
 	u.runsMu.Lock()
 	for id, p := range u.runOf {
 		if p.run != nil && !p.run.View().Finished {
@@ -273,4 +274,17 @@ func (u *UI) check(ctx context.Context, dir string) (protocol.Report, error) {
 		return protocol.Report{}, err
 	}
 	return svc.Check(ctx, dir)
+}
+
+// askChoice asks the service what a run started now would be carried with.
+func (u *UI) askChoice() {
+	svc, err := u.service()
+	if err == nil {
+		var ch protocol.Choice
+		if ch, err = svc.Choice(u.ctx); err == nil {
+			u.carriedWith, u.modelsNote = &ch, ""
+			return
+		}
+	}
+	u.modelsNote = err.Error()
 }

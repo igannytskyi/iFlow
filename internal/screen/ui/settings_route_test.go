@@ -8,12 +8,11 @@ import (
 
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/agent/models"
-	"github.com/igannytskyi/iflow/internal/flow"
 )
 
 // Each route chosen in Settings is written to models.json at once, the
-// switch it replaced dropped, and the flow configuration is rebuilt the way
-// a model choice rebuilds it.
+// switch it replaced dropped, and the service asked again what the next
+// task is carried with, the way a model choice asks.
 func TestARouteChosenIsSavedAndApplied(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "models.json")
 	models.SetFile(path)
@@ -21,11 +20,9 @@ func TestARouteChosenIsSavedAndApplied(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"roles": {"author": "openrouter:a/b"}, "floor_pricing": true}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	u := &UI{}
-	rebuilds := 0
-	u.rebuild = func() (flow.Config, string) { rebuilds++; return flow.Config{}, "" }
+	u := testUI(t, nil)
 	for _, r := range []string{llm.Fastest, models.ByOpenRouter, llm.Cheapest} {
-		rebuilds = 0
+		u.carriedWith = nil
 		u.setRoute(r)
 		b, err := os.ReadFile(path)
 		if err != nil {
@@ -41,8 +38,8 @@ func TestARouteChosenIsSavedAndApplied(t *testing.T) {
 		if _, ok := got["floor_pricing"]; ok {
 			t.Errorf("the replaced switch is still written: %s", b)
 		}
-		if rebuilds == 0 {
-			t.Errorf("choosing %s did not rebuild the flow configuration", r)
+		if u.carriedWith == nil {
+			t.Errorf("choosing %s did not ask the service what the next task is carried with", r)
 		}
 	}
 }

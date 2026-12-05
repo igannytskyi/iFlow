@@ -282,6 +282,14 @@ func (c *Client) Framework(ctx context.Context, project string) (protocol.Framew
 	return st, err
 }
 
+// Choice is what a run started now would be carried with, as the
+// person's settings make it.
+func (c *Client) Choice(ctx context.Context) (protocol.Choice, error) {
+	var ch protocol.Choice
+	err := c.conn.Call(ctx, protocol.Chosen, nil, &ch)
+	return ch, err
+}
+
 // Verify runs the framework's own arbiters against project, and returns
 // when they have; an error says they could not be run or failed.
 func (c *Client) Verify(ctx context.Context, project string) error {

@@ -7,7 +7,6 @@ import (
 	"runtime"
 
 	"github.com/igannytskyi/iflow"
-	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/method"
 	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/screen/ui"
@@ -29,10 +28,8 @@ func (app *App) Desk(ctx context.Context, projects []string) int {
 			examples = append(examples, filepath.Join(gate.Home(), "examples", e.Name()))
 		}
 	}
-	cfg, problems := app.FlowConfig()
 	err = ui.Run(ctx, ui.Options{Model: model, Parallel: runtime.GOMAXPROCS(0),
-		Projects: projects, Examples: examples, Flow: &cfg, ModelsProblem: problems,
-		Rebuild: func() (flow.Config, string) { return app.FlowConfig() },
+		Projects: projects, Examples: examples,
 		// The window is a screen of the service like any other: its runs go
 		// on when it closes, and a terminal sees them as it does.
 		Connect: func(changed func(string)) (*service.Client, error) {

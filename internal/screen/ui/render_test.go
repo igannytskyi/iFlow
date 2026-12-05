@@ -100,7 +100,7 @@ func testUIServed(t *testing.T, cfg *flow.Config, projects ...string) (*UI, stri
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	s := &settings{Widths: map[string]float32{}, path: filepath.Join(t.TempDir(), "desk.json")}
-	o := Options{Model: m, Parallel: 2, Projects: projects, Flow: cfg}
+	o := Options{Model: m, Parallel: 2, Projects: projects}
 	carried := flow.Config{Estate: est, Gate: gate.New(est), Person: "a test"}
 	if cfg != nil {
 		carried = *cfg
@@ -116,7 +116,7 @@ func testUIServed(t *testing.T, cfg *flow.Config, projects ...string) (*UI, stri
 		t.Fatal(err)
 	}
 	go func() {
-		_ = service.New(ctx, service.Config{Maker: service.FlowMaker{Config: func() flow.Config { return carried }}, Gate: gate.New(est), Estate: est, Person: "a test",
+		_ = service.New(ctx, service.Config{Maker: service.FlowMaker{Config: func() (flow.Config, string) { return carried, "" }}, Gate: gate.New(est), Estate: est, Person: "a test",
 			Model: func() llm.Model { return carried.Model }}).Serve(ctx, l)
 	}()
 	o.Connect = func(changed func(string)) (*service.Client, error) {

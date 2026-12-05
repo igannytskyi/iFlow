@@ -23,12 +23,6 @@ var engine = []string{"flow", "agent/harness", "agent/chat", "method/gate", "est
 // screens are the packages a person looks at.
 var screens = []string{"screen/ui", "screen/tui"}
 
-// reached is what a screen imports of the engine today: each is to go, by
-// the screen asking the service instead. The list only shrinks.
-var reached = map[string][]string{
-	"screen/ui": {"flow"},
-}
-
 const module = gate.Module
 
 // levels reads the table of levels from docs/code.md: each package's level.
@@ -157,9 +151,8 @@ func TestScreensDoNotReachTheEngine(t *testing.T) {
 				got = append(got, imp)
 			}
 		}
-		slices.Sort(got)
-		if want := reached[screen]; !slices.Equal(got, want) {
-			t.Errorf("%s imports of the engine %v, known %v: a screen asks the service; when one goes, take it from reached", screen, got, want)
+		if len(got) > 0 {
+			t.Errorf("%s imports the engine %v: a screen asks the service", screen, got)
 		}
 	}
 }

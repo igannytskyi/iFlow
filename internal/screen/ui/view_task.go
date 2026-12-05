@@ -77,9 +77,7 @@ func (u *UI) composer(p *project) W {
 		hint := "What should change in " + p.name + "? Enter runs it."
 		label := "Run"
 		switch {
-		case u.flowConfig == nil:
-			hint = "No model is configured, so nothing can be asked or run from here."
-		case u.client == nil && !chatting:
+		case u.client == nil:
 			hint = errNoService(u.serviceErr).Error()
 		case p.failed.Load() != nil && !chatting && !busy:
 			hint = *p.failed.Load()

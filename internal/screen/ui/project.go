@@ -310,7 +310,7 @@ func (p *project) state() string {
 // start has the service carry a task along the path, and shows its run.
 func (u *UI) start(p *project, statement string) {
 	statement = strings.TrimSpace(statement)
-	if statement == "" || u.flowConfig == nil || p.running() {
+	if statement == "" || u.client == nil || p.running() {
 		return
 	}
 	settles := p.settles

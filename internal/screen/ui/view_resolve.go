@@ -135,9 +135,6 @@ func (u *UI) resolveForm(p *project, c *workspace.Change, ref string) W {
 // shows its run; an escalation it was opened for closes when every
 // criterion is met again.
 func (u *UI) reopen(p *project, c *workspace.Change, from int, notes, ref string) error {
-	if u.flowConfig == nil {
-		return errNoModel
-	}
 	if p.running() {
 		return errBusy
 	}
@@ -149,8 +146,7 @@ func (u *UI) reopen(p *project, c *workspace.Change, from int, notes, ref string
 func keyFocus(tag any) key.FocusCmd { return key.FocusCmd{Tag: tag} }
 
 var (
-	errNoModel = errors.New("no model is configured, so nothing can be carried from here")
-	errBusy    = errors.New("a task is running in this project; wait for it to end, or stop it, first")
+	errBusy = errors.New("a task is running in this project; wait for it to end, or stop it, first")
 )
 
 // lifecycle is, under a task that stopped, the other ways on: carried again
@@ -158,9 +154,6 @@ var (
 // intent; and what stopped a stop or a resume, if anything did.
 // resume carries a stopped task on from where it stopped, and shows its run.
 func (u *UI) resume(p *project, c *workspace.Change) error {
-	if u.flowConfig == nil {
-		return errNoModel
-	}
 	if p.running() {
 		return errBusy
 	}
