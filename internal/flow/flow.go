@@ -19,7 +19,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/igannytskyi/iflow/internal/agent/harness"
@@ -445,12 +444,12 @@ func (r *Run) Start(ctx context.Context) error {
 		dir := r.dir
 		r.mu.Unlock()
 		if dir != "" {
-			_ = os.Remove(filepath.Join(dir, RunningFile))
+			_ = os.Remove(filepath.Join(dir, artifact.RunningFile))
 		}
 		r.changed()
 	}()
 	if r.from > 0 {
-		_ = os.WriteFile(filepath.Join(r.dir, RunningFile), []byte(fmt.Sprint(os.Getpid())), 0o644)
+		_ = os.WriteFile(filepath.Join(r.dir, artifact.RunningFile), []byte(fmt.Sprint(os.Getpid())), 0o644)
 	}
 	areas := []func(context.Context) error{r.intent, r.plan, r.admit, r.execute, r.assure, r.land}
 	for i := 0; i < len(areas); i++ {
@@ -529,7 +528,7 @@ const StopFile = ".stop"
 // a second, between steps, and its record says who stopped it. Resume
 // carries it on from there.
 func Stop(dir, person string) error {
-	if !Running(dir) {
+	if !artifact.Running(dir) {
 		return errors.New("nothing is carrying the change now")
 	}
 	return os.WriteFile(filepath.Join(dir, StopFile), []byte(person), 0o644)
@@ -632,25 +631,6 @@ func (r *Run) watchStop(ctx context.Context, cancel context.CancelFunc) {
 		cancel()
 		return
 	}
-}
-
-// RunningFile marks a change a run is carrying now, wherever that run was
-// started — the workbench, a terminal, another window — with its process:
-// what is in it is not a stopped task but one at work.
-const RunningFile = ".running"
-
-// Running reports whether a live process is carrying the change in dir.
-func Running(dir string) bool {
-	b, err := os.ReadFile(filepath.Join(dir, RunningFile))
-	if err != nil {
-		return false
-	}
-	var pid int
-	if _, err := fmt.Sscan(string(b), &pid); err != nil || pid <= 0 {
-		return false
-	}
-	p, err := os.FindProcess(pid)
-	return err == nil && p.Signal(syscall.Signal(0)) == nil
 }
 
 func today() string { return time.Now().Format("2006-01-02") }

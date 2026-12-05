@@ -87,8 +87,9 @@ func testUI(t *testing.T, cfg *flow.Config, projects ...string) *UI {
 	return u
 }
 
-// testUIServed is testUI, with the socket its service listens at: "" with
-// no service.
+// testUIServed is testUI, with the socket its service listens at. Every
+// window speaks to a service, as the person's does; with no cfg the
+// service has nothing to carry runs with.
 func testUIServed(t *testing.T, cfg *flow.Config, projects ...string) (*UI, string) {
 	t.Helper()
 	m, err := method.Load(iflow.Texts)
@@ -100,26 +101,25 @@ func testUIServed(t *testing.T, cfg *flow.Config, projects ...string) (*UI, stri
 	t.Cleanup(cancel)
 	s := &settings{Widths: map[string]float32{}, path: filepath.Join(t.TempDir(), "desk.json")}
 	o := Options{Model: m, Gate: gate.New(est), Parallel: 2, Projects: projects, Flow: cfg}
-	socket := ""
+	carried := flow.Config{Estate: est, Gate: gate.New(est), Person: "a test"}
 	if cfg != nil {
-		// The runs are carried by a service of the test's own, as the
-		// window's are by the person's.
-		dir, err := os.MkdirTemp("/tmp", "iflow-")
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { os.RemoveAll(dir) })
-		socket = filepath.Join(dir, "s.sock")
-		l, err := service.Listen(ctx, socket)
-		if err != nil {
-			t.Fatal(err)
-		}
-		go func() {
-			_ = service.New(ctx, service.Config{Maker: service.FlowMaker{Config: func() flow.Config { return *cfg }}, Person: "a test"}).Serve(ctx, l)
-		}()
-		o.Connect = func(changed func(string)) (*service.Client, error) {
-			return service.Dial(ctx, socket, "a test", changed)
-		}
+		carried = *cfg
+	}
+	dir, err := os.MkdirTemp("/tmp", "iflow-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "s.sock")
+	l, err := service.Listen(ctx, socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		_ = service.New(ctx, service.Config{Maker: service.FlowMaker{Config: func() flow.Config { return carried }}, Person: "a test"}).Serve(ctx, l)
+	}()
+	o.Connect = func(changed func(string)) (*service.Client, error) {
+		return service.Dial(ctx, socket, "a test", changed)
 	}
 	u := newUI(ctx, o, s)
 	u.post = func(context.Context, string, string, string) error { return nil } // a test posts nothing to the desktop

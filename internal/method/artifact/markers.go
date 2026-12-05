@@ -1,0 +1,34 @@
+package artifact
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"syscall"
+)
+
+// RunningFile marks a change a run is carrying now, wherever that run was
+// started — the workbench, a terminal, another window — with its process:
+// what is in it is not a stopped task but one at work.
+const RunningFile = ".running"
+
+// Running reports whether a live process is carrying the change in dir.
+func Running(dir string) bool {
+	b, err := os.ReadFile(filepath.Join(dir, RunningFile))
+	if err != nil {
+		return false
+	}
+	var pid int
+	if _, err := fmt.Sscan(string(b), &pid); err != nil || pid <= 0 {
+		return false
+	}
+	p, err := os.FindProcess(pid)
+	return err == nil && p.Signal(syscall.Signal(0)) == nil
+}
+
+// DecisionsFile is where a project keeps, in its changes folder, what its
+// person decided — answers to what reviewers asked, reasons a
+// specification was sent back — so that no later author asks again what
+// was settled once. Area 10: knowledge kept because something could have
+// shown it wrong, and nothing has yet.
+const DecisionsFile = "decisions.md"

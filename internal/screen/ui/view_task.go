@@ -7,7 +7,6 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
-	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
 	"github.com/igannytskyi/iflow/internal/service"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
@@ -248,7 +247,11 @@ func (u *UI) taskControls(gtx C, p *project, s shown) []W {
 				return
 			}
 			if c != nil {
-				if err := flow.Stop(c.Change.Dir, u.person()); err != nil {
+				svc, err := u.service()
+				if err == nil {
+					err = svc.Halt(u.ctx, c.Change.Dir)
+				}
+				if err != nil {
 					p.resolveErr = err.Error()
 				}
 			}

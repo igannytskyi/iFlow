@@ -107,19 +107,13 @@ func shelter(changes string) error {
 	return nil
 }
 
-// DecisionsFile is where a project keeps what its person decided — answers to
-// what reviewers asked, reasons a specification was sent back — so that no
-// later author asks again what was settled once. Area 10: knowledge kept
-// because something could have shown it wrong, and nothing has yet.
-const DecisionsFile = "decisions.md"
-
 // decide keeps one decision of the person's, appended, never rewritten.
 func decide(repo, change, decision string) error {
 	dir := filepath.Join(repo, "changes")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	p := filepath.Join(dir, DecisionsFile)
+	p := filepath.Join(dir, artifact.DecisionsFile)
 	if !fileExists(p) {
 		head := "# Decisions\n\nWhat the person who asks for changes here has decided, newest last. Every author of a specification is handed it.\n\n"
 		if err := os.WriteFile(p, []byte(head), 0o644); err != nil {
@@ -138,7 +132,7 @@ func decide(repo, change, decision string) error {
 // decisions is what the person has decided before, the newest that fit in
 // budget tokens.
 func decisions(repo string, budget int) string {
-	b, err := os.ReadFile(filepath.Join(repo, "changes", DecisionsFile))
+	b, err := os.ReadFile(filepath.Join(repo, "changes", artifact.DecisionsFile))
 	if err != nil {
 		return ""
 	}

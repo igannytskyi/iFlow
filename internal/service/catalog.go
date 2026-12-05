@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/method"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/method/gate"
@@ -48,7 +47,7 @@ func changeOf(dir string) (protocol.Change, bool) {
 	}
 	_, closed := gate.Closed(c)
 	switch {
-	case flow.Running(dir):
+	case artifact.Running(dir):
 		out.State = protocol.Carried
 	case closed:
 		out.State = protocol.Closed

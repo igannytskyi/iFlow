@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"gioui.org/widget"
-	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/method/ledger"
@@ -79,11 +78,13 @@ type project struct {
 	openedFor string
 	// handedView is what one agent was handed, open in the panel beside the
 	// task: a path inside the change's folder.
-	handedView  string
-	open        map[string]bool // units whose every step is shown
-	task        widget.Editor
-	describing  atomic.Bool
-	describeErr string
+	handedView string
+	open       map[string]bool // units whose every step is shown
+	task       widget.Editor
+	describing atomic.Bool
+	// describeErr is why the specification could not be written, told from
+	// the goroutine that asked.
+	describeErr atomic.Pointer[string]
 	// editing is the change whose description is open for its person to
 	// change, docEdit the text, editLoaded the file it was read from.
 	editing, editLoaded string
@@ -190,7 +191,7 @@ func (u *UI) watch(p *project) {
 						fmt.Fprintf(&sig, "%s/%s:%d:%d;", d, e.Name(), info.Size(), info.ModTime().UnixNano())
 					}
 				}
-				if flow.Running(d) {
+				if artifact.Running(d) {
 					running[d] = true
 				}
 			}
@@ -485,7 +486,11 @@ func (p *project) show(sel string, c *workspace.Change) {
 // and why — appended to its record, never deleting anything — and reads
 // the project again.
 func (u *UI) close(p *project, c *workspace.Change, why string) error {
-	if err := flow.Close(c.Change.Dir, u.person(), why); err != nil {
+	svc, err := u.service()
+	if err != nil {
+		return err
+	}
+	if err := svc.CloseChange(u.ctx, c.Change.Dir, why); err != nil {
 		return err
 	}
 	if p.run != nil {

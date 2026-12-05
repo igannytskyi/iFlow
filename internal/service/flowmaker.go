@@ -64,6 +64,12 @@ func (m FlowMaker) Reopen(dir string, from int, notes string, settles []string, 
 	return r, nil
 }
 
+// Describe writes the whole specification of a change carried before one
+// was, with the author the settings choose now.
+func (m FlowMaker) Describe(ctx context.Context, dir string) error {
+	return flow.Describe(ctx, m.Config(), projectOf(dir), dir)
+}
+
 var _ Maker = FlowMaker{}
 
 // projectOf is the estate a change's folder belongs to: <estate>/changes/<slug>.

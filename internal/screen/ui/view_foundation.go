@@ -8,8 +8,6 @@ import (
 
 	"gioui.org/layout"
 	"gioui.org/unit"
-
-	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 )
 
@@ -138,7 +136,7 @@ func (u *UI) foundationDetail(p *project, n int) []W {
 			table([]string{"Model", "Spent", "Read", "Written"}, ms, []int{260, 80, 90, 0}))
 	case 10:
 		var decisions [][]string
-		for _, l := range u.lines(filepath.Join(p.path, "changes", flow.DecisionsFile)) {
+		for _, l := range u.lines(filepath.Join(p.path, "changes", artifact.DecisionsFile)) {
 			if strings.HasPrefix(l, "- ") {
 				decisions = append(decisions, []string{strings.TrimPrefix(l, "- ")})
 			}

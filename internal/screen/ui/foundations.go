@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/igannytskyi/iflow/internal/estate"
-	"github.com/igannytskyi/iflow/internal/flow"
+	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
 )
 
@@ -184,7 +184,7 @@ func keys(m map[string]bool) []string { return sortedStrings(m) }
 // decisionsKept is how many of the person's decisions the project keeps for
 // every later author.
 func decisionsKept(root string) int {
-	b, err := os.ReadFile(filepath.Join(root, "changes", flow.DecisionsFile))
+	b, err := os.ReadFile(filepath.Join(root, "changes", artifact.DecisionsFile))
 	if err != nil {
 		return 0
 	}
