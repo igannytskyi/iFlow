@@ -113,7 +113,7 @@ The index is disposable; the corrections are not. Being wrong is not detectable 
 
 ## The standard the framework's own code is held to
 
-iFlow is a framework, built to the best practices of Go — its idioms, its patterns, sound algorithms — and every change to it is measured against that, not against whether it works today.
+iFlow is a framework, built to the best practices of Go — its idioms, its patterns, sound algorithms — and every change to it is measured against that, not against whether it works today. [`docs/code.md`](docs/code.md) says what that means here: where a package goes and what it may import, names, errors, and how tests are written. Read it before changing the code.
 
 **Everything that crosses between areas, units and agents is typed data in the model.** A role, a contract, a dependency, an outcome is a field with a type, a schema and a validation — never a convention in prose, a prefix in a title, a marker in a prompt, or a regular expression run over what an agent wrote. Where something is inferred from text today, that is a defect to remove, not a pattern to repeat.
 
