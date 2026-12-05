@@ -336,8 +336,8 @@ func (r *Run) intent(ctx context.Context) error {
 		_ = r.record("specification", r.id("SPEC"), "sent back by "+r.cfg.Person+": "+got.ground)
 		_ = decide(r.repo, r.slug, got.ground)
 		r.say(1, r.id("SPEC"), "%s sent the specification back: %s", r.cfg.Person, got.ground)
-		if sent+1 >= personRounds {
-			return r.fail(1, "the specification was sent back %d times; the last time: %s", personRounds, got.ground)
+		if rounds := r.cfg.Bounds.Flow.Filled().PersonRounds; sent+1 >= rounds {
+			return r.fail(1, "the specification was sent back %d times; the last time: %s", rounds, got.ground)
 		}
 		r.set(1, Working)
 		spec := r.specText()
@@ -346,10 +346,6 @@ func (r *Run) intent(ctx context.Context) error {
 			"\n\nWrite the specification again, whole, as the person says. Where they answered an open question, the answer is decided: take it out of the open questions and build on it."
 	}
 }
-
-// personRounds is how many times a person may send a specification back
-// before the task stops.
-const personRounds = 5
 
 // specified is a specification an author wrote and reviewers read: drafts
 // until one is readable and passes the gate, then reviews, each sending it
@@ -419,7 +415,7 @@ func (r *Run) drafted(ctx context.Context, prompt, feedback string, from *draft)
 		}
 		began := time.Now()
 		kept, handed := r.handed("author", r.authorSystem(), prompt+feedback+note)
-		answer, u, turns, err := r.study(llm.Within(ctx, "author"), 1, r.cfg.Model, r.authorSystem(), prompt+feedback+note, &d, nil, mending(afterReview, base != nil))
+		answer, u, turns, err := r.study(llm.Within(ctx, "author"), 1, r.cfg.Model, r.authorSystem(), prompt+feedback+note, &d, nil, r.mending(afterReview, base != nil))
 		r.spend(u)
 		r.cost(artifact.Cost{Area: 1, What: attempted("the specification", afterReview, attempt),
 			Actor: r.cfg.Model.Name(), Turns: turns, Handed: handed, Kept: kept}, u, time.Since(began))

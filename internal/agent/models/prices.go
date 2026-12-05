@@ -11,19 +11,17 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // What a model offered through OpenRouter costs is read from OpenRouter's
 // catalogue, not written here: prices move, and one written down goes out
 // of date unseen. The catalogue is read when the settings are opened, at
-// most once in pricesFresh, and kept beside models.json, so that without
+// most once in the bounds' PricesFresh, and kept beside models.json, so that without
 // the network the last price known is shown, with the day it was read.
 // What a run spent is another thing: each answer says its own cost, and
 // that is what every record keeps.
-
-// pricesFresh is how long a catalogue read stays new enough not to be read
-// again.
-const pricesFresh = 10 * time.Minute
 
 // catalogueURL is where OpenRouter lists its models with their prices; it
 // asks for no key.
@@ -87,18 +85,20 @@ func PriceOf(spec string) string {
 }
 
 // RefreshPrices reads OpenRouter's catalogue again, unless it was asked
-// for within pricesFresh or is being read; then done is called, from the
-// goroutine that read it, if the prices changed. It returns at once.
-func RefreshPrices(done func()) {
+// for within the bounds' PricesFresh or is being read; then done is called,
+// from the goroutine that read it, if the prices changed. It returns at
+// once.
+func RefreshPrices(bounds tuning.Models, done func()) {
+	b := bounds.Filled()
 	prices.Lock()
-	if prices.reading || time.Since(prices.tried) < pricesFresh {
+	if prices.reading || time.Since(prices.tried) < b.PricesFresh.D() {
 		prices.Unlock()
 		return
 	}
 	prices.reading, prices.tried = true, time.Now()
 	prices.Unlock()
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), b.PricesTime.D())
 		defer cancel()
 		list, err := readCatalogue(ctx)
 		prices.Lock()

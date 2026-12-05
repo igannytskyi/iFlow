@@ -4,6 +4,7 @@
 package models
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/atomicfile"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // Config is which model does each piece of work, kept in the user's
@@ -51,6 +53,14 @@ type Config struct {
 	// not set — what changes and how it is judged — or "full", the product
 	// requirements, design and request for comments together.
 	Spec string `json:"spec,omitempty"`
+	// Fallback is the Claude Code model that takes a role whose own model
+	// cannot be had — no key, an unknown provider — and the units when
+	// IFLOW_EXECUTOR=agent hands them to Claude Code's agent; FallbackModel
+	// says it where it is not set.
+	Fallback string `json:"fallback,omitempty"`
+	// Tuning is every bound the work is held to that the person changed;
+	// the rest are their defaults.
+	Tuning tuning.Set `json:"tuning,omitzero"`
 }
 
 // Roles is one value for each kind of work.
@@ -119,6 +129,10 @@ func Default() Config {
 	}
 }
 
+// FallbackModel is the Claude Code model that takes a role whose own
+// model cannot be had: what Fallback says, or Sonnet.
+func (m Config) FallbackModel() string { return cmp.Or(m.Fallback, "sonnet") }
+
 // ByOpenRouter is the route that leaves the provider to OpenRouter.
 const ByOpenRouter = "openrouter"
 
@@ -181,35 +195,29 @@ func (m Config) Model(spec, effort string) (llm.Model, error) {
 	if !ok {
 		return nil, fmt.Errorf("%q names provider %q, which %s does not describe", spec, provider, File())
 	}
-	key, err := p.key()
+	key, err := p.key(m.Tuning.Models.Filled().KeyHeld.D())
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", provider, err)
 	}
 	return llm.OpenAI{BaseURL: p.Base, Key: key, Model: name, Provider: provider, Effort: effort,
-		Price: p.Prices[name], Route: m.route()}, nil
+		Price: p.Prices[name], Route: m.route(), Bounds: m.Tuning.Models}, nil
 }
 
-// key is the provider's key, from the environment or the keychain.
-func (p Provider) key() (string, error) {
+// key is the provider's key, from the environment or the keychain, where
+// one found within held is used again.
+func (p Provider) key(held time.Duration) (string, error) {
 	if p.KeyEnv != "" {
 		if k := strings.TrimSpace(os.Getenv(p.KeyEnv)); k != "" {
 			return k, nil
 		}
 	}
 	if p.Keychain != "" {
-		if k := fromKeychain(p.Keychain); k != "" {
+		if k := fromKeychain(p.Keychain, held); k != "" {
 			return k, nil
 		}
 	}
 	return "", fmt.Errorf("no key: set %s, or put it in the keychain as %s", p.KeyEnv, p.Keychain)
 }
-
-// keyHeld is how long a key found in the keychain is used without asking
-// it again: every role of a run, and every run started within it, would
-// otherwise start a process each to ask. A key put in the keychain is seen
-// at once, since a key not found is not remembered; one replaced there is
-// used from when this runs out.
-const keyHeld = time.Minute
 
 // heldKey is a key the keychain gave, and when.
 type heldKey struct {
@@ -219,9 +227,13 @@ type heldKey struct {
 
 var keychain sync.Map // service → heldKey
 
-// fromKeychain is the key kept in the keychain under service, or "".
-func fromKeychain(service string) string {
-	if h, ok := keychain.Load(service); ok && time.Since(h.(heldKey).at) < keyHeld {
+// fromKeychain is the key kept in the keychain under service, or "". A key
+// found within held is used without asking again: every role of a run, and
+// every run started within it, would otherwise start a process each to ask.
+// A key put in the keychain is seen at once, since a key not found is not
+// remembered; one replaced there is used from when held runs out.
+func fromKeychain(service string, held time.Duration) string {
+	if h, ok := keychain.Load(service); ok && time.Since(h.(heldKey).at) < held {
 		return h.(heldKey).key
 	}
 	out, err := exec.Command("security", "find-generic-password", "-s", service, "-w").Output()

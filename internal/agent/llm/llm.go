@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // Usage is what one answer, or one run, cost: which model, the tokens it
@@ -169,11 +171,14 @@ type OpenAI struct {
 	// Price is what a million tokens cost, for a server that does not say
 	// what an answer cost; zero where it is free or says so itself.
 	Price Price
-	// MaxTokens bounds an answer, thinking included; 32000 when zero. A
-	// server's own default is often far less, and an answer cut there ends
-	// in the middle of its JSON.
+	// MaxTokens bounds an answer, thinking included; the bounds' when
+	// zero. A server's own default is often far less, and an answer cut
+	// there ends in the middle of its JSON.
 	MaxTokens int
 	Client    *http.Client
+	// Bounds are how often a request is sent again, how long it is waited
+	// for, and how long an answer may be; their defaults where zero.
+	Bounds tuning.Models
 
 	// Route is which provider OpenRouter serves the model from: Cheapest,
 	// Fastest, or, empty, whichever OpenRouter decides.
@@ -401,7 +406,7 @@ func (o OpenAI) body(msgs []Message, tools []Tool, format map[string]any, stream
 	if suffix := routes[o.Route]; suffix != "" && o.openRouter() && !strings.Contains(o.Model, ":") {
 		name += suffix
 	}
-	req := map[string]any{"model": name, "messages": msgs, "max_tokens": cmp.Or(o.MaxTokens, 32000)}
+	req := map[string]any{"model": name, "messages": msgs, "max_tokens": cmp.Or(o.MaxTokens, o.Bounds.Filled().MaxTokens)}
 	if format != nil {
 		req["response_format"] = format
 	}
@@ -435,15 +440,12 @@ func (o OpenAI) body(msgs []Message, tools []Tool, format map[string]any, stream
 	return json.Marshal(req)
 }
 
-// retries is how many times a request a server turned away for now — too
-// many requests, overloaded, a gateway that timed out — is sent again.
-const retries = 5
-
 // post sends a request, again after a pause where the server says to try
 // later, and returns the body of the answer. An answer cut off while it is
 // read — the server closing the connection under it — is asked for again:
 // nothing of it was handed on.
 func (o OpenAI) post(ctx context.Context, body []byte) ([]byte, error) {
+	b := o.Bounds.Filled()
 	for attempt := 0; ; attempt++ {
 		resp, err := o.send(ctx, body)
 		if err != nil {
@@ -454,18 +456,21 @@ func (o OpenAI) post(ctx context.Context, body []byte) ([]byte, error) {
 		if err == nil {
 			return raw, nil
 		}
-		if ctx.Err() != nil || attempt >= retries || wait(ctx, backoff(attempt, "")) != nil {
+		if ctx.Err() != nil || attempt >= b.Retries || wait(ctx, backoff(attempt, "", b.Backoff.D())) != nil {
 			return nil, fmt.Errorf("model: %s: the answer was cut off: %w", o.BaseURL, err)
 		}
 	}
 }
 
 // send sends a request, again after a pause where the server says to try
-// later, and returns the answer whose body is still to be read.
+// later, and returns the answer whose body is still to be read. A request
+// a server turned away for now — too many requests, overloaded, a gateway
+// that timed out — is sent again, as often as the bounds say.
 func (o OpenAI) send(ctx context.Context, body []byte) (*http.Response, error) {
+	b := o.Bounds.Filled()
 	client := o.Client
 	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Minute}
+		client = &http.Client{Timeout: b.Timeout.D()}
 	}
 	for attempt := 0; ; attempt++ {
 		hr, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(o.BaseURL, "/")+"/chat/completions", bytes.NewReader(body))
@@ -478,8 +483,8 @@ func (o OpenAI) send(ctx context.Context, body []byte) (*http.Response, error) {
 		}
 		resp, err := client.Do(hr)
 		if err != nil {
-			if ctx.Err() == nil && attempt < retries {
-				if wait(ctx, backoff(attempt, "")) == nil {
+			if ctx.Err() == nil && attempt < b.Retries {
+				if wait(ctx, backoff(attempt, "", b.Backoff.D())) == nil {
 					continue
 				}
 			}
@@ -490,8 +495,8 @@ func (o OpenAI) send(ctx context.Context, body []byte) (*http.Response, error) {
 		}
 		raw, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
-		if again(resp.StatusCode) && attempt < retries {
-			if wait(ctx, backoff(attempt, resp.Header.Get("Retry-After"))) == nil {
+		if again(resp.StatusCode) && attempt < b.Retries {
+			if wait(ctx, backoff(attempt, resp.Header.Get("Retry-After"), b.Backoff.D())) == nil {
 				continue
 			}
 		}
@@ -509,12 +514,12 @@ func again(status int) bool {
 }
 
 // backoff is how long to wait before an attempt: what the server asked,
-// or two, four, eight… seconds, never more than a minute.
-func backoff(attempt int, retryAfter string) time.Duration {
+// or two, four, eight… seconds, never more than longest.
+func backoff(attempt int, retryAfter string, longest time.Duration) time.Duration {
 	if s, err := strconv.Atoi(strings.TrimSpace(retryAfter)); err == nil && s > 0 {
-		return min(time.Duration(s)*time.Second, time.Minute)
+		return min(time.Duration(s)*time.Second, longest)
 	}
-	return min(time.Duration(2<<attempt)*time.Second, time.Minute)
+	return min(time.Duration(2<<attempt)*time.Second, longest)
 }
 
 func wait(ctx context.Context, d time.Duration) error {

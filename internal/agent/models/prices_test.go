@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // resetPrices forgets what was read, for a test.
@@ -39,7 +41,7 @@ func TestPricesComeFromTheCatalogue(t *testing.T) {
 		t.Errorf("a price was shown before any was read: %q", got)
 	}
 	done := make(chan struct{})
-	RefreshPrices(func() { close(done) })
+	RefreshPrices(tuning.Models{}, func() { close(done) })
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
@@ -54,7 +56,7 @@ func TestPricesComeFromTheCatalogue(t *testing.T) {
 	if got := PriceOf("openrouter:x/broken"); got != "" {
 		t.Errorf("an unreadable price shown as %q", got)
 	}
-	RefreshPrices(nil)
+	RefreshPrices(tuning.Models{}, nil)
 	if n := asked.Load(); n != 1 {
 		t.Errorf("the catalogue was asked %d times while fresh", n)
 	}

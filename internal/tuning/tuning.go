@@ -1,0 +1,325 @@
+// Package tuning is every bound the work is held to that a person may
+// change: how far an agent reads, how long it may go without progress, how
+// much a conversation holds, how often a model is asked again. It is data,
+// kept with the person's settings; a zero field is the default, so that a
+// settings file holds only what the person changed, and a default that
+// moves in a later build reaches everyone who did not.
+package tuning
+
+import (
+	"fmt"
+	"time"
+)
+
+// Set is every bound, by who is held to it.
+type Set struct {
+	Agent   Agent   `json:"agent,omitzero"`
+	Chat    Chat    `json:"chat,omitzero"`
+	Flow    Flow    `json:"flow,omitzero"`
+	Models  Models  `json:"models,omitzero"`
+	Screen  Screen  `json:"screen,omitzero"`
+	Service Service `json:"service,omitzero"`
+}
+
+// Filled is s with every zero field its default.
+func (s Set) Filled() Set {
+	return Set{Agent: s.Agent.Filled(), Chat: s.Chat.Filled(), Flow: s.Flow.Filled(), Models: s.Models.Filled(), Screen: s.Screen.Filled(), Service: s.Service.Filled()}
+}
+
+// Agent bounds an agent that carries a unit, or studies the code for a
+// decision.
+type Agent struct {
+	// Attempts is how many one-shot answers a unit gets before its agent.
+	Attempts int `json:"attempts,omitempty"`
+	// MaxSteps bounds an agent's turns where no budget bounds its
+	// spending: a model that costs nothing.
+	MaxSteps int `json:"max_steps,omitempty"`
+	// StallTime is how long an agent may work without changing a file;
+	// it is told at half of it.
+	StallTime Duration `json:"stall_time,omitzero"`
+	// StallShare is how much of its budget an agent may spend without
+	// changing a file; it is told at half of it.
+	StallShare float64 `json:"stall_share,omitempty"`
+	// IdleNudge and IdleStop are how many turns an unpaid agent may ask
+	// again what it asked before it is told, and stopped; ReadNudge and
+	// ReadStop, how many it may take without a change.
+	IdleNudge int `json:"idle_nudge,omitempty"`
+	IdleStop  int `json:"idle_stop,omitempty"`
+	ReadNudge int `json:"read_nudge,omitempty"`
+	ReadStop  int `json:"read_stop,omitempty"`
+	// Repeats is how many times an agent may make the same call in a row,
+	// or say it is done while its check fails, before it is stopped.
+	Repeats int `json:"repeats,omitempty"`
+	// TurnTokens bounds what one turn holds of the unit and the
+	// conversation; past it the oldest tool answers are cut, all but the
+	// KeepWhole latest messages.
+	TurnTokens int `json:"turn_tokens,omitempty"`
+	KeepWhole  int `json:"keep_whole,omitempty"`
+	// YoursTokens bounds the files a unit changes, shown whole in every
+	// turn; past it a file is shown by its outline.
+	YoursTokens int `json:"yours_tokens,omitempty"`
+	// StudySteps is how many tools a study calls at most when it is not
+	// told; MendSteps, when it mends what it wrote before.
+	StudySteps int `json:"study_steps,omitempty"`
+	MendSteps  int `json:"mend_steps,omitempty"`
+	// WholeLines is the longest file a read answers whole, and the most
+	// lines one read answers; SearchLines, the most a search answers;
+	// CheckLines, the longest output of a check kept whole.
+	WholeLines  int `json:"whole_lines,omitempty"`
+	SearchLines int `json:"search_lines,omitempty"`
+	CheckLines  int `json:"check_lines,omitempty"`
+	// RecentReads is how many steps back a read is still in the
+	// conversation, so that reading it again is answered by pointing at it.
+	RecentReads int `json:"recent_reads,omitempty"`
+	// CheckTime bounds one run of a unit's check by a one-shot answer.
+	CheckTime Duration `json:"check_time,omitzero"`
+	// CallRunes and AnswerRunes bound a tool's call and its answer as the
+	// trace keeps them; ReaderRunes, what a reader's answer may be.
+	CallRunes   int `json:"call_runes,omitempty"`
+	AnswerRunes int `json:"answer_runes,omitempty"`
+	ReaderRunes int `json:"reader_runes,omitempty"`
+}
+
+// Filled is a with every zero field its default.
+func (a Agent) Filled() Agent {
+	d := Default().Agent
+	return Agent{
+		Attempts:    or(a.Attempts, d.Attempts),
+		MaxSteps:    or(a.MaxSteps, d.MaxSteps),
+		StallTime:   or(a.StallTime, d.StallTime),
+		StallShare:  or(a.StallShare, d.StallShare),
+		IdleNudge:   or(a.IdleNudge, d.IdleNudge),
+		IdleStop:    or(a.IdleStop, d.IdleStop),
+		ReadNudge:   or(a.ReadNudge, d.ReadNudge),
+		ReadStop:    or(a.ReadStop, d.ReadStop),
+		Repeats:     or(a.Repeats, d.Repeats),
+		TurnTokens:  or(a.TurnTokens, d.TurnTokens),
+		KeepWhole:   or(a.KeepWhole, d.KeepWhole),
+		YoursTokens: or(a.YoursTokens, d.YoursTokens),
+		StudySteps:  or(a.StudySteps, d.StudySteps),
+		MendSteps:   or(a.MendSteps, d.MendSteps),
+		WholeLines:  or(a.WholeLines, d.WholeLines),
+		SearchLines: or(a.SearchLines, d.SearchLines),
+		CheckLines:  or(a.CheckLines, d.CheckLines),
+		RecentReads: or(a.RecentReads, d.RecentReads),
+		CheckTime:   or(a.CheckTime, d.CheckTime),
+		CallRunes:   or(a.CallRunes, d.CallRunes),
+		AnswerRunes: or(a.AnswerRunes, d.AnswerRunes),
+		ReaderRunes: or(a.ReaderRunes, d.ReaderRunes),
+	}
+}
+
+// Chat bounds what a conversation with the person holds.
+type Chat struct {
+	// HistoryRunes is how much of the conversation so far is sent again;
+	// LookRounds, how many tools it may call before it answers.
+	HistoryRunes int `json:"history_runes,omitempty"`
+	LookRounds   int `json:"look_rounds,omitempty"`
+	// AboutTask and AboutProject bound what it is handed of a task, or of
+	// the project, all its parts together; each part is bounded by its
+	// own field below.
+	AboutTask    int `json:"about_task,omitempty"`
+	AboutProject int `json:"about_project,omitempty"`
+	Spec         int `json:"spec_runes,omitempty"`
+	Plan         int `json:"plan_runes,omitempty"`
+	Unit         int `json:"unit_runes,omitempty"`
+	Record       int `json:"record_runes,omitempty"`
+	Trace        int `json:"trace_runes,omitempty"`
+	TraceLines   int `json:"trace_lines,omitempty"`
+	Document     int `json:"document_runes,omitempty"`
+	Decisions    int `json:"decisions_runes,omitempty"`
+	Tasks        int `json:"tasks_runes,omitempty"`
+	// Explain bounds how long an explanation of a task is waited for.
+	Explain Duration `json:"explain,omitzero"`
+}
+
+// Filled is c with every zero field its default.
+func (c Chat) Filled() Chat {
+	d := Default().Chat
+	return Chat{
+		HistoryRunes: or(c.HistoryRunes, d.HistoryRunes),
+		LookRounds:   or(c.LookRounds, d.LookRounds),
+		AboutTask:    or(c.AboutTask, d.AboutTask),
+		AboutProject: or(c.AboutProject, d.AboutProject),
+		Spec:         or(c.Spec, d.Spec),
+		Plan:         or(c.Plan, d.Plan),
+		Unit:         or(c.Unit, d.Unit),
+		Record:       or(c.Record, d.Record),
+		Trace:        or(c.Trace, d.Trace),
+		TraceLines:   or(c.TraceLines, d.TraceLines),
+		Document:     or(c.Document, d.Document),
+		Decisions:    or(c.Decisions, d.Decisions),
+		Tasks:        or(c.Tasks, d.Tasks),
+		Explain:      or(c.Explain, d.Explain),
+	}
+}
+
+// Flow bounds a change carried through the areas.
+type Flow struct {
+	// BudgetUSD is what one change may spend, all its models together,
+	// and ReviewRounds how often a specification and a plan are reviewed,
+	// where the person's settings name neither.
+	BudgetUSD    float64 `json:"budget_usd,omitempty"`
+	ReviewRounds int     `json:"review_rounds,omitempty"`
+	// PackTokens bounds what one agent is handed, and so how large a unit
+	// the planner may make.
+	PackTokens int `json:"pack_tokens,omitempty"`
+	// PersonRounds is how many times a person may send a specification
+	// back; Refusals, how many times a change the person did not affirm is
+	// carried again.
+	PersonRounds int `json:"person_rounds,omitempty"`
+	Refusals     int `json:"refusals,omitempty"`
+	// StudyShare is how much of a change's budget one decision may spend
+	// studying the code.
+	StudyShare float64 `json:"study_share,omitempty"`
+}
+
+// Filled is f with every zero field its default.
+func (f Flow) Filled() Flow {
+	d := Default().Flow
+	return Flow{
+		BudgetUSD:    or(f.BudgetUSD, d.BudgetUSD),
+		ReviewRounds: or(f.ReviewRounds, d.ReviewRounds),
+		PackTokens:   or(f.PackTokens, d.PackTokens),
+		PersonRounds: or(f.PersonRounds, d.PersonRounds),
+		Refusals:     or(f.Refusals, d.Refusals),
+		StudyShare:   or(f.StudyShare, d.StudyShare),
+	}
+}
+
+// Models bounds how a model is asked.
+type Models struct {
+	// Retries is how often a request that failed for a reason that passes
+	// is sent again; Backoff, the longest wait between two.
+	Retries int      `json:"retries,omitempty"`
+	Backoff Duration `json:"backoff,omitzero"`
+	// Timeout bounds one request; MaxTokens, one answer, where the role
+	// does not say.
+	Timeout   Duration `json:"timeout,omitzero"`
+	MaxTokens int      `json:"max_tokens,omitempty"`
+	// PricesFresh is how long the prices read from OpenRouter are trusted;
+	// PricesTime, how long they are waited for.
+	PricesFresh Duration `json:"prices_fresh,omitzero"`
+	PricesTime  Duration `json:"prices_time,omitzero"`
+	// KeyHeld is how long a key read from the keychain is held before it
+	// is read again.
+	KeyHeld Duration `json:"key_held,omitzero"`
+}
+
+// Filled is m with every zero field its default.
+func (m Models) Filled() Models {
+	d := Default().Models
+	return Models{
+		Retries:     or(m.Retries, d.Retries),
+		Backoff:     or(m.Backoff, d.Backoff),
+		Timeout:     or(m.Timeout, d.Timeout),
+		MaxTokens:   or(m.MaxTokens, d.MaxTokens),
+		PricesFresh: or(m.PricesFresh, d.PricesFresh),
+		PricesTime:  or(m.PricesTime, d.PricesTime),
+		KeyHeld:     or(m.KeyHeld, d.KeyHeld),
+	}
+}
+
+// Screen bounds what the window and the terminal wait for.
+type Screen struct {
+	// Notice bounds how long a notice to the system is waited for.
+	Notice Duration `json:"notice,omitzero"`
+	// Looked is how often the window looks at a project whose runs it
+	// was not told about; Relist, how often it asks the service for the
+	// runs; Redial, how long it waits before connecting again to a service
+	// that ended; Refresh, how often the terminal asks for the projects.
+	Looked  Duration `json:"looked,omitzero"`
+	Relist  Duration `json:"relist,omitzero"`
+	Redial  Duration `json:"redial,omitzero"`
+	Refresh Duration `json:"refresh,omitzero"`
+}
+
+// Filled is s with every zero field its default.
+func (s Screen) Filled() Screen {
+	d := Default().Screen
+	return Screen{Notice: or(s.Notice, d.Notice), Looked: or(s.Looked, d.Looked), Relist: or(s.Relist, d.Relist),
+		Redial: or(s.Redial, d.Redial), Refresh: or(s.Refresh, d.Refresh)}
+}
+
+// Service bounds how long a screen waits on the service's life.
+type Service struct {
+	// Start is how long a service just started is waited for to listen;
+	// End, how long one asked to end is waited for to keep its runs and
+	// go.
+	Start Duration `json:"start,omitzero"`
+	End   Duration `json:"end,omitzero"`
+}
+
+// Filled is s with every zero field its default.
+func (s Service) Filled() Service {
+	d := Default().Service
+	return Service{Start: or(s.Start, d.Start), End: or(s.End, d.End)}
+}
+
+// Default is every bound as it is where the person set none, and why each
+// is what it is.
+func Default() Set {
+	return Set{
+		Agent: Agent{
+			Attempts: 2,
+			// A cheap model buys many turns with a quarter of its budget —
+			// on 11-28 one spent fifty minutes and ten cents reading — and
+			// the person waits on time, not on cents; fifteen minutes is
+			// many times the turns a unit making progress takes between
+			// two changes, its checks among them.
+			MaxSteps: 80, StallTime: Duration(15 * time.Minute), StallShare: 0.25,
+			IdleNudge: 6, IdleStop: 12, ReadNudge: 30, ReadStop: 50, Repeats: 3,
+			// Frontier models hold near parity up to about 128k (MRCR v2,
+			// 2026); to be measured per model (backlog 82).
+			TurnTokens: 100_000, KeepWhole: 4, YoursTokens: 12_000,
+			StudySteps: 16, MendSteps: 4,
+			WholeLines: 250, SearchLines: 40, CheckLines: 120, RecentReads: 6,
+			CheckTime: Duration(5 * time.Minute),
+			CallRunes: 240, AnswerRunes: 2000, ReaderRunes: 12_000,
+		},
+		Chat: Chat{
+			HistoryRunes: 24_000, LookRounds: 12,
+			AboutTask: 40_000, AboutProject: 24_000,
+			Spec: 16_000, Plan: 8000, Unit: 2500, Record: 6000, Trace: 2000, TraceLines: 6,
+			Document: 6000, Decisions: 4000, Tasks: 8000,
+			Explain: Duration(2 * time.Minute),
+		},
+		Flow: Flow{BudgetUSD: 2, ReviewRounds: 1, PackTokens: 16_000, PersonRounds: 5, Refusals: 2, StudyShare: 0.15},
+		Models: Models{
+			Retries: 5, Backoff: Duration(time.Minute),
+			Timeout: Duration(10 * time.Minute), MaxTokens: 32_000,
+			PricesFresh: Duration(10 * time.Minute), PricesTime: Duration(20 * time.Second),
+			KeyHeld: Duration(time.Minute),
+		},
+		Screen: Screen{Notice: Duration(5 * time.Second), Looked: Duration(time.Second), Relist: Duration(3 * time.Second),
+			Redial: Duration(time.Second), Refresh: Duration(5 * time.Second)},
+		Service: Service{Start: Duration(5 * time.Second), End: Duration(90 * time.Second)},
+	}
+}
+
+// Duration is a time.Duration written as people write one: "15m", "2s".
+type Duration time.Duration
+
+// D is d as a time.Duration.
+func (d Duration) D() time.Duration { return time.Duration(d) }
+
+// MarshalText implements encoding.TextMarshaler.
+func (d Duration) MarshalText() ([]byte, error) { return []byte(time.Duration(d).String()), nil }
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (d *Duration) UnmarshalText(b []byte) error {
+	v, err := time.ParseDuration(string(b))
+	if err != nil {
+		return fmt.Errorf("a duration, as 15m or 2s: %w", err)
+	}
+	*d = Duration(v)
+	return nil
+}
+
+func or[T comparable](v, otherwise T) T {
+	var zero T
+	if v == zero {
+		return otherwise
+	}
+	return v
+}

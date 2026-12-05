@@ -24,6 +24,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // Run is a run the service carries; *flow.Run is one.
@@ -94,8 +95,15 @@ type Service struct {
 
 // New is a service made with cfg. Its runs end when ctx does.
 func New(ctx context.Context, cfg Config) *Service {
-	return &Service{maker: cfg.Maker, person: cfg.Person, projects: cfg.Projects, model: cfg.Model, gate: cfg.Gate, estate: cfg.Estate, ctx: ctx, runs: map[string]*entry{},
+	s := &Service{maker: cfg.Maker, person: cfg.Person, projects: cfg.Projects, model: cfg.Model, gate: cfg.Gate, estate: cfg.Estate, ctx: ctx, runs: map[string]*entry{},
 		since: time.Now(), keepFile: cfg.KeepFile}
+	s.talk.bounds = func() tuning.Set {
+		if s.maker == nil {
+			return tuning.Set{}
+		}
+		return s.maker.Choice().Tuning
+	}
+	return s
 }
 
 // entry is one run, and the screens watching it.

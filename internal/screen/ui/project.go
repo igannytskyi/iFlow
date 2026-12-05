@@ -192,7 +192,7 @@ func (u *UI) watch(p *project) {
 		}
 		// Once a second all the same: a run whose process died moves no
 		// file, and is seen to have stopped only by looking.
-		every := time.NewTicker(time.Second)
+		every := time.NewTicker(u.bounds().Screen.Looked.D())
 		defer every.Stop()
 		var last string
 		for {

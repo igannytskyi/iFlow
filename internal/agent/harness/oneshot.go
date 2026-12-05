@@ -13,6 +13,7 @@ import (
 
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/sandbox"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // Oneshot carries out a task the way the method wants every agent to work:
@@ -23,8 +24,10 @@ import (
 // wrote and what the check said — never a conversation.
 type Oneshot struct {
 	Model llm.Model
-	// Attempts is how many agents may try, three when zero.
+	// Attempts is how many agents may try; the bounds' when zero.
 	Attempts int
+	// Bounds are what its answers are held to; their defaults where zero.
+	Bounds tuning.Agent
 	// Stronger, where given, takes the last attempt when the ones before it
 	// failed the check: the cheap model does what it can, and only what it
 	// cannot is paid for at the stronger one's price.
@@ -203,9 +206,10 @@ func parseFiles(answer string) (files []written, summary string) {
 // Run implements Executor.
 func (o Oneshot) Run(ctx context.Context, t Task, emit func(Event)) (Result, error) {
 	began := time.Now()
+	b := o.Bounds.Filled()
 	attempts := o.Attempts
 	if attempts <= 0 {
-		attempts = 3
+		attempts = b.Attempts
 	}
 	res := Result{Terminal: Exhausted}
 	var cut []string // what was kept of files the answers stopped in the middle of
@@ -301,7 +305,7 @@ func (o Oneshot) Run(ctx context.Context, t Task, emit func(Event)) (Result, err
 			res.Terminal = Candidate
 			break
 		}
-		ok, out := checkFirst(ctx, t.Workspace, t.First, t.Check)
+		ok, out := checkFirst(ctx, b.CheckTime.D(), t.Workspace, t.First, t.Check)
 		judged := ""
 		if t.Judge != nil {
 			ok, judged = t.Judge(ok, out)
@@ -398,8 +402,9 @@ func allowed(p string, scope []string) bool {
 	})
 }
 
-func check(ctx context.Context, dir string, cmd []string) (bool, string) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+// check runs cmd in dir, for within at most.
+func check(ctx context.Context, within time.Duration, dir string, cmd []string) (bool, string) {
+	ctx, cancel := context.WithTimeout(ctx, within)
 	defer cancel()
 	c := exec.CommandContext(ctx, cmd[0], cmd[1:]...)
 	c.Env = sandbox.Env()
@@ -410,13 +415,13 @@ func check(ctx context.Context, dir string, cmd []string) (bool, string) {
 
 // checkFirst runs first, where given, and the check only once it passes:
 // what fails fast is said fast.
-func checkFirst(ctx context.Context, dir string, first, cmd []string) (bool, string) {
+func checkFirst(ctx context.Context, within time.Duration, dir string, first, cmd []string) (bool, string) {
 	if len(first) > 0 {
-		if ok, out := check(ctx, dir, first); !ok {
+		if ok, out := check(ctx, within, dir, first); !ok {
 			return false, out
 		}
 	}
-	return check(ctx, dir, cmd)
+	return check(ctx, within, dir, cmd)
 }
 
 // tail is the last n lines of what a command said, where failures are.

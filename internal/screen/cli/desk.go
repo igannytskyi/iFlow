@@ -33,7 +33,7 @@ func (app *App) Desk(ctx context.Context, projects []string) int {
 		// The window is a screen of the service like any other: its runs go
 		// on when it closes, and a terminal sees them as it does.
 		Connect: func(changed func(string)) (*service.Client, error) {
-			return service.Connect(ctx, protocol.Socket(), "iflow desk", changed)
+			return service.Connect(ctx, app.bounds().Service, protocol.Socket(), "iflow desk", changed)
 		}})
 	if err != nil {
 		return app.fatal(err)

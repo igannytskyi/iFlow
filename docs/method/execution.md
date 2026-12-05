@@ -78,7 +78,7 @@ Every reason to carry a unit again has a bound, so area 4 always ends. Where a b
 
 ## What each agent is handed
 
-Everything below fits one budget: 16000 tokens unless `IFLOW_PACK_TOKENS` says otherwise.
+Everything below fits one budget: 16000 tokens unless the settings' `tuning.flow.pack_tokens` says otherwise.
 
 | | Author | Planner | Contract | Tests | Code |
 |---|---|---|---|---|---|

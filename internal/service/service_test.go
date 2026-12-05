@@ -16,6 +16,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // fakeRun is a run that says it began, asks the person one question, and
@@ -373,7 +374,7 @@ func TestAServiceIsReplacedAndItsRunsCarriedOn(t *testing.T) {
 	if _, err := c.Start(ctx, protocol.StartParams{Project: "/bench", Statement: "measure", Vary: &protocol.RunVary{Review: 2}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := Replace(ctx, c, socket); err != nil {
+	if err := Replace(ctx, tuning.Service{}, c, socket); err != nil {
 		t.Fatal(err)
 	}
 	select {

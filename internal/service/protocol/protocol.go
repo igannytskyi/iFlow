@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/igannytskyi/iflow/internal/method/meta"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // Version is the version of the protocol this side speaks. A service
@@ -461,6 +462,9 @@ type Choice struct {
 	BudgetUSD float64 `json:"budget_usd"`
 	Person    string  `json:"person"`
 	Problems  string  `json:"problems,omitempty"`
+	// Tuning is the bounds the person changed; the rest are their
+	// defaults.
+	Tuning tuning.Set `json:"tuning,omitzero"`
 }
 
 // CloseParams closes a change that will not be finished, and says why:

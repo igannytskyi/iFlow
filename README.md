@@ -42,9 +42,17 @@ security add-generic-password -s iflow.openrouter -a iflow -w
 | `IFLOW_MODEL` | every role on this model, as `provider:model` |
 | `IFLOW_EXECUTOR=agent` | units handed to Claude Code's own agent instead of one-shot agents |
 | `IFLOW_BUDGET_USD` | the most one change may spend, all its models together, over what Settings keep; $2 when neither says |
-| `IFLOW_PACK_TOKENS` | the most one agent is handed — its goal, the tests it must pass, its files and what surrounds them; 16000 when unset |
 
 Runs are carried by the service, so these are read when it starts: after changing one, `iflow service restart`. The models of the roles, how hard each thinks, which provider serves them (the cheapest by default, or the fastest), the budget of a change and the rounds of review are switched in Settings — the window's, or the terminal's (`,` in `iflow tui`) — and every change started after uses them.
+
+Every other bound the work is held to is a setting too, under `"tuning"` in `models.json`: how much one agent is handed, how long it may go without changing a file, how far it reads, how much of a conversation is sent again, how often a model is asked again, how long a screen waits on the service. The file holds only what was changed; whatever it leaves out is the default, which [`internal/tuning`](internal/tuning/tuning.go) lists with why each is what it is. Durations are written as `"15m"` or `"2s"`:
+
+```json
+"tuning": {
+  "agent": {"stall_time": "20m", "whole_lines": 400},
+  "flow": {"pack_tokens": 24000}
+}
+```
 
 ## Use
 

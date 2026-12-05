@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/igannytskyi/iflow/internal/agent/llm"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // A study is an agent that decides, not one that changes: the author of a
@@ -21,28 +22,27 @@ type Study struct {
 	Graph  Graph  // its model of its code
 	System string // what the decision is and how it is answered
 	Prompt string // what the framework hands it
-	// MaxSteps bounds the reading by the tools called — studySteps when
-	// zero — and BudgetUSD by what it spent, where given: whichever comes
+	// MaxSteps bounds the reading by the tools called — the bounds'
+	// StudySteps when zero — and BudgetUSD by what it spent, where given: whichever comes
 	// first, the agent is asked to answer with what it has. A cheap model
 	// reaches no budget, so the steps always bound it.
 	MaxSteps  int
 	BudgetUSD float64
+	// Bounds are what its reading is held to; their defaults where zero.
+	Bounds tuning.Agent
 }
-
-// studySteps is how many tools a study calls at most when it is not told:
-// enough to find and read what one decision is about, and no more.
-const studySteps = 16
 
 // Study has m read what it needs and answer: the answer, what it cost, and
 // how many tools it called.
 func (s Study) Run(ctx context.Context, m Chatter, emit func(Event)) (string, llm.Usage, int, error) {
-	reader := NewReader(ctx, s.Dir).WithGraph(s.Graph)
+	b := s.Bounds.Filled()
+	reader := NewReader(ctx, b, s.Dir).WithGraph(s.Graph)
 	system := s.System + "\n\nBefore you answer, study the code your decision is about: ask find_definition and find_callers — the estate's graph — where things are and what calls what, then read_file what you must see whole. Read what the decision needs and no more; when you know, answer without calling a tool, in the form asked, and nothing else."
 	msgs := []llm.Message{{Role: "system", Content: system}, {Role: "user", Content: s.Prompt}}
 	tools := reader.Tools()
 	steps := s.MaxSteps
 	if steps <= 0 {
-		steps = studySteps
+		steps = b.StudySteps
 	}
 	var used llm.Usage
 	calls := 0
@@ -57,7 +57,7 @@ func (s Study) Run(ctx context.Context, m Chatter, emit func(Event)) (string, ll
 				msgs = append(msgs, llm.Message{Role: "user", Content: "You have read enough. Answer now, in the form asked, with what you know."})
 			}
 		}
-		msg, u, err := m.Chat(ctx, compact(msgs), offered)
+		msg, u, err := m.Chat(ctx, compact(msgs, b.TurnTokens, b.KeepWhole), offered)
 		used = used.Add(u)
 		emit(Event{At: time.Now(), Kind: Spent, Usage: u})
 		if err != nil {
@@ -92,9 +92,9 @@ func (s Study) Run(ctx context.Context, m Chatter, emit func(Event)) (string, ll
 		}
 		for _, call := range msg.ToolCalls {
 			calls++
-			emit(Event{At: time.Now(), Kind: Called, Tool: call.Function.Name, Detail: clip(call.Function.Arguments, 240)})
+			emit(Event{At: time.Now(), Kind: Called, Tool: call.Function.Name, Detail: clip(call.Function.Arguments, b.CallRunes)})
 			answer := reader.Call(call)
-			emit(Event{At: time.Now(), Kind: Got, Tool: call.Function.Name, Detail: clip(answer, 2000)})
+			emit(Event{At: time.Now(), Kind: Got, Tool: call.Function.Name, Detail: clip(answer, b.AnswerRunes)})
 			msgs = append(msgs, llm.Message{Role: "tool", ToolCallID: call.ID, Name: call.Function.Name, Content: answer})
 		}
 	}

@@ -97,12 +97,22 @@ var settings = []setting{
 		step:  func(c *models.Config, _ *Model, n int) { c.BudgetUSD = cycle(budgets, budgetOf(*c), n) }},
 	{name: "review", about: "how often a specification and a plan are reviewed",
 		value: func(c models.Config, _ Model) string {
-			if roundsOf(c) == 1 {
+			switch n := roundsOf(c); n {
+			case 1:
 				return "once"
+			case 2:
+				return "twice"
+			default:
+				return fmt.Sprintf("%d times", n)
 			}
-			return "twice"
 		},
-		step: func(c *models.Config, _ *Model, _ int) { c.ReviewRounds = 3 - roundsOf(*c) }},
+		step: func(c *models.Config, _ *Model, _ int) {
+			next := 1
+			if roundsOf(*c) == 1 {
+				next = 2
+			}
+			c.ReviewRounds = next
+		}},
 	{name: "colours", about: "this screen's",
 		value: func(_ models.Config, m Model) string {
 			if m.theme == Light {
@@ -120,14 +130,14 @@ func budgetOf(c models.Config) float64 {
 	if c.BudgetUSD > 0 {
 		return c.BudgetUSD
 	}
-	return 2
+	return c.Tuning.Filled().Flow.BudgetUSD
 }
 
 func roundsOf(c models.Config) int {
-	if c.ReviewRounds == 2 {
-		return 2
+	if c.ReviewRounds > 0 {
+		return c.ReviewRounds
 	}
-	return 1
+	return c.Tuning.Filled().Flow.ReviewRounds
 }
 
 // settingsView is the settings in the middle, width by height: a line each,

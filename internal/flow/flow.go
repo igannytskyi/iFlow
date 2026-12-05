@@ -27,6 +27,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/method/meta"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // Status is where an area stands in a run.
@@ -70,11 +71,11 @@ type Config struct {
 	// that does not fit is a sign something is wrong, not a reason to spend
 	// on. Each unit's agent is handed what is left of it.
 	BudgetUSD float64
-	// PackTokens bounds what one agent is handed — its goal, the tests it
-	// must pass, its files and what surrounds them — and so how large a
-	// unit the planner may make; 16000 when zero.
-	PackTokens int
-	// ReviewRounds, Attempts and RepeatOnce are described at reviewRounds.
+	// Bounds are what the run and its agents are held to — what one agent
+	// is handed, how often a person may send a document back, how far an
+	// agent reads; their defaults where zero.
+	Bounds tuning.Set
+	// ReviewRounds, Attempts and RepeatOnce are described below.
 	ReviewRounds int
 	Attempts     int
 	RepeatOnce   bool
@@ -104,8 +105,10 @@ func orModel(m, otherwise llm.Model) llm.Model {
 // Zero is the default.
 //
 //	ReviewRounds  how often a specification or a plan is reviewed and
-//	              written again before the person or the executor sees it; 1
-//	Attempts      how many one-shot answers a unit gets before its agent; 2
+//	              written again before the person or the executor sees it;
+//	              the bounds' where zero
+//	Attempts      how many one-shot answers a unit gets before its agent;
+//	              the bounds' where zero
 //	RepeatOnce    a claim to repeat is run once more at landing and set
 //	              against the output its evidence kept, not run twice
 
@@ -113,15 +116,10 @@ func (c Config) reviewRounds() int {
 	if c.ReviewRounds > 0 {
 		return c.ReviewRounds
 	}
-	return reviewRounds
+	return c.Bounds.Flow.Filled().ReviewRounds
 }
 
-func (c Config) packBudget() int {
-	if c.PackTokens > 0 {
-		return c.PackTokens
-	}
-	return 16000
-}
+func (c Config) packBudget() int { return c.Bounds.Flow.Filled().PackTokens }
 
 // Run is one task on its way along the path.
 type Run struct {

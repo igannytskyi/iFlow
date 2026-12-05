@@ -184,7 +184,7 @@ func (app *App) Bench(ctx context.Context, args []string) int {
 	// the person looks — the window, iflow tui — while it is carried.
 	var followMu sync.Mutex
 	following := map[string]chan struct{}{}
-	c, err := service.Connect(ctx, protocol.Socket(), "iflow bench", func(run string) {
+	c, err := service.Connect(ctx, app.bounds().Service, protocol.Socket(), "iflow bench", func(run string) {
 		followMu.Lock()
 		moved := following[run]
 		followMu.Unlock()

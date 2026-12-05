@@ -76,7 +76,7 @@ func (m FlowMaker) Describe(ctx context.Context, dir string) error {
 // Choice is what a run started now would be carried with.
 func (m FlowMaker) Choice() protocol.Choice {
 	cfg, problems := m.Config()
-	ch := protocol.Choice{BudgetUSD: cfg.BudgetUSD, Person: cfg.Person, Problems: problems}
+	ch := protocol.Choice{BudgetUSD: cfg.BudgetUSD, Person: cfg.Person, Problems: problems, Tuning: cfg.Bounds}
 	if cfg.Model != nil {
 		ch.Author = cfg.Model.Name()
 	}

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/igannytskyi/iflow/internal/agent/llm"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // Chatter is a model that holds a conversation and calls tools: what an
@@ -31,6 +32,8 @@ type Chatter interface {
 // done while the check fails is told so and goes on.
 type Loop struct {
 	Model Chatter
+	// Bounds are what the agent is held to; their defaults where zero.
+	Bounds tuning.Agent
 }
 
 // Name implements Executor.
@@ -53,27 +56,15 @@ How to work:
 - When the check passes, answer without calling a tool, in two sentences: what you changed and why. The harness runs the check once more; if it fails, you are told and go on.`
 
 // An agent is held to its progress, not to a count of its steps. Progress
-// is a change to its files; an agent that has spent stallShare of its
+// is a change to its files; an agent that has spent StallShare of its
 // budget since it last changed anything is stopped, told first at half of
 // that. Steps say nothing of either: on 11-23 an agent stopped at twelve was
 // reading what it needed, and one let read on read 155 times and wrote
 // nothing. Where there is no budget — a model that costs nothing — steps
-// are all there is to count: idleStop of them asking again what was asked,
-// readStop of them without a change. And whatever it pays, an agent is held
-// to time without progress: stallTime with no change stops it, told first
-// at half of that. A cheap model buys many turns with a quarter of its
-// budget — on 11-28 one spent fifty minutes and ten cents reading — and the
-// person waits on time, not on cents; fifteen minutes is many times the
-// turns a unit making progress takes between two changes, its checks among
-// them.
-const (
-	stallTime  = 15 * time.Minute
-	stallShare = 0.25
-	idleNudge  = 6
-	idleStop   = 12
-	readNudge  = 30
-	readStop   = 50
-)
+// are all there is to count: IdleStop of them asking again what was asked,
+// ReadStop of them without a change. And whatever it pays, an agent is held
+// to time without progress: StallTime with no change stops it, told first
+// at half of that. The bounds are tuning.Agent's.
 
 // clock is the time now: the loop's, which a test may move.
 var clock = time.Now
@@ -85,24 +76,13 @@ func maxRead(t Task) int {
 	return t.MaxRead
 }
 
-// turnTokens bounds what one turn holds of the unit and the conversation
-// so far; the files the unit changes come on top, within yoursTokens.
-// Within it nothing is cut, so an agent does not read again what it has
-// read; beyond it the oldest tool answers are cut first. Frontier models
-// hold near parity up to about 128k (MRCR v2, 2026); to be measured per
-// model (backlog 82).
-const turnTokens = 100_000
-
-// keepWhole is how many of the latest messages keep their tool answers
-// whole, whatever the bound: what the agent just asked for, it is shown.
-const keepWhole = 4
-
 // Run implements Executor.
 func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error) {
 	if l.Model == nil {
 		return Result{Terminal: FailedSubstrate}, errNoModel
 	}
-	ws := &workspace{dir: t.Workspace, tests: t.Tests, widen: t.Widen, faults: t.Faults, libraries: t.Libraries, scope: slices.Clone(t.Scope), check: t.Check, first: t.First, graph: t.Graph, judge: t.Judge, quick: t.Quick, focus: t.Focus, ctx: ctx}
+	b := l.Bounds.Filled()
+	ws := &workspace{bounds: b, dir: t.Workspace, tests: t.Tests, widen: t.Widen, faults: t.Faults, libraries: t.Libraries, scope: slices.Clone(t.Scope), check: t.Check, first: t.First, graph: t.Graph, judge: t.Judge, quick: t.Quick, focus: t.Focus, ctx: ctx}
 	msgs := []llm.Message{{Role: "system", Content: loopSystem}, {Role: "user", Content: prompt(t) + libraryNote(t.Libraries)}}
 	// What the agent was handed stays in every turn, whole: the tests it
 	// must pass, what it reads, the declarations around them — handed once
@@ -115,7 +95,7 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 	// Steps bound a run only where no budget does.
 	maxSteps := t.MaxSteps
 	if maxSteps <= 0 {
-		maxSteps = 80
+		maxSteps = b.MaxSteps
 		if t.BudgetUSD > 0 {
 			maxSteps = math.MaxInt
 		}
@@ -151,17 +131,17 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 		if read := res.Usage.In(); maxRead(t) > 0 && read >= maxRead(t) {
 			return end(Exhausted, fmt.Sprintf("read %d tokens, the most one unit may; a unit that needs more is too large or cannot be done as it is asked", read))
 		}
-		sent := compact(msgs)
+		sent := compact(msgs, b.TurnTokens, b.KeepWhole)
 		if res.Turns >= 2 {
 			// What the estate says is an index by now; what the unit is
 			// writing is never cut — the files it may change, as they stand,
 			// so that it does not read its own work again and again.
 			sent[1] = held
-			if mine := yours(ws.dir, ws.scope, yoursTokens); mine != "" {
+			if mine := yours(ws.dir, ws.scope, b.YoursTokens); mine != "" {
 				sent[1].Content += mine
 			}
 		}
-		msg, u, err := l.Model.Chat(ctx, sent, specs())
+		msg, u, err := l.Model.Chat(ctx, sent, specs(b))
 		res.Usage = res.Usage.Add(u)
 		res.Turns++
 		emit(Event{At: time.Now(), Kind: Spent, Usage: u})
@@ -204,8 +184,8 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 					return end(FailedTask, "the check fails in "+strings.Join(outside, ", ")+", which this unit may not change: "+faultsIn(out, outside))
 				}
 			}
-			if refusedDone++; refusedDone >= 3 {
-				return end(Exhausted, "said it was done three times while the check failed: "+tail(out, 8))
+			if refusedDone++; refusedDone >= b.Repeats {
+				return end(Exhausted, fmt.Sprintf("said it was done %d times while the check failed: %s", refusedDone, tail(out, 8)))
 			}
 			why := judged
 			if why == "" {
@@ -216,15 +196,15 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 		}
 		for _, call := range msg.ToolCalls {
 			res.Steps++
-			emit(Event{At: time.Now(), Kind: Called, Tool: call.Function.Name, Detail: clip(call.Function.Arguments, 240)})
+			emit(Event{At: time.Now(), Kind: Called, Tool: call.Function.Name, Detail: clip(call.Function.Arguments, b.CallRunes)})
 			key := call.Function.Name + call.Function.Arguments
 			if key == last {
 				again++
 			} else {
 				last, again = key, 1
 			}
-			if again >= 3 {
-				return end(Terminated, "the same call was made three times in a row — "+call.Function.Name)
+			if again >= b.Repeats {
+				return end(Terminated, fmt.Sprintf("the same call was made %d times in a row — %s", again, call.Function.Name))
 			}
 			ws.last.ran = false
 			ws.calls++
@@ -247,18 +227,18 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 			default:
 				idle++
 			}
-			emit(Event{At: time.Now(), Kind: kind, Tool: call.Function.Name, Detail: clip(answer, 2000)})
+			emit(Event{At: time.Now(), Kind: kind, Tool: call.Function.Name, Detail: clip(answer, b.AnswerRunes)})
 			msgs = append(msgs, llm.Message{Role: "tool", ToolCallID: call.ID, Name: call.Function.Name, Content: answer})
 			if !changed {
 				unchanged++
 			}
-			if idleFor := clock().Sub(progressWhen); idleFor >= stallTime {
-				return end(Exhausted, fmt.Sprintf("worked %s since it last changed anything — no progress for %s", idleFor.Round(time.Minute), stallTime))
+			if idleFor := clock().Sub(progressWhen); idleFor >= b.StallTime.D() {
+				return end(Exhausted, fmt.Sprintf("worked %s since it last changed anything — no progress for %s", idleFor.Round(time.Minute), b.StallTime.D()))
 			}
-			if stalled := res.Usage.CostUSD - progressAt; paid && stalled >= stallShare*t.BudgetUSD {
-				return end(Exhausted, fmt.Sprintf("spent $%.2f since it last changed anything — a quarter of its budget with no progress", stalled))
+			if stalled := res.Usage.CostUSD - progressAt; paid && stalled >= b.StallShare*t.BudgetUSD {
+				return end(Exhausted, fmt.Sprintf("spent $%.2f since it last changed anything — %.0f%% of its budget with no progress", stalled, 100*b.StallShare))
 			}
-			if !paid && (idle >= idleStop || unchanged >= readStop) {
+			if !paid && (idle >= b.IdleStop || unchanged >= b.ReadStop) {
 				return end(Exhausted, fmt.Sprintf("read for %d steps without changing anything", max(idle, unchanged)))
 			}
 			// What fails only in files this unit may not change, no agent of
@@ -273,8 +253,8 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 		}
 		// After the turn's answers, never between them: the protocol wants
 		// each call answered before anything else is said.
-		stalling := paid && res.Usage.CostUSD-progressAt >= stallShare*t.BudgetUSD/2 || clock().Sub(progressWhen) >= stallTime/2
-		if !nudged && (stalling || (!paid && (idle >= idleNudge || unchanged >= readNudge))) {
+		stalling := paid && res.Usage.CostUSD-progressAt >= b.StallShare*t.BudgetUSD/2 || clock().Sub(progressWhen) >= b.StallTime.D()/2
+		if !nudged && (stalling || (!paid && (idle >= b.IdleNudge || unchanged >= b.ReadNudge))) {
 			nudged = true
 			nudge := "You have read a good while without changing anything. You have read enough: change the file that makes the check pass now, or say in one sentence why no change in your scope can."
 			if f := firstFaults(faults(t, ws.last.out), 3); !ws.last.ok && f != "" { // the check as it last ran
@@ -297,9 +277,10 @@ func libraryNote(dirs []string) string {
 
 // compact is the conversation as sent: the system, the unit and the
 // latest turns whole, and the older tool answers whole too while the turn
-// fits turnTokens — cut to their first lines, oldest first, only as far as
-// it does not.
-func compact(msgs []llm.Message) []llm.Message {
+// fits within turnTokens — cut to their first lines, oldest first, only as
+// far as it does not. The keepWhole latest messages keep their answers
+// whole, whatever the bound: what the agent just asked for, it is shown.
+func compact(msgs []llm.Message, turnTokens, keepWhole int) []llm.Message {
 	out := make([]llm.Message, len(msgs))
 	copy(out, msgs)
 	size := 0
@@ -370,10 +351,6 @@ func firstFaults(fs []Fault, n int) string {
 	}
 	return strings.Join(got, "\n")
 }
-
-// yoursTokens bounds the files a unit may change, as they stand, in every
-// turn: past it a file is shown by its outline, to be read by parts.
-const yoursTokens = 12_000
 
 // yours is the files of scope as they stand in the workspace at dir, whole
 // while they fit within budget tokens, by their first lines past it; ""

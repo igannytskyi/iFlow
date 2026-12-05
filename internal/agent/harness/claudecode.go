@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/igannytskyi/iflow/internal/agent/llm"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // ClaudeCode delegates a unit to the Claude Code program, headless, confined
@@ -22,6 +23,9 @@ import (
 type ClaudeCode struct {
 	Binary string
 	Model  string
+	// Bounds are how much of a call and an answer the trace keeps; their
+	// defaults where zero.
+	Bounds tuning.Agent
 }
 
 // Name implements Executor.
@@ -158,7 +162,7 @@ func (c ClaudeCode) read(line []byte, res *Result, emit func(Event)) {
 				e = Event{At: now, Kind: Said, Detail: s}
 			case "tool_use":
 				res.Steps++
-				e = Event{At: now, Kind: Called, Tool: b.Name, Detail: brief(b.Input)}
+				e = Event{At: now, Kind: Called, Tool: b.Name, Detail: brief(b.Input, c.Bounds.Filled().CallRunes)}
 			default:
 				continue
 			}
@@ -175,7 +179,7 @@ func (c ClaudeCode) read(line []byte, res *Result, emit func(Event)) {
 				if b.IsError {
 					kind = Refused
 				}
-				emit(Event{At: now, Kind: kind, Detail: text(b.Content)})
+				emit(Event{At: now, Kind: kind, Detail: text(b.Content, c.Bounds.Filled().AnswerRunes)})
 			}
 		}
 	case "result":
@@ -202,25 +206,26 @@ func (c ClaudeCode) read(line []byte, res *Result, emit func(Event)) {
 	}
 }
 
-// brief is a tool's input, cut to one readable line.
-func brief(raw json.RawMessage) string {
+// brief is a tool's input, cut to one readable line of n runes.
+func brief(raw json.RawMessage, n int) string {
 	var m map[string]any
 	if json.Unmarshal(raw, &m) != nil {
-		return clip(string(raw), 240)
+		return clip(string(raw), n)
 	}
 	for _, k := range []string{"file_path", "path", "command", "pattern"} {
 		if v, ok := m[k].(string); ok {
-			return clip(v, 240)
+			return clip(v, n)
 		}
 	}
-	return clip(string(raw), 240)
+	return clip(string(raw), n)
 }
 
-// text is a tool result's content, which arrives as a string or as blocks.
-func text(raw json.RawMessage) string {
+// text is a tool result's content, which arrives as a string or as
+// blocks, cut to n runes.
+func text(raw json.RawMessage, n int) string {
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
-		return clip(s, 2000)
+		return clip(s, n)
 	}
 	var blocks []struct {
 		Text string `json:"text"`
@@ -230,9 +235,9 @@ func text(raw json.RawMessage) string {
 		for _, b := range blocks {
 			parts = append(parts, b.Text)
 		}
-		return clip(strings.Join(parts, "\n"), 2000)
+		return clip(strings.Join(parts, "\n"), n)
 	}
-	return clip(string(raw), 2000)
+	return clip(string(raw), n)
 }
 
 func clip(s string, n int) string {

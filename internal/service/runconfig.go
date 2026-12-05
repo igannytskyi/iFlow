@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/agent/models"
 	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // What a run is carried out with is made here, once: the person's
@@ -28,9 +30,9 @@ import (
 // A role whose model cannot be had — no key, an unknown provider — falls
 // back to Claude Code, and the second value says why.
 func RunConfig(m models.Config, base flow.Config) (flow.Config, string) {
-	if m.BudgetUSD > 0 {
-		base.BudgetUSD = m.BudgetUSD
-	}
+	base.Bounds = m.Tuning
+	bounds := m.Tuning.Filled()
+	base.BudgetUSD = cmp.Or(m.BudgetUSD, base.BudgetUSD, bounds.Flow.BudgetUSD)
 	if m.ReviewRounds > 0 && base.ReviewRounds == 0 {
 		base.ReviewRounds = m.ReviewRounds
 	}
@@ -45,8 +47,8 @@ func RunConfig(m models.Config, base flow.Config) (flow.Config, string) {
 	pick := func(role, spec, effort string) llm.Model {
 		md, err := m.Model(spec, effort)
 		if err != nil {
-			problems = append(problems, role+": "+err.Error()+" — Claude Code (sonnet) does it instead")
-			return llm.ClaudeCode{Model: "sonnet", Effort: effort}
+			problems = append(problems, role+": "+err.Error()+" — Claude Code ("+m.FallbackModel()+") does it instead")
+			return llm.ClaudeCode{Model: m.FallbackModel(), Effort: effort}
 		}
 		return md
 	}
@@ -60,27 +62,25 @@ func RunConfig(m models.Config, base flow.Config) (flow.Config, string) {
 	}
 	// A unit goes first to one question of the cheap model; what that cannot
 	// carry goes to an agent that reads, runs the check and tries again.
-	attempts := base.Attempts
-	if attempts <= 0 {
-		attempts = 2
-	}
-	base.Executor = harness.Ladder{First: harness.Oneshot{Model: cheap, Attempts: attempts}, Then: agent(strong)}
+	attempts := cmp.Or(base.Attempts, bounds.Agent.Attempts)
+	base.Executor = harness.Ladder{First: harness.Oneshot{Model: cheap, Attempts: attempts, Bounds: m.Tuning.Agent}, Then: agent(strong, m.Tuning.Agent)}
 	if os.Getenv("IFLOW_EXECUTOR") == "agent" {
-		base.Executor = harness.ClaudeCode{Model: "sonnet"}
+		base.Executor = harness.ClaudeCode{Model: m.FallbackModel(), Bounds: m.Tuning.Agent}
 	}
 	return base, strings.Join(problems, "\n")
 }
 
-// agent is the executor that works with tools on a model: Claude Code's own
-// agent for a model it runs, this method's loop for any other.
-func agent(m llm.Model) harness.Executor {
+// agent is the executor that works with tools on a model, held to b:
+// Claude Code's own agent for a model it runs, this method's loop for any
+// other.
+func agent(m llm.Model, b tuning.Agent) harness.Executor {
 	switch md := m.(type) {
 	case llm.ClaudeCode:
-		return harness.ClaudeCode{Model: md.Model}
+		return harness.ClaudeCode{Model: md.Model, Bounds: b}
 	case harness.Chatter:
-		return harness.Loop{Model: md}
+		return harness.Loop{Model: md, Bounds: b}
 	}
-	return harness.Oneshot{Model: m}
+	return harness.Oneshot{Model: m, Bounds: b}
 }
 
 // taped is cfg with every model it asks going through t: its answers
@@ -111,7 +111,7 @@ func taped(cfg flow.Config, t *llm.Tape) (flow.Config, error) {
 			x.Model, x.Stronger = tape(x.Model), tape(x.Stronger)
 			return x, nil
 		case harness.Loop:
-			return harness.Loop{Model: t.TapedChat(x.Model)}, nil
+			return harness.Loop{Model: t.TapedChat(x.Model), Bounds: x.Bounds}, nil
 		case nil:
 			return nil, nil
 		}
@@ -131,11 +131,8 @@ func taped(cfg flow.Config, t *llm.Tape) (flow.Config, error) {
 func replayed(base flow.Config) flow.Config {
 	m := unasked{}
 	base.Model, base.Reviewer, base.Planner = m, m, m
-	attempts := base.Attempts
-	if attempts <= 0 {
-		attempts = 2
-	}
-	base.Executor = harness.Ladder{First: harness.Oneshot{Model: m, Attempts: attempts}, Then: harness.Loop{Model: m}}
+	attempts := cmp.Or(base.Attempts, base.Bounds.Agent.Filled().Attempts)
+	base.Executor = harness.Ladder{First: harness.Oneshot{Model: m, Attempts: attempts, Bounds: base.Bounds.Agent}, Then: harness.Loop{Model: m, Bounds: base.Bounds.Agent}}
 	return base
 }
 
@@ -207,9 +204,9 @@ func vary(cfg *flow.Config, v protocol.RunVary) error {
 			return fmt.Errorf("executor %s, stronger %s: the executor is not the ladder of a cheap question and an agent", v.Executor, v.Stronger)
 		}
 		for _, err := range []error{
-			role("author", v.Author, "medium", func(md llm.Model) { cfg.Model = md }),
-			role("reviewer", v.Reviewer, "medium", func(md llm.Model) { cfg.Reviewer = md }),
-			role("planner", v.Planner, "medium", func(md llm.Model) { cfg.Planner = md }),
+			role("author", v.Author, m.Effort.Author, func(md llm.Model) { cfg.Model = md }),
+			role("reviewer", v.Reviewer, m.Effort.Reviewer, func(md llm.Model) { cfg.Reviewer = md }),
+			role("planner", v.Planner, m.Effort.Planner, func(md llm.Model) { cfg.Planner = md }),
 			// The executor's rungs: the one question of the cheap model,
 			// and the agent with tools that takes what that cannot carry.
 			role("executor", v.Executor, m.Effort.Executor, func(md llm.Model) {
@@ -221,7 +218,7 @@ func vary(cfg *flow.Config, v protocol.RunVary) error {
 			}),
 			role("stronger", v.Stronger, m.Effort.Executor, func(md llm.Model) {
 				l := cfg.Executor.(harness.Ladder)
-				l.Then = agent(md)
+				l.Then = agent(md, cfg.Bounds.Agent)
 				cfg.Executor = l
 			}),
 		} {

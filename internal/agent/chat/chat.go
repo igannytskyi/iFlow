@@ -20,6 +20,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/agent/harness"
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // File is where a task's conversation is kept, in the task's folder; the
@@ -51,6 +52,10 @@ type Thread struct {
 	// Root, where given, is the repository the model may read while it
 	// answers — files, folders, a search — and never change.
 	Root string
+	// Bounds, where given, are how much of the conversation is sent again
+	// and how far the model may read, asked anew for each question; their
+	// defaults where nil or zero.
+	Bounds func() tuning.Set
 
 	mu      sync.Mutex
 	msgs    []Message
@@ -144,10 +149,6 @@ var ErrBusy = errors.New("chat: the last question has not been answered")
 
 const system = `You are talking with the person who runs this project through iFlow, a method that carries software changes from intent to landing with one-shot agents. Answer plainly and briefly, in the language the person writes in. You are handed what the project or task says about itself; ground your answers in it and say when it does not say. You cannot change files or run anything; when what the person wants is a change, say so and offer the words of an intent for it.`
 
-// historyRunes bounds how much of the conversation is handed back with each
-// question; the oldest turns go first.
-const historyRunes = 24000
-
 // Ask puts the person's text to the model and keeps both, calling changed
 // whenever the thread changes: a piece of the answer as it is written, and
 // the answer once it has come. It returns at once; the model is asked in
@@ -181,7 +182,7 @@ func (t *Thread) Ask(ctx context.Context, m llm.Model, text string, changed func
 				changed() // a new frame shows the piece
 			}
 		}
-		answer, sources, u, err := ask(ctx, m, about, t.Root, history, said)
+		answer, sources, u, err := ask(ctx, m, t.bounds(), about, t.Root, history, said)
 		a := Message{At: time.Now(), Role: "model", Text: strings.TrimSpace(answer), Usage: u, Sources: sources}
 		if err != nil {
 			a.Text, a.Err = err.Error(), true
@@ -212,7 +213,7 @@ func searches(m llm.Model) bool {
 // model that holds a conversation, and as one prompt to one that does not.
 // A model whose server searches the web may search it, and what it cites is
 // answered beside its words.
-func ask(ctx context.Context, m llm.Model, about, root string, history []Message, said func(string)) (string, []llm.Citation, llm.Usage, error) {
+func ask(ctx context.Context, m llm.Model, bounds tuning.Set, about, root string, history []Message, said func(string)) (string, []llm.Citation, llm.Usage, error) {
 	sys := system
 	var web []llm.Tool
 	if searches(m) {
@@ -223,7 +224,7 @@ func ask(ctx context.Context, m llm.Model, about, root string, history []Message
 	if about != "" {
 		sys += "\n\n# What you are handed\n\n" + about
 	}
-	history = recent(history)
+	history = recent(history, bounds.Chat.HistoryRunes)
 	if c, ok := m.(harness.Chatter); ok {
 		msgs := []llm.Message{{Role: "system", Content: sys}}
 		for _, h := range history {
@@ -246,7 +247,7 @@ func ask(ctx context.Context, m llm.Model, about, root string, history []Message
 			r, u, err := turn(msgs, web)
 			return r.Content, llm.Sources(r.Annotations), u, err
 		}
-		return look(turn, harness.NewReader(ctx, root), msgs, web)
+		return look(turn, harness.NewReader(ctx, bounds.Agent, root), msgs, web, bounds.Chat.LookRounds)
 	}
 	var b strings.Builder
 	for _, h := range history[:len(history)-1] {
@@ -262,19 +263,16 @@ func ask(ctx context.Context, m llm.Model, about, root string, history []Message
 	return answer, nil, u, err
 }
 
-// lookRounds bounds how many times the model may read before it answers.
-const lookRounds = 12
-
 // look lets the model read the repository before it answers: each turn
 // that calls a tool is answered and the model asked again, until it
-// answers in words or has read as much as it may.
-func look(turn func([]llm.Message, []llm.Tool) (llm.Message, llm.Usage, error), r harness.Reader, msgs []llm.Message, web []llm.Tool) (string, []llm.Citation, llm.Usage, error) {
+// answers in words or has read in rounds turns, as much as it may.
+func look(turn func([]llm.Message, []llm.Tool) (llm.Message, llm.Usage, error), r harness.Reader, msgs []llm.Message, web []llm.Tool, rounds int) (string, []llm.Citation, llm.Usage, error) {
 	msgs[0].Content += "\n\nYou may read the repository with the tools you are given — a file, a folder, a search — before you answer; read what the question needs and no more."
 	var total llm.Usage
 	var cited []llm.Annotation
 	tools := append(r.Tools(), web...)
 	for round := 0; ; round++ {
-		if round == lookRounds {
+		if round == rounds {
 			tools = nil // enough reading: answer with what has been read
 		}
 		reply, u, err := turn(msgs, tools)
@@ -297,16 +295,25 @@ func look(turn func([]llm.Message, []llm.Tool) (llm.Message, llm.Usage, error), 
 	}
 }
 
-// recent is the latest turns that fit the bound, the last always.
-func recent(h []Message) []Message {
+// recent is the latest turns that fit within runes, the last always; the
+// oldest go first.
+func recent(h []Message, runes int) []Message {
 	n := 0
 	for i := len(h) - 1; i >= 0; i-- {
 		n += len([]rune(h[i].Text))
-		if n > historyRunes && i < len(h)-1 {
+		if n > runes && i < len(h)-1 {
 			return h[i+1:]
 		}
 	}
 	return h
+}
+
+// bounds is what the thread is held to now, every field set.
+func (t *Thread) bounds() tuning.Set {
+	if t.Bounds == nil {
+		return tuning.Set{}.Filled()
+	}
+	return t.Bounds().Filled()
 }
 
 func (t *Thread) keep(m Message) {
@@ -388,7 +395,8 @@ func (t *Thread) Explain(ctx context.Context, m llm.Model, stop Stop) error {
 		" then what is now theirs to decide, among the ways they have: " + stoppedWays + "." +
 		" Name the way you would take, and why. Three short paragraphs at most." +
 		" Write in the language the person has written in in this conversation, in English if they have not written."}
-	answer, _, u, err := ask(ctx, m, about, "", append(recent(history), brief), nil)
+	b := t.bounds()
+	answer, _, u, err := ask(ctx, m, b, about, "", append(recent(history, b.Chat.HistoryRunes), brief), nil)
 	a := Message{At: time.Now(), Role: "model", Text: strings.TrimSpace(answer), Usage: u, Explains: stop.N}
 	if err == nil && a.Text == "" {
 		err = errors.New("the model gave no answer")

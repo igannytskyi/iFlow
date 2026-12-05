@@ -18,20 +18,17 @@ import (
 )
 
 // FlowConfig is what a run is carried out with: the models chosen for each
-// role (see models.Config.Flow), and from the environment
+// role and the bounds the person tuned, from the settings, and from the
+// environment
 //
-//	IFLOW_BUDGET_USD    the most one change may spend (2 when unset)
-//	IFLOW_PACK_TOKENS   the most one agent is handed (16000 when unset)
+//	IFLOW_BUDGET_USD    the most one change may spend, over the settings
 //
 // The second value says what is wrong with the choice of models, if
 // anything.
 func (app *App) FlowConfig() (flow.Config, string) {
 	// A claim to repeat is run once more at landing and set against the
 	// run its evidence kept: two runs, as the rule asks, not three.
-	cfg := flow.Config{Estate: app.Estate.(*estate.Local), Gate: app.Gate, Person: person(), BudgetUSD: 2, RepeatOnce: true}
-	if v := os.Getenv("IFLOW_PACK_TOKENS"); v != "" {
-		fmt.Sscan(v, &cfg.PackTokens)
-	}
+	cfg := flow.Config{Estate: app.Estate.(*estate.Local), Gate: app.Gate, Person: person(), RepeatOnce: true}
 	m, err := models.Load()
 	if err != nil {
 		cfg, problems := service.RunConfig(models.Default(), cfg)
@@ -127,7 +124,7 @@ func (app *App) Resume(ctx context.Context, args []string) int {
 // goes on.
 func (app *App) carry(ctx context.Context, accept, ask bool, begin func(*service.Client) (string, error)) int {
 	moved := make(chan struct{}, 1)
-	c, err := service.Connect(ctx, protocol.Socket(), "iflow run", func(string) {
+	c, err := service.Connect(ctx, app.bounds().Service, protocol.Socket(), "iflow run", func(string) {
 		select {
 		case moved <- struct{}{}:
 		default:

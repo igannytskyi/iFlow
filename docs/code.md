@@ -40,6 +40,7 @@ internal/
   atomicfile/         a file written so that no reader sees half of it
   fswatch/            when something under a directory moved, from the system's notifications
   markdown/           the blocks of the Markdown the method's documents are written in
+  tuning/             every bound a person may tune: how far an agent reads, how long it waits
 ```
 
 - Programs are in `cmd/<name>/` and hold no more than starting the program; everything else is in `internal/`, so that nothing outside this module can come to depend on it. There is no `pkg/`.
@@ -54,19 +55,21 @@ Imports run downward only, in this order. The table is read by [`layout_test.go`
 
 | Level | Packages | What it knows |
 |---|---|---|
-| 1 tools | `iflow` `atomicfile` `fswatch` `markdown` `sandbox` `testrun` `textdiff` `estate/reader` `agent/llm` `method/meta` `method/adopt` `screen/home` `screen/icon` `screen/notify` | Nothing of the method |
-| 2 documents | `method/artifact` `service/protocol` | The documents of a change, the messages of a screen |
-| 3 what is known | `method` `method/ledger` `estate` `agent/harness` `agent/models` | The method as data, the system, who works in it, the person's settings |
-| 4 judgement | `method/gate` `estate/measure` | What a change's evidence decides |
-| 5 carrying | `flow` `agent/chat` `screen/workspace` | One task through the areas |
-| 6 the service | `service` | Every run, for every screen; where settings become what a run is carried out with |
-| 7 screens | `screen/ui` `screen/tui` | What a person sees |
-| 8 commands | `screen/cli` | What a person types |
-| 9 programs | `cmd/iflow` `cmd/iflow-icon` | Starting it |
+| 1 bounds | `tuning` | What a person may tune, as data |
+| 2 tools | `iflow` `atomicfile` `fswatch` `markdown` `sandbox` `testrun` `textdiff` `estate/reader` `agent/llm` `method/meta` `method/adopt` `screen/home` `screen/icon` `screen/notify` | Nothing of the method |
+| 3 documents | `method/artifact` `service/protocol` | The documents of a change, the messages of a screen |
+| 4 what is known | `method` `method/ledger` `estate` `agent/harness` `agent/models` | The method as data, the system, who works in it, the person's settings |
+| 5 judgement | `method/gate` `estate/measure` | What a change's evidence decides |
+| 6 carrying | `flow` `agent/chat` `screen/workspace` | One task through the areas |
+| 7 the service | `service` | Every run, for every screen; where settings become what a run is carried out with |
+| 8 screens | `screen/ui` `screen/tui` | What a person sees |
+| 9 commands | `screen/cli` | What a person types |
+| 10 programs | `cmd/iflow` `cmd/iflow-icon` | Starting it |
 
 - A package imports only from levels below its own. Two packages on one level do not import each other; when one must, it belongs a level up.
 - A screen — the window, the terminal — shows what the service holds and asks the service to act. It reads the method's data — documents, the workspace, the messages of the protocol — and never imports what carries or judges the work — `flow`, `agent/harness`, `agent/chat`, `method/gate`, `estate`, as `layout_test.go` names them. Whatever a screen needs of them is a method of the protocol.
 - Nothing outside `screen/` and `cmd/` imports a package under `screen/`: the service knows no screen.
+- No bound is written into the code that uses it. A number or a time a person may want otherwise — how much an agent is handed, how long it may go without progress, how often a request is sent again, how long a screen waits — is a field of `tuning`, with its default and the reason for it there, read from the person's settings and handed to whoever is held to it; a zero field is the default. What stays a constant is what is defined rather than chosen: a file's name, a format's or a protocol's version, a system's code, an exit status, the width of a drawn line, and the shape of an algorithm — how a long output is condensed, how a file's change time is trusted.
 - Settings are data. Turning them into what a run is carried out with — models, executors, a tape to replay — is done once, in the service, which is the only package that knows both.
 - An interface is declared where it is used, not beside what implements it, and only once something uses it. An interface brought in to break an import cycle means the packages are drawn wrong.
 

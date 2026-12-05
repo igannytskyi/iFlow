@@ -16,9 +16,8 @@ import (
 // an agent that did not write a document reads it as the ones who will build
 // from it must, and returns it to its author with what is missing. It decides
 // nothing about acceptance — the criteria and the person do — and it is
-// asked at most reviewRounds times, after which what it still finds goes to
+// asked at most ReviewRounds times, after which what it still finds goes to
 // the person beside the document.
-const reviewRounds = 1
 
 // review is what a reviewing agent answers.
 type review struct {

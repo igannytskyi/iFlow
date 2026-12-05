@@ -44,7 +44,7 @@ func (app *App) TUI(ctx context.Context, args []string) int {
 		return app.fatal(err)
 	}
 	moved := make(chan string, 256)
-	client, err := service.Connect(ctx, protocol.Socket(), "iflow tui", func(run string) {
+	client, err := service.Connect(ctx, app.bounds().Service, protocol.Socket(), "iflow tui", func(run string) {
 		select {
 		case moved <- run:
 		default: // the screen reads every run again when it next draws

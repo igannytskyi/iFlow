@@ -28,6 +28,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
 	"github.com/igannytskyi/iflow/internal/service"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // UI is the whole interface and everything it remembers between frames.
@@ -110,7 +111,11 @@ func newUI(ctx context.Context, o Options, s *settings) *UI {
 	u := &UI{model: o.Model, settings: s, ctx: ctx, parallel: max(o.Parallel, 1),
 		clicks: clicks{}, lists: lists{}, docs: newDocs(), splits: map[string]*split{}}
 	u.adding.SingleLine, u.adding.Submit = true, true
-	u.post = func(ctx context.Context, title, body, _ string) error { return notify.Send(ctx, title, body) }
+	u.post = func(ctx context.Context, title, body, _ string) error {
+		ctx, cancel := context.WithTimeout(ctx, u.bounds().Screen.Notice.D())
+		defer cancel()
+		return notify.Send(ctx, title, body)
+	}
 	if native := nativeNotices(); native != nil {
 		u.post = native // run as the app: its notifications are its own, and open it
 	}
@@ -733,6 +738,15 @@ func (u *UI) onCard(gtx C, w W) D {
 }
 
 // invalidate asks for a new frame, when there is a window to draw it in.
+// bounds is the person's tuning as the service last said it, every field
+// set; the defaults until it has said.
+func (u *UI) bounds() tuning.Set {
+	if c := u.carriedWith.Load(); c != nil {
+		return c.Tuning.Filled()
+	}
+	return tuning.Set{}.Filled()
+}
+
 func (u *UI) invalidate() {
 	u.docs.bump()
 	if u.win != nil {
