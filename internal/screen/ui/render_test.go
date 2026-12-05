@@ -124,6 +124,9 @@ func testUIServed(t *testing.T, cfg *flow.Config, projects ...string) (*UI, stri
 	}
 	u := newUI(ctx, o, s)
 	u.post = func(context.Context, string, string, string) error { return nil } // a test posts nothing to the desktop
+	// The window asks the service what a run is carried with as it opens;
+	// a test begins once it has been told.
+	waitFor(t, "the choice of models", func() bool { return u.carriedWith.Load() != nil || u.modelsNote.Load() != nil })
 	u.setTheme(os.Getenv("IFLOW_DARK") != "")
 	return u, socket
 }

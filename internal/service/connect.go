@@ -33,7 +33,9 @@ func Start(ctx context.Context, socket, client string, changed func(run string))
 	if err := spawn(socket); err != nil {
 		return nil, err
 	}
-	deadline := time.Now().Add(5 * time.Second)
+	// The service comes up in a few milliseconds: it is looked for at once
+	// and then less and less often, not once every tenth of a second.
+	deadline, wait := time.Now().Add(5*time.Second), 2*time.Millisecond
 	for {
 		c, err := Dial(ctx, socket, client, changed)
 		if err == nil {
@@ -45,8 +47,9 @@ func Start(ctx context.Context, socket, client string, changed func(run string))
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
-		case <-time.After(100 * time.Millisecond):
+		case <-time.After(wait):
 		}
+		wait = min(2*wait, 100*time.Millisecond)
 	}
 }
 

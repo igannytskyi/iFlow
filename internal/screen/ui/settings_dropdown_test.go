@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/igannytskyi/iflow/internal/agent/models"
 )
@@ -207,7 +208,7 @@ func TestPressingAModelKeepsItAndAsksAgain(t *testing.T) {
 	u := testUI(t, nil, exampleDir(t))
 	u.preferring = true
 	draw(u)
-	u.carriedWith = nil // what the service says, asked for again only after a choice is kept
+	u.carriedWith.Store(nil) // what the service says, asked for again only after a choice is kept
 
 	u.clicks.of("model/open/planner").Click()
 	draw(u)
@@ -227,7 +228,7 @@ func TestPressingAModelKeepsItAndAsksAgain(t *testing.T) {
 	if got := dropdownLoad(t).Roles.Planner; got != spec {
 		t.Errorf("CR-067-06: models.json holds planner %q, want %q", got, spec)
 	}
-	if u.carriedWith == nil {
+	if !askedAgain(u) {
 		t.Errorf("CR-067-06: picking did not ask the service again what the next task is carried with")
 	}
 }
@@ -315,7 +316,7 @@ func TestTheStrongerExecutorsListBeginsWithNoneAndPickingItUnsetsIt(t *testing.T
 	u := testUI(t, nil, exampleDir(t))
 	u.preferring = true
 	draw(u)
-	u.carriedWith = nil // what the service says, asked for again only after a choice is kept
+	u.carriedWith.Store(nil) // what the service says, asked for again only after a choice is kept
 
 	u.clicks.of("model/open/stronger").Click()
 	draw(u)
@@ -331,7 +332,7 @@ func TestTheStrongerExecutorsListBeginsWithNoneAndPickingItUnsetsIt(t *testing.T
 	if got := dropdownLoad(t).Roles.Stronger; got != "" {
 		t.Errorf("CR-067-08: picking None left the stronger executor as %q, want unset", got)
 	}
-	if u.carriedWith == nil {
+	if !askedAgain(u) {
 		t.Errorf("CR-067-08: picking None did not ask the service again what the next task is carried with")
 	}
 }
@@ -348,14 +349,14 @@ func TestTheEffortPressIsKeptAndAsksAgain(t *testing.T) {
 	u := testUI(t, nil, exampleDir(t))
 	u.preferring = true
 	draw(u)
-	u.carriedWith = nil // what the service says, asked for again only after a choice is kept
+	u.carriedWith.Store(nil) // what the service says, asked for again only after a choice is kept
 
 	u.clicks.of("effort/planner/high").Click()
 	draw(u)
 	if got := dropdownLoad(t).Effort.Planner; got != "high" {
 		t.Errorf("CR-067-09: models.json holds planner effort %q, want high", got)
 	}
-	if u.carriedWith == nil {
+	if !askedAgain(u) {
 		t.Errorf("CR-067-09: pressing high did not ask the service again what the next task is carried with")
 	}
 }
@@ -398,7 +399,7 @@ func TestAFailedSaveIsNotedAndTheFileKeepsItsModel(t *testing.T) {
 	u := testUI(t, nil, exampleDir(t))
 	u.preferring = true
 	draw(u)
-	u.carriedWith = nil // what the service says, asked for again only after a choice is kept
+	u.carriedWith.Store(nil) // what the service says, asked for again only after a choice is kept
 
 	dir := filepath.Dir(path)
 	if err := os.Chmod(dir, 0o555); err != nil {
@@ -428,13 +429,25 @@ func TestAFailedSaveIsNotedAndTheFileKeepsItsModel(t *testing.T) {
 	u.clicks.of(pick).Click()
 	draw(u)
 
-	if u.modelsNote == "" {
+	if u.modelsNote.Load() == nil {
 		t.Error("CR-067-11: a failed save left no reason in the panel's failure note")
 	}
-	if u.carriedWith != nil {
+	if u.carriedWith.Load() != nil {
 		t.Errorf("CR-067-11: a failed save asked the service what the next task is carried with")
 	}
 	if got := dropdownLoad(t).Roles.Planner; got != kept {
 		t.Errorf("CR-067-11: models.json holds planner %q after the failed save, want %q", got, kept)
 	}
+}
+
+// askedAgain says whether the window, having been told nothing since its
+// choice was forgotten, asks the service again what a run is carried with —
+// waited for, since it asks beside the window.
+func askedAgain(u *UI) bool {
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if u.carriedWith.Load() != nil {
+			return true
+		}
+	}
+	return false
 }

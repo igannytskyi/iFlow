@@ -167,7 +167,7 @@ func (u *UI) foundationBody(f foundation, name string) W {
 func (u *UI) newIntentView(p *project) W {
 	return func(gtx C) D {
 		who := "the configured model"
-		if c := u.carriedWith; c != nil && c.Author != "" {
+		if c := u.carriedWith.Load(); c != nil && c.Author != "" {
 			who = c.Author
 		}
 		steps := []string{

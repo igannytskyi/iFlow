@@ -35,11 +35,11 @@ func TestABuildIsItsCodeNotItsSignature(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer f.Close()
-		h := sha256.New()
-		if err := hashCode(h, f); err != nil {
+		id, err := codeID(f)
+		if err != nil {
 			t.Fatal(err)
 		}
-		return hex.EncodeToString(h.Sum(nil))
+		return hex.EncodeToString(id)
 	}
 	copied := filepath.Join(t.TempDir(), "iflow")
 	src, err := os.ReadFile(self)
@@ -62,11 +62,8 @@ func TestABuildIsItsCodeNotItsSignature(t *testing.T) {
 	}; whole(self) == whole(copied) {
 		t.Fatal("the copy was not signed apart: the test proves nothing")
 	}
-	other := filepath.Join(t.TempDir(), "other")
-	if err := os.WriteFile(other, append(src[:len(src)/2:len(src)/2], make([]byte, 16)...), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if code(self) == code(other) {
+	// Another program is other code, linked apart.
+	if code(self) == code("/bin/ls") {
 		t.Error("other code is taken for this build")
 	}
 }

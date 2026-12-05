@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"crypto/sha256"
+	"debug/elf"
 	"debug/macho"
 	"encoding/hex"
 	"encoding/json"
@@ -28,11 +29,12 @@ var (
 	builtAt   time.Time
 )
 
-// Build is the program this process runs: a hash of its code, and when the
-// executable was written. The code is what the linker wrote — on macOS the
-// segments of the Mach-O file, without the signature a copy is signed with
-// for an app bundle — so that bin/iflow and its copy in iFlow.app, signed
-// apart, are one build.
+// Build is the program this process runs: a name of its code, and when
+// the executable was written. The name is what the linker wrote of the
+// code — on macOS the Mach-O's UUID, on Linux the Go build ID — which signing
+// a copy for an app bundle leaves as it is, so that bin/iflow and its copy
+// in iFlow.app, signed apart, are one build; where the executable carries
+// neither, it is a hash of the whole file.
 func Build() (string, time.Time) {
 	buildOnce.Do(func() {
 		self, err := os.Executable()
@@ -44,11 +46,11 @@ func Build() (string, time.Time) {
 			return
 		}
 		defer f.Close()
-		h := sha256.New()
-		if err := hashCode(h, f); err != nil {
+		id, err := codeID(f)
+		if err != nil {
 			return
 		}
-		buildID = hex.EncodeToString(h.Sum(nil))[:12]
+		buildID = hex.EncodeToString(id)[:12]
 		if st, err := f.Stat(); err == nil {
 			builtAt = st.ModTime()
 		}
@@ -56,25 +58,35 @@ func Build() (string, time.Time) {
 	return buildID, builtAt
 }
 
-// hashCode writes the code of the executable f into h: the sections of a
-// Mach-O file, which signing leaves as they are, or the whole of any other.
-func hashCode(h io.Writer, f *os.File) error {
+// lcUUID is the Mach-O load command that carries the image's UUID.
+const lcUUID macho.LoadCmd = 0x1b
+
+// codeID is what names the code of the executable f: read from its headers
+// where the linker wrote a name of it, hashed whole where it did not.
+func codeID(f *os.File) ([]byte, error) {
 	if m, err := macho.NewFile(f); err == nil {
-		for _, s := range m.Sections {
-			if s.Offset == 0 { // zero-filled, as __bss: nothing in the file
-				continue
-			}
-			if _, err := io.Copy(h, s.Open()); err != nil {
-				return err
+		for _, l := range m.Loads {
+			if raw := l.Raw(); len(raw) >= 24 && m.ByteOrder.Uint32(raw) == uint32(lcUUID) {
+				return raw[8:24], nil
 			}
 		}
-		return nil
+	}
+	if e, err := elf.NewFile(f); err == nil {
+		if s := e.Section(".note.go.buildid"); s != nil {
+			if b, err := s.Data(); err == nil && len(b) > 0 {
+				sum := sha256.Sum256(b)
+				return sum[:], nil
+			}
+		}
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return err
+		return nil, err
 	}
-	_, err := io.Copy(h, f)
-	return err
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return nil, err
+	}
+	return h.Sum(nil), nil
 }
 
 // Older says whether the service that answered res runs an older program

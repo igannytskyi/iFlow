@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/igannytskyi/iflow/internal/agent/llm"
@@ -196,12 +197,41 @@ func (p Provider) key() (string, error) {
 		}
 	}
 	if p.Keychain != "" {
-		out, err := exec.Command("security", "find-generic-password", "-s", p.Keychain, "-w").Output()
-		if k := strings.TrimSpace(string(out)); err == nil && k != "" {
+		if k := fromKeychain(p.Keychain); k != "" {
 			return k, nil
 		}
 	}
 	return "", fmt.Errorf("no key: set %s, or put it in the keychain as %s", p.KeyEnv, p.Keychain)
+}
+
+// keyHeld is how long a key found in the keychain is used without asking
+// it again: every role of a run, and every run started within it, would
+// otherwise start a process each to ask. A key put in the keychain is seen
+// at once, since a key not found is not remembered; one replaced there is
+// used from when this runs out.
+const keyHeld = time.Minute
+
+// heldKey is a key the keychain gave, and when.
+type heldKey struct {
+	key string
+	at  time.Time
+}
+
+var keychain sync.Map // service → heldKey
+
+// fromKeychain is the key kept in the keychain under service, or "".
+func fromKeychain(service string) string {
+	if h, ok := keychain.Load(service); ok && time.Since(h.(heldKey).at) < keyHeld {
+		return h.(heldKey).key
+	}
+	out, err := exec.Command("security", "find-generic-password", "-s", service, "-w").Output()
+	k := strings.TrimSpace(string(out))
+	if err != nil || k == "" {
+		keychain.Delete(service)
+		return ""
+	}
+	keychain.Store(service, heldKey{k, time.Now()})
+	return k
 }
 
 // Describe writes which model does what and whether its key is found —
