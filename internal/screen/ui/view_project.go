@@ -7,9 +7,8 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/unit"
-
-	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // projectView is a project as a whole: what it has cost, how its tasks
@@ -62,7 +61,7 @@ func (u *UI) projectView(gtx C, p *project) D {
 	}
 	for _, c := range p.order {
 		closed, _ := c.Closed()
-		done := closed || (c.Reached() == 6 && statusOf(c, 6) == flow.Done)
+		done := closed || (c.Reached() == 6 && statusOf(c, 6) == protocol.Done)
 		if (p.filter == "active" && done) || (p.filter == "landed" && !done) {
 			continue
 		}

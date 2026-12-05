@@ -24,7 +24,7 @@ var screens = []string{"screen/ui", "screen/tui"}
 // reached is what a screen imports of the engine today: each is to go, by
 // the screen asking the service instead. The list only shrinks.
 var reached = map[string][]string{
-	"screen/ui": {"agent/chat", "agent/harness", "estate", "flow", "method/gate"},
+	"screen/ui": {"agent/chat", "estate", "flow", "method/gate"},
 }
 
 const module = "github.com/igannytskyi/iflow"

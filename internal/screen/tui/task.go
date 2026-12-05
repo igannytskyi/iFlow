@@ -412,16 +412,16 @@ func (m Model) traceOnView() tea.Cmd {
 func (m Model) event(e protocol.Event) string {
 	detail := oneLine(e.Detail)
 	switch e.Kind {
-	case "called":
+	case protocol.KindCalled:
 		return "› " + strings.ToLower(e.Tool) + " " + detail
-	case "got":
+	case protocol.KindGot:
 		return m.st.faint.Render("  " + detail)
-	case "refused":
+	case protocol.KindRefused:
 		return m.st.bad.Render("  refused: " + detail)
-	case "ended":
+	case protocol.KindEnded:
 		return m.st.strong.Render("■ " + detail)
 	}
-	return m.st.faint.Render(e.Kind + " " + detail)
+	return m.st.faint.Render(string(e.Kind) + " " + detail)
 }
 
 // assurance is the verdict on every criterion, with the criterion's words.

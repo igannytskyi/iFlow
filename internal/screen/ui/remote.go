@@ -7,9 +7,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/igannytskyi/iflow/internal/agent/harness"
-	"github.com/igannytskyi/iflow/internal/agent/llm"
-	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/service"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
@@ -18,7 +15,7 @@ import (
 // and what the person can answer it. The service's is a remoteRun; a test
 // holds one still at a view of its own, with no service, model or executor.
 type carriedRun interface {
-	View() flow.View
+	View() service.State
 	Accept()
 	Refuse(why string)
 	Stop()
@@ -36,9 +33,9 @@ type remoteRun struct {
 }
 
 // View is the run as the window was last told it.
-func (r *remoteRun) View() flow.View {
+func (r *remoteRun) View() service.State {
 	s, _ := r.client.Run(r.id)
-	return viewOf(s)
+	return s
 }
 
 // Accept answers the question the run waits on, yes. The window does not
@@ -57,30 +54,6 @@ func (r *remoteRun) do(call func() error) {
 	if err := call(); err != nil && r.failed != nil {
 		r.failed(err)
 	}
-}
-
-// viewOf is a run as the service told it, in the flow's terms, which the
-// window draws.
-func viewOf(s service.State) flow.View {
-	v := flow.View{Repo: s.Project, Statement: s.Statement, Slug: s.Slug, Dir: s.Dir, Question: s.Question,
-		Reviewed: s.Reviewed, Finished: s.Finished,
-		Spent: llm.Usage{Input: s.Spent.Input, CacheRead: s.Spent.CacheRead, CacheWrite: s.Spent.CacheWrite,
-			Output: s.Spent.Output, CostUSD: s.Spent.CostUSD}}
-	for i, a := range s.Areas {
-		v.Areas[i] = flow.Status(a)
-	}
-	for _, st := range s.Steps {
-		v.Steps = append(v.Steps, flow.Step{At: st.At, Area: st.Area, Text: st.Text, Object: st.Object, Bad: st.Bad})
-	}
-	if len(s.Agent) > 0 {
-		v.Agent = make(map[string][]harness.Event, len(s.Agent))
-		for u, events := range s.Agent {
-			for _, e := range events {
-				v.Agent[u] = append(v.Agent[u], harness.Event{At: e.At, Kind: harness.Kind(e.Kind), Tool: e.Tool, Detail: e.Detail})
-			}
-		}
-	}
-	return v
 }
 
 // begin starts a run in the service by call, and gives it to p.

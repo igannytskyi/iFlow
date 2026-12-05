@@ -15,8 +15,6 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
-
-	"github.com/igannytskyi/iflow/internal/agent/harness"
 	"github.com/igannytskyi/iflow/internal/estate"
 	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/method/gate"
@@ -28,27 +26,27 @@ import (
 // held still at a view the test writes, and the window draws it as it
 // draws the service's. No service, model or executor is started, nothing
 // is waited for: a test of what the window shows of a run writes the
-// flow.View it needs and draws it. A test of the run itself — what the
+// service.State it needs and draws it. A test of the run itself — what the
 // service does with an answer — is TestRunRenders's kind, not this.
 
 // heldRun is a run held at one view; what the person answers it is kept,
 // for the test to read.
 type heldRun struct {
 	mu       sync.Mutex
-	v        flow.View
+	v        service.State
 	accepted int
 	refused  []string
 	stopped  int
 }
 
-func (h *heldRun) View() flow.View {
+func (h *heldRun) View() service.State {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.v
 }
 
 // set moves the run to v, as the service moving it would.
-func (h *heldRun) set(v flow.View) {
+func (h *heldRun) set(v service.State) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.v = v
@@ -74,7 +72,7 @@ func (h *heldRun) Stop() {
 
 // holding puts p on a run held at v, on view as a run the window started,
 // in the area the run is in.
-func holding(p *project, v flow.View) *heldRun {
+func holding(p *project, v service.State) *heldRun {
 	h := &heldRun{v: v}
 	p.run, p.live, p.seen, p.item, p.selected = h, nil, 0, nil, runKey
 	p.area = current(v, len(v.Steps))
@@ -83,12 +81,12 @@ func holding(p *project, v flow.View) *heldRun {
 
 // executing is a run in execution, its earlier areas done, whose agents
 // wrote the events given, by unit.
-func executing(agent map[string][]harness.Event) flow.View {
-	v := flow.View{Statement: "make it possible to shout", Agent: agent}
+func executing(agent map[string][]protocol.Event) service.State {
+	v := service.State{Statement: "make it possible to shout", Agent: agent}
 	for i := 1; i <= 3; i++ {
-		v.Areas[i] = flow.Done
+		v.Areas[i] = protocol.Done
 	}
-	v.Areas[4] = flow.Working
+	v.Areas[4] = protocol.Working
 	return v
 }
 
@@ -126,9 +124,9 @@ func controls(u *UI, prefix string) []string {
 func TestAHeldRunIsDrawnAsTheServicesIs(t *testing.T) {
 	u := testUI(t, nil, exampleDir(t))
 	p := u.cur
-	h := holding(p, executing(map[string][]harness.Event{
-		"WU-001-02": {{Kind: harness.Called, Tool: "read_file", Detail: "greet.go"}, {Kind: harness.Got, Detail: "package greet"}},
-		"WU-001-03": {{Kind: harness.Said, Detail: "the tests build"}, {Kind: harness.Ended}},
+	h := holding(p, executing(map[string][]protocol.Event{
+		"WU-001-02": {{Kind: protocol.KindCalled, Tool: "read_file", Detail: "greet.go"}, {Kind: protocol.KindGot, Detail: "package greet"}},
+		"WU-001-03": {{Kind: protocol.KindSaid, Detail: "the tests build"}, {Kind: protocol.KindEnded}},
 	}))
 	if p.area != 4 {
 		t.Fatalf("a run in execution opens on area %d", p.area)
@@ -150,7 +148,7 @@ func TestAHeldRunIsDrawnAsTheServicesIs(t *testing.T) {
 
 	// The run moves as the service would move it, and the window follows.
 	v := h.View()
-	v.Areas[4], v.Areas[5] = flow.Done, flow.Working
+	v.Areas[4], v.Areas[5] = protocol.Done, protocol.Working
 	h.set(v)
 	draw(u)
 	if h.accepted != 0 || h.stopped != 0 || len(h.refused) != 0 {
@@ -175,7 +173,7 @@ func TestThePhaseShownIsTheOneThatAsksOrTheOneChosen(t *testing.T) {
 	if n := u.phaseOf(p, mustShown(t, p)); n != 2 {
 		t.Errorf("the phase chosen shows %d", n)
 	}
-	v.Areas[5], v.Question = flow.Waiting, "Does it hold?"
+	v.Areas[5], v.Question = protocol.Waiting, "Does it hold?"
 	h.set(v)
 	draw(u)
 	if n := u.phaseOf(p, mustShown(t, p)); n != 5 {

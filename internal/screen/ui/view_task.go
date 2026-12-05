@@ -7,13 +7,14 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
-
 	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
+	"github.com/igannytskyi/iflow/internal/service"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // areaTimes is when an area of a live run began and, if it has, ended.
-func areaTimes(v flow.View, n int) (time.Time, time.Time) {
+func areaTimes(v service.State, n int) (time.Time, time.Time) {
 	var first, last time.Time
 	for _, s := range v.Steps {
 		if s.Area == n {
@@ -23,7 +24,7 @@ func areaTimes(v flow.View, n int) (time.Time, time.Time) {
 			last = s.At
 		}
 	}
-	if v.Areas[n] == flow.Working || v.Areas[n] == flow.Waiting {
+	if v.Areas[n] == protocol.Working || v.Areas[n] == protocol.Waiting {
 		last = time.Now()
 	}
 	return first, last
@@ -83,7 +84,7 @@ func (u *UI) composer(p *project) W {
 			hint = errNoService(u.serviceErr).Error()
 		case p.failed.Load() != nil && !chatting && !busy:
 			hint = *p.failed.Load()
-		case answering && p.run != nil && p.run.View().Areas[5] == flow.Waiting:
+		case answering && p.run != nil && p.run.View().Areas[5] == protocol.Waiting:
 			hint, label = "What does not hold, and how it should look instead — Enter sends it back.", "Send back"
 		case answering:
 			hint, label = "What should change in the specification — the author rewrites it from your words. Enter sends it back.", "Send back"

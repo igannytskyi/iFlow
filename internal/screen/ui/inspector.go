@@ -7,13 +7,12 @@ import (
 
 	"gioui.org/layout"
 	"gioui.org/widget/material"
-
-	"github.com/igannytskyi/iflow/internal/agent/harness"
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/method"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 func (u *UI) itemDetail(p *project, c *workspace.Change, it *workspace.Item) []W {
@@ -124,7 +123,7 @@ func (u *UI) links(p *project, title string, c *workspace.Change, ids []string) 
 // objectChip is an object, opened by a click.
 // agentFeed is what one unit's executor did, step by step, with what each
 // model turn cost — the latest steps, or every one when opened.
-func (u *UI) agentFeed(p *project, unit string, events []harness.Event, costs []artifact.Cost) W {
+func (u *UI) agentFeed(p *project, unit string, events []protocol.Event, costs []artifact.Cost) W {
 	return func(gtx C) D {
 		toggle := u.clicks.of("feed/" + p.path + "/" + unit)
 		if u.clicked(gtx, toggle) {
@@ -133,9 +132,9 @@ func (u *UI) agentFeed(p *project, unit string, events []harness.Event, costs []
 		open := p.open[unit]
 		// A running account of cost is no step: what the steps cost is
 		// said once, over them.
-		var steps []harness.Event
+		var steps []protocol.Event
 		for _, e := range events {
-			if e.Kind != harness.Spent {
+			if e.Kind != protocol.KindSpent {
 				steps = append(steps, e)
 			}
 		}
@@ -147,8 +146,8 @@ func (u *UI) agentFeed(p *project, unit string, events []harness.Event, costs []
 		if summary == "" {
 			var live llm.Usage
 			for _, e := range events {
-				if e.Kind != harness.Ended {
-					live = live.Add(e.Usage)
+				if e.Kind != protocol.KindEnded {
+					live = live.Add(spentOf(e.Usage))
 				}
 			}
 			if !live.Zero() {
@@ -182,21 +181,21 @@ func (u *UI) agentFeed(p *project, unit string, events []harness.Event, costs []
 // agentStep is one step of an agent's, as a transcript says it: when, what it
 // did — read, wrote, ran the check, said — and what of: its words whole
 // where it said something, what a tool answered quieter and short.
-func (u *UI) agentStep(e harness.Event) W {
+func (u *UI) agentStep(e protocol.Event) W {
 	verb, fg, lines := string(e.Kind), u.p.Text, 2
 	detail := strings.TrimSpace(e.Detail)
 	switch e.Kind {
-	case harness.Called:
+	case protocol.KindCalled:
 		verb = toolVerb(e.Tool)
 		detail = strings.SplitN(detail, "\n", 2)[0]
 		lines = 1
-	case harness.Got:
+	case protocol.KindGot:
 		verb, fg = "got", u.p.Muted
-	case harness.Said:
+	case protocol.KindSaid:
 		verb, lines = "said", 6
-	case harness.Refused:
+	case protocol.KindRefused:
 		verb, fg, lines = "refused", u.p.Fail, 4
-	case harness.Ended:
+	case protocol.KindEnded:
 		verb, fg = "ended", u.p.Muted
 	}
 	return func(gtx C) D {
@@ -230,19 +229,23 @@ func toolVerb(tool string) string {
 	return strings.ReplaceAll(tool, "_", " ")
 }
 
-// tracesOf reads the steps each unit's executor kept beside its candidate.
-func (u *UI) tracesOf(c *workspace.Change) map[string][]harness.Event {
-	return memo(u.docs, "traces|"+c.Change.Dir, func() map[string][]harness.Event { return readTraces(c) })
+// tracesOf is the steps each unit's executor kept beside its candidate, as
+// the service reads them.
+func (u *UI) tracesOf(c *workspace.Change) map[string][]protocol.Event {
+	return memo(u.docs, "traces|"+c.Change.Dir, func() map[string][]protocol.Event { return u.readTraces(c) })
 }
 
-func readTraces(c *workspace.Change) map[string][]harness.Event {
-	out := map[string][]harness.Event{}
+func (u *UI) readTraces(c *workspace.Change) map[string][]protocol.Event {
+	out := map[string][]protocol.Event{}
+	if u.client == nil {
+		return out
+	}
 	for _, it := range c.Items {
 		if it.Kind != "Candidate" {
 			continue
 		}
-		dir := filepath.Join(c.Change.Dir, filepath.FromSlash(strings.TrimSuffix(it.Field("Stored at"), "/")))
-		if events, err := harness.ReadTrace(filepath.Join(dir, harness.TraceFile)); err == nil {
+		candidate := filepath.Base(filepath.FromSlash(strings.TrimSuffix(it.Field("Stored at"), "/")))
+		if events, err := u.client.Trace(u.ctx, c.Change.Dir, candidate); err == nil {
 			out[it.Field("Unit")] = events
 		}
 	}

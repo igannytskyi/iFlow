@@ -1,8 +1,8 @@
 package ui
 
 import (
-	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // A task is shown in three windows: across the top its progress, the six
@@ -26,7 +26,7 @@ func (u *UI) phaseOf(p *project, s shown) int {
 	if s.live && s.v.Question != "" && p.lookedAway != s.v.Question {
 		n := 1 // the question is the specification's, unless a phase after it asks
 		for a := 2; a <= 6; a++ {
-			if s.status[a] == flow.Waiting {
+			if s.status[a] == protocol.Waiting {
 				n = a
 			}
 		}

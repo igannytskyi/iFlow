@@ -8,10 +8,10 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/widget/material"
-
 	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // specDoc is the specification as a document: its words, or the person's
@@ -95,7 +95,7 @@ func (u *UI) judged(s shown) []W {
 
 // assuring says whether what the task waits on is the person's judgement
 // of the finished change, not of its specification.
-func assuring(s shown) bool { return s.status[5] == flow.Waiting }
+func assuring(s shown) bool { return s.status[5] == protocol.Waiting }
 
 // byPerson is the criteria of the task c that only the person can judge.
 func byPerson(c *workspace.Change) []*workspace.Item {

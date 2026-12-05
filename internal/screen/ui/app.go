@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"image"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,10 +11,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"github.com/igannytskyi/iflow/internal/screen/notify"
-
-	"image"
 
 	"gioui.org/app"
 	"gioui.org/f32"
@@ -26,12 +23,13 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
-
 	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/method"
 	"github.com/igannytskyi/iflow/internal/method/gate"
+	"github.com/igannytskyi/iflow/internal/screen/notify"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
 	"github.com/igannytskyi/iflow/internal/service"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // UI is the whole interface and everything it remembers between frames.
@@ -711,8 +709,8 @@ func (u *UI) waitingRows() []W {
 }
 
 // waitingFor is what a run waits on the person for, in a few words.
-func waitingFor(v flow.View) string {
-	if v.Areas[5] == flow.Waiting {
+func waitingFor(v service.State) string {
+	if v.Areas[5] == protocol.Waiting {
 		return "judge the finished change"
 	}
 	return "accept the specification"
