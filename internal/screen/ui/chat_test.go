@@ -1,10 +1,10 @@
 package ui
 
 import (
-	"github.com/igannytskyi/iflow/internal/screen/workspace"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -12,6 +12,8 @@ import (
 	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/method/gate"
+	"github.com/igannytskyi/iflow/internal/screen/workspace"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // Each task has its own conversation, kept in its folder and handed what
@@ -32,21 +34,32 @@ func TestEachTaskHasItsOwnConversation(t *testing.T) {
 		t.Error("a new intent's box asks rather than starts a task")
 	}
 
-	ask := func(c string) *chat.Thread {
+	// What the person asked is in the conversation the service tells of
+	// what is on view, and answered there.
+	ask := func(c string) protocol.ChatState {
 		t.Helper()
-		key, where := u.subject(p)
-		th := u.thread(p, key, where)
-		u.ask(p, key, where, "what is "+c+"?")
-		waitFor(t, "the answer", func() bool { return !th.Waiting() })
-		return th
+		key, q := u.subject(p), "what is "+c+"?"
+		u.chatOf(p, key)
+		waitFor(t, "the conversation to be told", func() bool { _, ok := u.client.Chat(chatRef(p, key)); return ok })
+		u.ask(p, key, q)
+		var st protocol.ChatState
+		waitFor(t, "the answer", func() bool {
+			st = u.chatOf(p, key)
+			return !st.Waiting && len(st.Messages) > 0 && st.Messages[len(st.Messages)-1].Role == "model" &&
+				slices.ContainsFunc(st.Messages, func(m protocol.ChatMessage) bool { return m.Text == q })
+		})
+		return st
+	}
+	asked := func(st protocol.ChatState, c string) bool {
+		return slices.ContainsFunc(st.Messages, func(m protocol.ChatMessage) bool { return m.Text == "what is "+c+"?" })
 	}
 	old, newest := p.order[len(p.order)-1], p.order[0]
 	held(p).show(old.Change.Dir, old)
 	first := ask("old")
 	held(p).show(newest.Change.Dir, newest)
 	second := ask("newest")
-	if first == second || len(first.Messages()) != 2 || len(second.Messages()) != 2 {
-		t.Fatalf("the two tasks share a conversation: %d and %d turns", len(first.Messages()), len(second.Messages()))
+	if first.Dir == second.Dir || asked(first, "newest") || asked(second, "old") {
+		t.Fatalf("the two tasks share a conversation: %q and %q", first.Dir, second.Dir)
 	}
 	if _, err := os.Stat(filepath.Join(old.Change.Dir, chat.File)); err != nil {
 		t.Errorf("the conversation is not kept beside its task: %v", err)
@@ -56,7 +69,7 @@ func TestEachTaskHasItsOwnConversation(t *testing.T) {
 	}
 	p.selected = ""
 	project := ask("the project")
-	if project == first || project == second {
+	if project.Dir != "" || asked(project, "old") || asked(project, "newest") {
 		t.Error("the project's conversation is a task's")
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "changes", chat.File)); !strings.Contains(string(b), "what is the project?") {

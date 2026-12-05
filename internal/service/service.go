@@ -318,6 +318,7 @@ func (s *Service) Handle(ctx context.Context, c *protocol.Conn, method string, p
 			return nil, err
 		}
 		s.talk.watch(p, c)
+		go s.explainStopped(p)
 		return nil, nil
 	case protocol.Start:
 		var p protocol.StartParams

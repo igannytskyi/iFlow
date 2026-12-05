@@ -521,6 +521,7 @@ type ChatMessage struct {
 	At      time.Time `json:"at"`
 	Role    string    `json:"role"` // person or model
 	Text    string    `json:"text"`
+	Model   string    `json:"model,omitempty"` // the model that answered
 	CostUSD float64   `json:"cost_usd,omitempty"`
 	Err     bool      `json:"err,omitempty"`
 	// Sources are the pages of the web the answer cites.

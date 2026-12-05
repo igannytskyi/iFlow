@@ -35,7 +35,7 @@ func areaTimes(v service.State, n int) (time.Time, time.Time) {
 // offers to stop it; asking never waits for a task.
 func (u *UI) composer(p *project) W {
 	return func(gtx C) D {
-		key, dir := u.subject(p)
+		key := u.subject(p)
 		answering := u.answering(p)
 		chatting := u.asking(p, key) && !answering
 		busy := p.running() && !chatting && !answering
@@ -55,7 +55,7 @@ func (u *UI) composer(p *project) W {
 				u.sendBack(p, text)
 				return
 			}
-			u.enter(p, chatting, key, dir, text)
+			u.enter(p, chatting, key, text)
 		}
 		for {
 			e, ok := ed.Update(gtx)
@@ -133,9 +133,9 @@ func (u *UI) sendBack(p *project, text string) {
 }
 
 // enter is what Enter does in the box: asks, or starts a task.
-func (u *UI) enter(p *project, chatting bool, key, dir, text string) {
+func (u *UI) enter(p *project, chatting bool, key, text string) {
 	if chatting {
-		u.ask(p, key, dir, text)
+		u.ask(p, key, text)
 		if inTask(p) {
 			ws := u.windowsOf(p)
 			ws.do(ws.openChat) // the answer is shown where it is read

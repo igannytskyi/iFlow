@@ -9,6 +9,7 @@ import (
 
 	"github.com/igannytskyi/iflow/internal/agent/chat"
 	"github.com/igannytskyi/iflow/internal/flow"
+	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
@@ -18,6 +19,8 @@ type talk struct {
 	mu       sync.Mutex
 	threads  map[string]*chat.Thread
 	watchers map[string]map[*protocol.Conn]bool
+	// explaining is the tasks whose stop is being explained now, by folder.
+	explaining map[string]bool
 }
 
 // key is where a conversation is kept: the task's folder, or the project's
@@ -37,7 +40,7 @@ func (t *talk) thread(r protocol.ChatRef) *chat.Thread {
 	if th, ok := t.threads[k]; ok {
 		return th
 	}
-	about := func() string { return chat.AboutProject(r.Project, nil) }
+	about := func() string { return chat.AboutProject(r.Project, taskLines(r.Project)) }
 	if r.Dir != "" {
 		about = func() string { return chat.AboutTask(r.Dir) }
 	}
@@ -55,7 +58,7 @@ func state(r protocol.ChatRef, th *chat.Thread) protocol.ChatState {
 	s := protocol.ChatState{ChatRef: r, Partial: th.Partial(), Waiting: th.Waiting(), CostUSD: th.Cost(),
 		Messages: []protocol.ChatMessage{}}
 	for _, m := range th.Messages() {
-		msg := protocol.ChatMessage{At: m.At, Role: m.Role, Text: m.Text, CostUSD: m.Usage.CostUSD, Err: m.Err}
+		msg := protocol.ChatMessage{At: m.At, Role: m.Role, Text: m.Text, Model: m.Usage.Model, CostUSD: m.Usage.CostUSD, Err: m.Err}
 		for _, c := range m.Sources {
 			msg.Sources = append(msg.Sources, protocol.Source{URL: c.URL, Title: c.Title})
 		}
@@ -139,4 +142,72 @@ func (s *Service) explain(v flow.View, err error, stopped bool) {
 	if s.talk.thread(r).Explain(ctx, m, stop) == nil {
 		s.talk.told(r)
 	}
+}
+
+// taskLines is the project's tasks as they stand, a line each, for the
+// model to be handed in a conversation about the project.
+func taskLines(project string) []string {
+	var out []string
+	for _, p := range Catalog([]string{project}) {
+		for _, c := range p.Changes {
+			out = append(out, fmt.Sprintf("- %s — %s", c.Name, c.State))
+		}
+	}
+	return out
+}
+
+// explainStopped has the model say, in the conversation of the task r
+// names, why it stopped and what is the person's to decide, when a screen
+// opens it and nothing has said so: the task stopped before a service
+// explained it, or without one. A task being carried says it itself when
+// it ends.
+func (s *Service) explainStopped(r protocol.ChatRef) {
+	if r.Dir == "" || s.model == nil || artifact.Running(r.Dir) || s.carries(r.Dir) {
+		return
+	}
+	stop, ok := chat.StopOf(r.Dir)
+	th := s.talk.thread(r)
+	if !ok || th.Explained(stop.N) || th.Waiting() {
+		return
+	}
+	s.talk.mu.Lock()
+	if s.talk.explaining == nil {
+		s.talk.explaining = map[string]bool{}
+	}
+	if s.talk.explaining[r.Dir] {
+		s.talk.mu.Unlock()
+		return
+	}
+	s.talk.explaining[r.Dir] = true
+	s.talk.mu.Unlock()
+	defer func() {
+		s.talk.mu.Lock()
+		delete(s.talk.explaining, r.Dir)
+		s.talk.mu.Unlock()
+	}()
+	m := s.model()
+	if m == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, explainBound)
+	defer cancel()
+	if th.Explain(ctx, m, stop) == nil {
+		s.talk.told(r)
+	}
+}
+
+// carries says whether a run this service carries is at work on the change
+// in dir.
+func (s *Service) carries(dir string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, e := range s.runs {
+		e.mu.Lock()
+		finished := e.finished
+		e.mu.Unlock()
+		if !finished && e.run.View().Dir == dir {
+			return true
+		}
+	}
+	return false
 }
