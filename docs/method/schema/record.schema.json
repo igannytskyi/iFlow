@@ -4,6 +4,11 @@
   "additionalProperties": false,
   "description": "One line of record.jsonl: a stage boundary crossed. The record is appended to and never rewritten; ordinals run 1, 2, 3 … in order.",
   "properties": {
+    "area": {
+      "description": "for a stop, the area of the path the run was in",
+      "minimum": 0,
+      "type": "integer"
+    },
     "at": {
       "description": "when, as a date",
       "type": "string"

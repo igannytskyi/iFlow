@@ -323,7 +323,10 @@ type Change struct {
 	Name      string `json:"name"`
 	Statement string `json:"statement"`
 	// Reached is the last area that wrote into it, 0 to 6.
-	Reached  int         `json:"reached"`
+	Reached int `json:"reached"`
+	// Stopped is the area the run was in when it stopped, where its
+	// record says; 0 otherwise.
+	Stopped  int         `json:"stopped,omitempty"`
 	State    ChangeState `json:"state"`
 	Modified time.Time   `json:"modified"`
 }

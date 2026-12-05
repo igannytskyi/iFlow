@@ -172,6 +172,9 @@ type Flow struct {
 	// StudyShare is how much of a change's budget one decision may spend
 	// studying the code.
 	StudyShare float64 `json:"study_share,omitempty"`
+	// StopLooked is how often a run looks whether a person asked it to
+	// stop from another screen.
+	StopLooked Duration `json:"stop_looked,omitzero"`
 }
 
 // Filled is f with every zero field its default.
@@ -184,6 +187,7 @@ func (f Flow) Filled() Flow {
 		PersonRounds: or(f.PersonRounds, d.PersonRounds),
 		Refusals:     or(f.Refusals, d.Refusals),
 		StudyShare:   or(f.StudyShare, d.StudyShare),
+		StopLooked:   or(f.StopLooked, d.StopLooked),
 	}
 }
 
@@ -284,7 +288,8 @@ func Default() Set {
 			Document: 6000, Decisions: 4000, Tasks: 8000,
 			Explain: Duration(2 * time.Minute),
 		},
-		Flow: Flow{BudgetUSD: 2, ReviewRounds: 1, PackTokens: 16_000, PersonRounds: 5, Refusals: 2, StudyShare: 0.15},
+		Flow: Flow{BudgetUSD: 2, ReviewRounds: 1, PackTokens: 16_000, PersonRounds: 5, Refusals: 2, StudyShare: 0.15,
+			StopLooked: Duration(time.Second)},
 		Models: Models{
 			Retries: 5, Backoff: Duration(time.Minute),
 			Timeout: Duration(10 * time.Minute), MaxTokens: 32_000,

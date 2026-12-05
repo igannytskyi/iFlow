@@ -562,9 +562,19 @@ func (m Model) areaOf(t task) int {
 		}
 	}
 	if t.change.State == protocol.Stopped {
-		return min(t.change.Reached+1, 6)
+		return t.stoppedIn()
 	}
 	return max(1, min(t.change.Reached, 6))
+}
+
+// stoppedIn is the area a stopped task stopped in: as its record says, or,
+// in a record written before a stop named its area, the one after the
+// last it wrote into.
+func (t task) stoppedIn() int {
+	if t.change.Stopped > 0 {
+		return t.change.Stopped
+	}
+	return min(t.change.Reached+1, 6)
 }
 
 // taskKey moves within the task on view: between its areas, and along what

@@ -142,10 +142,10 @@ func (m Model) areaLabels(t task) []string {
 		switch {
 		case live:
 			st = s.Areas[n]
+		case t.change.State == protocol.Stopped && n == t.stoppedIn():
+			st = protocol.Failed
 		case n <= t.change.Reached:
 			st = protocol.Done
-		case n == t.change.Reached+1 && t.change.State == protocol.Stopped:
-			st = protocol.Failed
 		}
 		name := fmt.Sprintf("%d %s", n, areaNames[n])
 		style := m.st.idleBlock

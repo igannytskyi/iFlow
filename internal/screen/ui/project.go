@@ -431,6 +431,9 @@ func (p *project) shownOf() (shown, bool) {
 
 // statusOf is how an area of a change carried before stands.
 func statusOf(c *workspace.Change, n int) protocol.Status {
+	if closed, _ := c.Closed(); !closed && n == c.Change.StoppedIn() {
+		return protocol.Failed
+	}
 	if n > c.Reached() {
 		return protocol.Idle
 	}

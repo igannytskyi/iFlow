@@ -522,8 +522,9 @@ var ErrHolds = errors.New("what was asked holds already; nothing was changed")
 // was started: it says who asked.
 const StopFile = ".stop"
 
-// Stop asks the run carrying the change in dir to stop; the run stops within
-// a second, between steps, and its record says who stopped it. Resume
+// Stop asks the run carrying the change in dir to stop; the run stops as
+// soon as it looks — its bounds' StopLooked — between steps, and its record
+// says who stopped it and in which area. Resume
 // carries it on from there.
 func Stop(dir, person string) error {
 	if !artifact.Running(dir) {
@@ -601,12 +602,30 @@ func (r *Run) stopped(area int, err error) {
 	if rec, _ := artifact.ReadRecord(dir); len(rec) > 0 && rec[len(rec)-1].Stage == "stopped" {
 		return
 	}
-	_ = r.record("stopped", r.id("INT"), fmt.Sprintf("stopped in area %d: %v; it can be resumed from where it stopped", area, err))
+	_ = r.recordStop(area, fmt.Sprintf("stopped in area %d: %v; it can be resumed from where it stopped", area, err))
+}
+
+// recordStop records that the run stopped in area, with why.
+func (r *Run) recordStop(area int, note string) error {
+	return artifact.Record{Name: r.slug, Dir: r.dir}.Append(artifact.Crossing{At: today(), Stage: "stopped", Object: r.id("INT"), Note: note, Area: area})
+}
+
+// at is the area the run is at work in or waiting in now; 0 between
+// areas.
+func (r *Run) at() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for n := 1; n <= 6; n++ {
+		if s := r.areas[n]; s == Working || s == Waiting {
+			return n
+		}
+	}
+	return 0
 }
 
 // watchStop stops the run when asked to through StopFile.
 func (r *Run) watchStop(ctx context.Context, cancel context.CancelFunc) {
-	t := time.NewTicker(time.Second)
+	t := time.NewTicker(r.cfg.Bounds.Flow.Filled().StopLooked.D())
 	defer t.Stop()
 	for {
 		select {
@@ -625,7 +644,7 @@ func (r *Run) watchStop(ctx context.Context, cancel context.CancelFunc) {
 			continue
 		}
 		_ = os.Remove(filepath.Join(dir, StopFile))
-		_ = r.record("stopped", r.id("INT"), "stopped by "+strings.TrimSpace(string(who))+"; it can be resumed from where it stopped")
+		_ = r.recordStop(r.at(), "stopped by "+strings.TrimSpace(string(who))+"; it can be resumed from where it stopped")
 		cancel()
 		return
 	}
