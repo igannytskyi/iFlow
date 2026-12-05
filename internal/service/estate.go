@@ -3,7 +3,6 @@ package service
 import (
 	"errors"
 	"os"
-	"path/filepath"
 	"slices"
 
 	"github.com/igannytskyi/iflow/internal/service/protocol"
@@ -33,7 +32,7 @@ func (s *Service) estateFacts(root string) (protocol.EstateFacts, error) {
 		}
 		f.Sources = append(f.Sources, src)
 	}
-	if st, err := os.Stat(filepath.Join(repo.Home(), "index.json")); err == nil {
+	if st, err := os.Stat(repo.CacheFile()); err == nil {
 		f.IndexedAt = st.ModTime()
 	}
 	if regions, err := repo.EveryRegion(); err == nil {

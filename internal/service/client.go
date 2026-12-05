@@ -282,6 +282,13 @@ func (c *Client) Framework(ctx context.Context, project string) (protocol.Framew
 	return st, err
 }
 
+// Status is every change under where at a glance, as the gate stands them.
+func (c *Client) Status(ctx context.Context, where string) ([]protocol.Standing, error) {
+	var rows []protocol.Standing
+	err := c.conn.Call(ctx, protocol.Standings, protocol.StatusParams{Where: where}, &rows)
+	return rows, err
+}
+
 // Choice is what a run started now would be carried with, as the
 // person's settings make it.
 func (c *Client) Choice(ctx context.Context) (protocol.Choice, error) {

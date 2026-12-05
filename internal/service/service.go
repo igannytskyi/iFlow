@@ -296,6 +296,12 @@ func (s *Service) Handle(ctx context.Context, c *protocol.Conn, method string, p
 			return nil, err
 		}
 		return nil, verify(s.ctx, p.Project)
+	case protocol.Standings:
+		var p protocol.StatusParams
+		if err := protocol.Decode(params, &p); err != nil {
+			return nil, err
+		}
+		return s.status(s.ctx, p.Where)
 	case protocol.Chosen:
 		return s.maker.Choice(), nil
 	case protocol.Trace:

@@ -25,6 +25,22 @@ func (s *Service) check(ctx context.Context, dir string) (protocol.Report, error
 	return reportOf(s.gate.Check(ctx, c)), nil
 }
 
+// status is every change under where at a glance.
+func (s *Service) status(ctx context.Context, where string) ([]protocol.Standing, error) {
+	if s.gate == nil {
+		return nil, errors.New("this service has no gate")
+	}
+	rows, err := s.gate.Status(ctx, where)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]protocol.Standing, len(rows))
+	for i, r := range rows {
+		out[i] = protocol.Standing(r)
+	}
+	return out, nil
+}
+
 // reportOf is what the gate found, as a screen is told it.
 func reportOf(r gate.Report) protocol.Report {
 	out := protocol.Report{Findings: make([]protocol.Finding, 0, len(r.Findings))}

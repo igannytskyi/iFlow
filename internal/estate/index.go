@@ -1,7 +1,9 @@
 package estate
 
 import (
-	"encoding/json"
+	"bufio"
+	"bytes"
+	"encoding/gob"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -67,16 +69,21 @@ type Index struct {
 	Files map[string]*Record
 }
 
-func (r *Repo) cacheFile() string { return filepath.Join(r.Home(), "index.json") }
+// CacheFile is where the index as last derived is kept: in gob, which a
+// command that starts, asks once and ends reads in a few milliseconds where
+// it took sixty in JSON. Nothing but this package reads it, and it is
+// disposable: one that does not read is derived again.
+func (r *Repo) CacheFile() string { return filepath.Join(r.Home(), "index.gob") }
 
 // Cached is the index as last derived, or nothing.
 func (r *Repo) Cached() map[string]*Record {
 	out := map[string]*Record{}
-	b, err := os.ReadFile(r.cacheFile())
+	f, err := os.Open(r.CacheFile())
 	if err != nil {
 		return out
 	}
-	if json.Unmarshal(b, &out) != nil {
+	defer f.Close()
+	if gob.NewDecoder(bufio.NewReader(f)).Decode(&out) != nil {
 		return map[string]*Record{}
 	}
 	return out
@@ -196,11 +203,11 @@ func nonNil[T any](s []T) []T {
 }
 
 func (r *Repo) writeCache(files map[string]*Record) error {
-	b, err := json.MarshalIndent(files, "", " ")
-	if err != nil {
+	var b bytes.Buffer
+	if err := gob.NewEncoder(&b).Encode(files); err != nil {
 		return err
 	}
-	return atomicfile.Write(r.cacheFile(), b, 0o644)
+	return atomicfile.Write(r.CacheFile(), b.Bytes(), 0o644)
 }
 
 // Refresh derives again what moved and nothing else, and says what that was.

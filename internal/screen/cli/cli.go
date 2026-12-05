@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/igannytskyi/iflow/internal/agent/models"
@@ -16,6 +17,8 @@ import (
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/method/ledger"
+	"github.com/igannytskyi/iflow/internal/service"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 const usage = `iflow — a change carried from intent to landing, by agents, checked at every step.
@@ -187,7 +190,7 @@ func (app *App) Check(ctx context.Context, dir string) int {
 		fmt.Fprintf(app.Out, "not a directory: %s\n", dir)
 		return Misused
 	}
-	rep := app.Gate.Check(ctx, c)
+	problems, notes := app.judge(ctx, c)
 	var stages []string
 	for _, s := range c.Present() {
 		stages = append(stages, string(s))
@@ -197,18 +200,61 @@ func (app *App) Check(ctx context.Context, dir string) int {
 		shown = "none"
 	}
 	fmt.Fprintf(app.Out, "%s  stages: %s\n", c.Dir, shown)
-	for _, n := range rep.Notes() {
+	for _, n := range notes {
 		fmt.Fprintf(app.Out, "  note    %s\n", n)
 	}
-	for _, p := range rep.Problems() {
+	for _, p := range problems {
 		fmt.Fprintf(app.Out, "  FAIL    %s\n", p)
 	}
-	return app.tally(len(rep.Problems()))
+	return app.tally(len(problems))
+}
+
+// judge is what the gate finds in c: asked of the service where one runs,
+// which holds the estate and the framework's state warm, and judged here
+// where none does — a command does not start a service to ask one thing.
+func (app *App) judge(ctx context.Context, c *artifact.Change) (problems, notes []string) {
+	if svc := app.running(ctx); svc != nil {
+		defer svc.Close()
+		if abs, err := filepath.Abs(c.Dir); err == nil {
+			if rep, err := svc.Check(ctx, abs); err == nil {
+				for _, f := range rep.Findings {
+					line := f.Rule + ": " + f.Message
+					if f.Severity == protocol.Fail {
+						problems = append(problems, line)
+					} else {
+						notes = append(notes, line)
+					}
+				}
+				return problems, notes
+			}
+		}
+	}
+	rep := app.Gate.Check(ctx, c)
+	for _, p := range rep.Problems() {
+		problems = append(problems, p.String())
+	}
+	for _, n := range rep.Notes() {
+		notes = append(notes, n.String())
+	}
+	return problems, notes
+}
+
+// running is the service that runs now, of this protocol, or nil.
+func (app *App) running(ctx context.Context) *service.Client {
+	c, err := service.Dial(ctx, protocol.Socket(), "iflow", nil)
+	if err != nil {
+		return nil
+	}
+	if c.Server().Version != protocol.Version {
+		_ = c.Close()
+		return nil
+	}
+	return c
 }
 
 // Status writes every change under where at a glance.
 func (app *App) Status(ctx context.Context, where string) int {
-	rows, err := app.Gate.Status(ctx, where)
+	rows, err := app.standings(ctx, where)
 	if err != nil {
 		return app.fatal(err)
 	}
@@ -227,6 +273,25 @@ func (app *App) Status(ctx context.Context, where string) int {
 	}
 	fmt.Fprintf(app.Out, "  %d change(s)\n", len(rows))
 	return OK
+}
+
+// standings is every change under where at a glance: the service's, where
+// one runs, as judge says.
+func (app *App) standings(ctx context.Context, where string) ([]protocol.Standing, error) {
+	if svc := app.running(ctx); svc != nil {
+		defer svc.Close()
+		if abs, err := filepath.Abs(where); err == nil {
+			if rows, err := svc.Status(ctx, abs); err == nil {
+				return rows, nil
+			}
+		}
+	}
+	rows, err := app.Gate.Status(ctx, where)
+	out := make([]protocol.Standing, len(rows))
+	for i, r := range rows {
+		out[i] = protocol.Standing(r)
+	}
+	return out, err
 }
 
 // Repeat runs what a change claims to repeat, twice.

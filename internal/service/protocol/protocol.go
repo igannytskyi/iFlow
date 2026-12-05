@@ -18,7 +18,7 @@ import (
 // Version is the version of the protocol this side speaks. A service
 // answers initialize and shutdown in every version, whatever the screen's,
 // so that a screen newer than the service can always replace it.
-const Version = 8
+const Version = 9
 
 // The methods a screen calls.
 const (
@@ -43,6 +43,7 @@ const (
 	Framework  = "framework.state"  // ProjectRef → FrameworkState
 	Verify     = "framework.verify" // ProjectRef → nothing, once its arbiters have run; an error says they failed
 	Chosen     = "models.choice"    // nothing → Choice
+	Standings  = "changes.status"   // StatusParams → []Standing
 	Trace      = "unit.trace"       // TraceParams → []Event
 	Diff       = "unit.diff"        // TraceParams → []FileDiff
 	Ask        = "chat.ask"         // AskParams → nothing; ChatChanged follows for who watches
@@ -433,6 +434,22 @@ type Correction struct {
 type FrameworkState struct {
 	Framework bool `json:"framework"`
 	Verified  bool `json:"verified"`
+}
+
+// StatusParams names the folder whose changes are to be stood at a glance.
+type StatusParams struct {
+	Where string `json:"where"`
+}
+
+// Standing is one change at a glance: how far it got, and what holds it.
+type Standing struct {
+	Name      string `json:"name"`
+	Reached   string `json:"reached"`
+	Problems  int    `json:"problems"`
+	Held      int    `json:"held"`
+	Waiting   int    `json:"waiting"`
+	Undecided int    `json:"undecided"`
+	Owed      int    `json:"owed"`
 }
 
 // Choice is what a run started now would be carried with, as the
