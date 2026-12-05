@@ -9,22 +9,22 @@ Carry one change through the path: intent, specification, plan, admission, execu
 
 **The rules that bind you are in [AGENTS.md](../../../AGENTS.md), and they are not repeated here.** Read it before writing anything. Read `docs/method/conventions.md` for every code, and `docs/method/rules.md` for what will be checked and what deliberately will not.
 
-One change lives in `changes/<slug>/` as seven files written in order. Copy the matching file from `docs/templates/` and fill it. Never invent a column.
+One change lives in `changes/<slug>/` as seven JSON documents written in order, each in the shape of its type in `internal/method/meta` and checked when it is written, plus the append-only `record.jsonl`. AGENTS.md says how they are written; the Markdown beside each is rendered for people and never read back.
 
 ## Verbs
 
 | Verb | Writes |
 |---|---|
-| `intent` | `00-intent.md` |
-| `plan` | `01-specification.md`, `02-plan.md` |
-| `admit` | `03-admission.md` |
-| `run` | `04-execution.md` |
-| `verify` | `05-assurance.md` |
-| `land` | `06-landing.md` |
-| `status` | — reads the folder and reports where the change stands and what blocks it |
+| `intent` | `00-intent.json` |
+| `plan` | `01-specification.json`, `02-plan.json` |
+| `admit` | `03-admission.json` |
+| `run` | `04-execution.json` |
+| `verify` | `05-assurance.json` |
+| `land` | `06-landing.json` |
+| `status` | — runs `iflow check --status` and reports where the change stands and what blocks it |
 | `check` | — runs `iflow check changes/<slug>` and reports it verbatim |
 
-Every verb appends its crossing to `record.md`.
+Every verb appends its crossing to `record.jsonl`.
 
 ## Before you present anything
 

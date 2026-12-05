@@ -120,7 +120,7 @@ func (u *UI) modelFacts() []W {
 		u.choice("route/openrouter", "OpenRouter decides", route == models.ByOpenRouter, func() { u.setRoute(models.ByOpenRouter) }))))
 	note := u.modelsNote
 	if c := u.carriedWith; c != nil {
-		out = append(out, u.text(sizeSmall, u.p.Muted, fmt.Sprintf("Each unit may spend at most %s; criteria are accepted by %s.", money(c.BudgetUSD), c.Person)))
+		out = append(out, u.text(sizeSmall, u.p.Muted, fmt.Sprintf("A change may spend at most %s, all its models together; criteria are accepted by %s.", money(c.BudgetUSD), c.Person)))
 		if note == "" {
 			note = c.Problems
 		}

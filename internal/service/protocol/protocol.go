@@ -436,7 +436,7 @@ type FrameworkState struct {
 }
 
 // Choice is what a run started now would be carried with, as the
-// person's settings make it: the author's model, what one unit may spend,
+// person's settings make it: the author's model, what one change may spend,
 // who accepts the criteria, and what is wrong with the choice of models,
 // if anything — a role whose model cannot be had is done by Claude Code.
 type Choice struct {

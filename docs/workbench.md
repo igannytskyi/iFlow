@@ -10,14 +10,14 @@
    - Anything slow — reading a project, asking the gate, reading the estate, a model's answer — runs beside the window, never in it, and asks for a frame when it is done.
    - Whatever a person does — a click, a key, a word typed or dictated — asks for the next frame at once, rather than waiting for the next event that happens to come.
    - A test holds every view of a real project under its budget, and fails the build when one is not.
-2. **The work, not a dashboard.** A task is its graph, then its specification, then the metadata of the area chosen on the graph. Nothing is shown that the person cannot act on or does not need to decide.
+2. **The work, not a dashboard.** A task is its progress, what each phase produced and what its agents did. Nothing is shown that the person cannot act on or does not need to decide.
 3. **Everything in view that costs.** Money, tokens and what each agent was handed are always beside the task.
 4. **The method where it applies.** Its words appear where they are needed, never as a page to read first.
 
 ## Layout
 
-- Projects on the left; under the chosen one, a new intent, the tasks still active, and the finished ones folded.
-- A project chosen shows the project: its figures, its tasks, what is next, and areas 7 to 13.
-- A task chosen shows its graph, its specification — the object a person reads, changes or sends back — and the metadata of the area chosen on the graph.
-- Beside it, what the task and the project cost, and what each agent was handed.
-- At the bottom, always, the box for the next task.
+- Projects on the left. First, in every project, what waits for the person, opened at the phase that asks; then the projects, and under the one chosen a new intent, the tasks still active — running, waiting, stopped — and, folded until asked for, those that landed or were closed. Settings at the foot.
+- A project chosen shows the project: what it has cost, how its tasks stand, and the foundations — areas 7 to 13 — that hold for every task rather than for one.
+- Each task opened is a tab across the top, naming it, its project and how it stands. Under a tab the task is windows, as a terminal lays out its panes: its progress, one line of steps and what waits for the person; the phase's window, what the phase produced; the work's window, what its agents did; the costs; and the conversation, with the box for the next question, intent or answer at its foot. An artifact clicked opens in a window of its own.
+- Every window is split, maximised or closed from its title and carried by it beside, over or under another; the boundaries between them are dragged. The tabs and their windows are kept, and the window opens on them as they were left.
+- The window is a screen of the service: what it shows of a run, a change's check, the estate or a conversation it asks the service for, and it acts by asking the service.
