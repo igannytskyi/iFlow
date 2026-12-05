@@ -137,6 +137,7 @@ type Run struct {
 	steps     []Step
 	agent     map[string][]harness.Event // per unit
 	question  string
+	asked     int // questions asked so far
 	answer    chan decision
 	spent     model.Usage
 	costs     []artifact.Cost
@@ -228,6 +229,10 @@ type View struct {
 	Steps                      []Step
 	Agent                      map[string][]harness.Event
 	Question                   string
+	// Asked is how many questions the run has asked, this one among them:
+	// what tells a question from the one before when their words are the
+	// same, so that a screen answers the question it saw and no other.
+	Asked int
 	// Reviewed is what the reviewing agent still found in the document the
 	// person is asked about, if anything.
 	Reviewed string
@@ -245,7 +250,7 @@ func (r *Run) View() View {
 		agent[k] = slices.Clone(v)
 	}
 	return View{Repo: r.repo, Statement: r.statement, Slug: r.slug, Dir: r.dir, Areas: r.areas,
-		Steps: slices.Clone(r.steps), Agent: agent, Question: r.question, Reviewed: r.reviewLeft.forAuthor(), Spent: r.spent,
+		Steps: slices.Clone(r.steps), Agent: agent, Question: r.question, Asked: r.asked, Reviewed: r.reviewLeft.forAuthor(), Spent: r.spent,
 		Costs: slices.Clone(r.costs), Finished: r.finished}
 }
 
@@ -404,6 +409,7 @@ func (r *Run) ask(ctx context.Context, area int, question string) (decision, err
 	}
 	r.mu.Lock()
 	r.question = question
+	r.asked++
 	r.areas[area] = Waiting
 	r.mu.Unlock()
 	r.changed()

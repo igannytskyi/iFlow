@@ -373,21 +373,25 @@ func TestSendingBackRewritesTheSpecification(t *testing.T) {
 	est := estate.NewLocal()
 	var prompts []string
 	cfg := Config{Model: stubModel{answer: spec, handed: &prompts}, Executor: stubExecutor{}, Estate: est, Gate: gate.New(est), Person: "a test"}
+	// Each question is answered once: what changed is said more than once
+	// while one waits, and a second answer to it would be lost or taken for
+	// the next.
 	var mu sync.Mutex
 	asked := 0
 	var run *Run
 	run = New(cfg, repo, "make it possible to shout", func() {
-		if v := run.View(); v.Question != "" {
-			mu.Lock()
-			asked++
-			n := asked
-			mu.Unlock()
-			if n == 1 {
-				go run.Refuse("an empty name should shout HELLO, WORLD")
-			} else {
-				go run.Refuse("stop here") // the second answer only proves it was asked again
-			}
+		v := run.View()
+		mu.Lock()
+		defer mu.Unlock()
+		if v.Question == "" || v.Asked <= asked {
+			return
 		}
+		asked = v.Asked
+		ground := "stop here" // the second answer only proves it was asked again
+		if asked == 1 {
+			ground = "an empty name should shout HELLO, WORLD"
+		}
+		go run.Refuse(ground)
 	})
 	_ = run.Start(context.Background())
 	again := ""
