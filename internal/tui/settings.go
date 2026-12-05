@@ -41,7 +41,7 @@ func cycle[T comparable](list []T, now T, n int) T {
 func modelLabel(spec string) string {
 	for _, c := range models.Catalogue {
 		if c.Spec == spec {
-			return c.Label + "  " + c.Price
+			return strings.TrimSpace(c.Label + "  " + models.PriceOf(c.Spec))
 		}
 	}
 	if spec == "" {
