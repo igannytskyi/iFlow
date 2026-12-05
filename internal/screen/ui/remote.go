@@ -276,15 +276,22 @@ func (u *UI) check(ctx context.Context, dir string) (protocol.Report, error) {
 	return svc.Check(ctx, dir)
 }
 
-// askChoice asks the service what a run started now would be carried with.
+// askChoice asks the service, beside the window, what a run started now
+// would be carried with.
 func (u *UI) askChoice() {
 	svc, err := u.service()
-	if err == nil {
-		var ch protocol.Choice
-		if ch, err = svc.Choice(u.ctx); err == nil {
-			u.carriedWith, u.modelsNote = &ch, ""
-			return
-		}
+	if err != nil {
+		u.modelsNote.Store(new(err.Error()))
+		return
 	}
-	u.modelsNote = err.Error()
+	go func() {
+		ch, err := svc.Choice(u.ctx)
+		if err != nil {
+			u.modelsNote.Store(new(err.Error()))
+		} else {
+			u.carriedWith.Store(&ch)
+			u.modelsNote.Store(nil)
+		}
+		u.invalidate()
+	}()
 }

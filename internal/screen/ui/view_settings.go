@@ -118,8 +118,11 @@ func (u *UI) modelFacts() []W {
 		u.choice("route/cheapest", "Cheapest", route == llm.Cheapest, func() { u.setRoute(llm.Cheapest) }),
 		u.choice("route/fastest", "Fastest", route == llm.Fastest, func() { u.setRoute(llm.Fastest) }),
 		u.choice("route/openrouter", "OpenRouter decides", route == models.ByOpenRouter, func() { u.setRoute(models.ByOpenRouter) }))))
-	note := u.modelsNote
-	if c := u.carriedWith; c != nil {
+	note := ""
+	if n := u.modelsNote.Load(); n != nil {
+		note = *n
+	}
+	if c := u.carriedWith.Load(); c != nil {
 		out = append(out, u.text(sizeSmall, u.p.Muted, fmt.Sprintf("A change may spend at most %s, all its models together; criteria are accepted by %s.", money(c.BudgetUSD), c.Person)))
 		if note == "" {
 			note = c.Problems
@@ -139,7 +142,7 @@ func (u *UI) modelFacts() []W {
 // makes the next task's configuration from it, what it makes of it.
 func (u *UI) applyModels(m models.Config) {
 	if err := m.Save(); err != nil {
-		u.modelsNote = err.Error()
+		u.modelsNote.Store(new(err.Error()))
 		return
 	}
 	u.askChoice()
@@ -191,7 +194,7 @@ func (u *UI) forget(p *project) {
 func (u *UI) setRoute(r string) {
 	m, err := models.Load()
 	if err != nil {
-		u.modelsNote = err.Error()
+		u.modelsNote.Store(new(err.Error()))
 		return
 	}
 	m.SetRoute(r)

@@ -58,9 +58,9 @@ type UI struct {
 	runOf   map[string]*project
 	// carriedWith is what a run started now would be carried with, as the
 	// service last said; modelsNote what went wrong saving or asking for
-	// it, if anything.
-	carriedWith *protocol.Choice
-	modelsNote  string
+	// it, if anything. Both are told from beside the window.
+	carriedWith atomic.Pointer[protocol.Choice]
+	modelsNote  atomic.Pointer[string]
 	// openList is the role whose model list is open in the Settings, "" for
 	// none, so that at most one list is drawn in a frame.
 	openList   string
