@@ -315,6 +315,7 @@ var Catalogue = []Choice{
 	{"openrouter:z-ai/glm-5.3-flash", "GLM 5.3 Flash", "$0.15 / $0.50"},
 	{"openrouter:z-ai/glm-5.3", "GLM 5.3", "$0.07 / $1.40"},
 	{"openrouter:deepseek/deepseek-v4.1-flash", "DeepSeek V4.1 Flash", "$0.05 / $0.57"},
+	{"openrouter:amazon/ergo-1.0", "Amazon Ergo 1.0", "$1.00 / $3.00"}, // listed 2026-12-01
 	{"claude-code:haiku", "Claude Haiku", "subscription"},
 	{"claude-code:sonnet", "Claude Sonnet", "subscription"},
 }
