@@ -6,12 +6,15 @@ import (
 	"strings"
 
 	a "github.com/igannytskyi/iflow/internal/method/artifact"
+	"github.com/igannytskyi/iflow/internal/method/meta"
 )
 
 // criteriaVocabulary — R19: a criterion naming something the change may touch
 // can be met by editing that thing. The probe is crude — a path appearing in
 // the text — and crude is enough, because the mistake it catches is not
-// subtle.
+// subtle. A criterion the person decides is not met by an edit but by their
+// reading, and it names what they read: a document's change is judged on
+// the document.
 func criteriaVocabulary(r *run) {
 	touchable := slices.DeleteFunc(scope(r.c), func(p string) bool {
 		return p == "" || !strings.ContainsAny(p, "/.")
@@ -20,6 +23,9 @@ func criteriaVocabulary(r *run) {
 		return
 	}
 	for _, c := range r.c.Meta.Specification.Criteria {
+		if c.Procedure == meta.Human {
+			continue
+		}
 		said := c.Criterion + " " + c.When + " " + c.Then
 		if i := slices.IndexFunc(touchable, func(p string) bool { return strings.Contains(said, p) }); i >= 0 {
 			r.fail("R19", "%s names %s, which the change may touch: it can be met by editing what it names", or(c.ID), touchable[i])

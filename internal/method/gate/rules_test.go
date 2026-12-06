@@ -453,3 +453,17 @@ func TestARepeatIsJudgedByItsTestsOutcomes(t *testing.T) {
 		t.Errorf("a build that failed the second time was said: %q", d)
 	}
 }
+
+// A criterion the person decides may name what the change touches: a
+// document's change is judged by reading the document.
+func TestACriterionThePersonDecidesMayNameWhatItReads(t *testing.T) {
+	_, dir := fixture(t)
+	alter(t, dir, artifact.Specification, func(d *meta.Specification) {
+		d.Criteria[0].Criterion, d.Criteria[0].Procedure = "src/a.go reads plainly", meta.Human
+	})
+	for _, f := range gateOf(t, dir).Problems() {
+		if f.Rule == "R19" {
+			t.Errorf("R19 refused a criterion the person decides: %v", f)
+		}
+	}
+}
