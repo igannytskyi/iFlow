@@ -183,6 +183,9 @@ type Run struct {
 	// resumed says the specification already written is put to the person
 	// as it is, not written again.
 	resumed bool
+	// redo, in a run resumed, is why what was executed is executed again:
+	// the edits of another change that landed since overlap it.
+	redo string
 	// back is the areas a later step has sent the change back to in this
 	// run: each, once.
 	back map[int]bool

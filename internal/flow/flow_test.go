@@ -448,6 +448,53 @@ func TestALandingDoesNotUndoAnotherChange(t *testing.T) {
 	}
 }
 
+// A change whose landing stopped on another change's edits of the same
+// lines is not landed again as it was when resumed: that would only stop
+// again. Its units are executed again, on the estate as it is now.
+func TestAChangeTheEstateMovedOverIsExecutedAgainWhenResumed(t *testing.T) {
+	t.Parallel()
+	repo := estateFixture(t)
+	est := estate.NewLocal()
+	other := "package greet\n\n// changed by another change\nfunc Greet(n string) string { return \"Hi, \" + n }\n"
+	cfg := Config{
+		Model: stubModel{answer: spec},
+		Executor: stubExecutor{files: map[string]string{
+			"shout_test.go": "package greet\n\nimport \"testing\"\n\nfunc TestShout(t *testing.T) {\n\tif Shout(\"a\") != \"HELLO, A\" {\n\t\tt.Fatal()\n\t}\n}\n",
+			"greet.go":      "package greet\n\nimport \"strings\"\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Shout(n string) string { return strings.ToUpper(Greet(n)) }\n",
+		}, meanwhile: func() { _ = os.WriteFile(filepath.Join(repo, "greet.go"), []byte(other), 0o644) }},
+		Estate: est, Gate: gate.New(est), Person: "a test",
+	}
+	accept := func(run **Run) func() {
+		return func() {
+			if v := (*run).View(); v.Question != "" {
+				go (*run).Accept()
+			}
+		}
+	}
+	var first *Run
+	first = New(cfg, repo, "make it possible to shout the greeting", accept(&first))
+	if err := first.Start(context.Background()); err == nil {
+		t.Fatal("the change landed on ground that moved under it")
+	}
+	var run *Run
+	run, err := Resume(cfg, repo, first.View().Dir, accept(&run))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run.from != 3 || !strings.Contains(run.redo, "greet.go") {
+		t.Fatalf("resumed from %d, redo %q", run.from, run.redo)
+	}
+	if err := run.Start(context.Background()); err != nil {
+		for _, s := range run.View().Steps {
+			t.Logf("%d %s", s.Area, s.Text)
+		}
+		t.Fatalf("executed again on the estate as it is now, it did not land: %v", err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(repo, "greet.go")); !strings.Contains(string(b), "Shout") {
+		t.Errorf("greet.go:\n%s", b)
+	}
+}
+
 // Admission names every other change in flight whose scope meets this one's.
 func TestAdmissionNamesChangesInFlight(t *testing.T) {
 	t.Parallel()

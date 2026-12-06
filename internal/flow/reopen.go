@@ -195,6 +195,15 @@ func Resume(cfg Config, repo, dir string, changed func()) (*Run, error) {
 			r.cands[ca.Unit] = filepath.Join(r.dir, ca.StoredAt, "files")
 		}
 		r.ledger = m.Execution.Tests
+		// What was executed may no longer be layable on the estate: another
+		// change landed edits of the same lines since. Landing it would only
+		// stop again, so its units are admitted and executed again, on the
+		// estate as it is now.
+		if _, _, conflicts := r.drift(); len(conflicts) > 0 {
+			r.from, r.cands, r.ledger = 3, map[string]string{}, nil
+			r.mend = mendOf(dir)
+			r.redo = strings.Join(conflicts, "; ")
+		}
 	default:
 		r.from = 3
 		r.spec, r.units = draftOf(m.Intent, m.Specification, repo), units
@@ -205,7 +214,11 @@ func Resume(cfg Config, repo, dir string, changed func()) (*Run, error) {
 			return nil, err
 		}
 	}
-	if err := r.record("resumed", m.Intent.ID, fmt.Sprintf("carried on from area %d by %s, after it stopped", r.from, cfg.Person)); err != nil {
+	note := fmt.Sprintf("carried on from area %d by %s, after it stopped", r.from, cfg.Person)
+	if r.redo != "" {
+		note += "; executed again on the estate as it is now, since what was executed cannot be laid on it: " + r.redo
+	}
+	if err := r.record("resumed", m.Intent.ID, note); err != nil {
 		return nil, err
 	}
 	return r, nil
