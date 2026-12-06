@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Build bin/iflow"
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+go build -o bin/ ./cmd/...

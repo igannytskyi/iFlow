@@ -1,0 +1,20 @@
+# The tools iFlow is built and checked with, pinned, and its tasks.
+#
+#   mise install         the tools below, at these versions
+#   mise run build       bin/iflow
+#   mise run test        format, vet, and every test under the race detector
+#   mise run install     build, put this build in the app, and replace the
+#                        running service with it, carrying its runs on
+#   mise run replay      carry every recorded run again, as CI does
+#
+# Each task is a script in mise-tasks/, which runs as well without mise:
+# ./mise-tasks/test.
+
+[tools]
+go = "1.27.4"
+# The estates the tests carry are in Go, Python and TypeScript; their tests
+# run with these.
+node = "22"
+python = "3.12"
+uv = "latest"
+"pipx:pytest" = "latest"

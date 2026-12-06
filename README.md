@@ -13,14 +13,15 @@ A framework for software development and maintenance carried out at scale by aut
 
 ## Install
 
-Go 1.27 or later, and a C compiler for the language grammars and the window.
+[mise](https://mise.jdx.dev) and a C compiler for the language grammars and the window. `mise.toml` pins the tools iFlow is built and checked with — Go, and the Node and Python the estates its tests carry are written in — and its tasks build, check and install it:
 
 ```bash
-make install      # builds bin/iflow, puts it in ~/Applications/iFlow.app if there is one, and replaces
-                  # the running service with this build, carrying its runs on
+mise install          # the tools, at the versions pinned
+mise run install      # builds bin/iflow, puts it in ~/Applications/iFlow.app if there is one, and replaces
+                      # the running service with this build, carrying its runs on
 ```
 
-`make` builds only, `make test` checks everything. Put `bin/` on your PATH, or run `./bin/iflow`.
+`mise run build` builds only, `mise run test` checks everything, `mise run replay` carries the recorded runs again. Each task is a script in `mise-tasks/` that runs as well without mise (`./mise-tasks/install`), with Go 1.27 or later on the PATH. Put `bin/` on your PATH, or run `./bin/iflow`.
 
 Each piece of work is one agent, asked once: the author of the specification, a reviewer of it, the planner, a reviewer of the plan, and one executor per unit. Which model each role uses is kept in `models.json` in the user's configuration directory (on a Mac, `~/Library/Application Support/iflow/models.json`), written on the first start, as `provider:model`:
 
@@ -79,7 +80,7 @@ The workbench shows each area as the task passes through it, every object it han
 From a clone of this repository:
 
 ```bash
-make install                            # bin/iflow, the app, the service
+mise run install                        # bin/iflow, the app, the service
 iflow models                            # every role should say "ready"; if not, add the key as above
 iflow desk ~/code/my-project            # opens the window with that project in it
 ```

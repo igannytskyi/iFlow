@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+#MISE description="Carry every recorded run (examples/tapes) again against the framework as it stands: free, no key"
+#MISE depends=["build"]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+[ -n "${MISE_TASK_NAME:-}" ] || go build -o bin/ ./cmd/...
+
+status=0
+for tape in examples/tapes/*/; do
+	[ -n "${GITHUB_ACTIONS:-}" ] && echo "::group::$tape"
+	./bin/iflow bench --replay "$tape" || status=1
+	[ -n "${GITHUB_ACTIONS:-}" ] && echo "::endgroup::"
+done
+exit $status

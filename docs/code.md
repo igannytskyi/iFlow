@@ -108,4 +108,4 @@ Imports run downward only, in this order. The table is read by [`layout_test.go`
 - A test does not wait on the clock. What it waits for is a signal — a channel, a callback — or, where the code gives none, a condition polled up to a deadline; never a `time.Sleep` that is long enough on this machine today.
 - A real implementation over a double: a temporary directory over a fake file system, a local server over a fake client. Where a double is needed, it is named for what it does (`answersOnce`, `neverAnswers`) and lives in the test.
 - Nothing in a test reaches the network or a paid model. A model's answers come from a stub or a recorded tape.
-- `make test` is the gate: `gofmt`, `go vet`, and every test under the race detector. It passes before every commit.
+- `mise run test` (`mise-tasks/test`) is the gate: `gofmt`, `go vet`, and every test under the race detector. It passes before every commit.
