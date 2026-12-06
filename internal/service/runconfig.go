@@ -256,7 +256,7 @@ func vary(cfg *flow.Config, v protocol.RunVary) error {
 	switch v.Repeat {
 	case "":
 	case "once", "twice":
-		cfg.RepeatOnce = v.Repeat == "once"
+		cfg.RepeatTwice = v.Repeat == "twice"
 	default:
 		return fmt.Errorf("repeat %s: once or twice", v.Repeat)
 	}
