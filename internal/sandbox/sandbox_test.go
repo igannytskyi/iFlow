@@ -1,6 +1,7 @@
 package sandbox
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -72,5 +73,24 @@ func TestTheCopiesAreTrusted(t *testing.T) {
 	got := filepath.SplitList(trusted("/srv/mine"))
 	if got[0] != os.TempDir() || got[len(got)-1] != "/srv/mine" {
 		t.Errorf("trusted %v", got)
+	}
+}
+
+// Where go cannot be asked, its modules and its build cache are where Go
+// itself keeps them, found from the person's environment and home.
+func TestGosCachesAreFoundWithoutGo(t *testing.T) {
+	env := map[string]string{"HOME": "/home/iflow"}
+	get := func(k string) string { return env[k] }
+	want := map[string]string{"GOPATH": "/home/iflow/go", "GOMODCACHE": "/home/iflow/go/pkg/mod", "GOCACHE": "/home/iflow/.cache/go-build"}
+	if got := goDirs(get, "linux"); !maps.Equal(got, want) {
+		t.Errorf("on Linux: %v", got)
+	}
+	if got := goDirs(get, "darwin")["GOCACHE"]; got != "/home/iflow/Library/Caches/go-build" {
+		t.Errorf("on a Mac the build cache is %s", got)
+	}
+	env["GOPATH"], env["XDG_CACHE_HOME"] = "/srv/go:/other", "/srv/cache"
+	got := goDirs(get, "linux")
+	if got["GOPATH"] != "/srv/go" || got["GOMODCACHE"] != "/srv/go/pkg/mod" || got["GOCACHE"] != "/srv/cache/go-build" {
+		t.Errorf("with the person's own: %v", got)
 	}
 }
