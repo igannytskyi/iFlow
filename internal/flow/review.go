@@ -168,10 +168,9 @@ The plan is held to rules the framework checks, and a finding never asks it to b
 
 ` + reviewForm
 
-// reviewed asks a reviewing agent about a document and keeps what it said
-// beside the change.
-func (r *Run) reviewed(ctx context.Context, area int, kind, system, prompt string, round int) (review, error) {
-	m := r.cfg.reviewer()
+// reviewed asks a reviewing agent, m, about a document and keeps what it
+// said beside the change.
+func (r *Run) reviewed(ctx context.Context, m llm.Model, area int, kind, system, prompt string, round int) (review, error) {
 	r.say(area, "", "asking %s to review the %s, round %d", m.Name(), kind, round)
 	began := time.Now()
 	var v review

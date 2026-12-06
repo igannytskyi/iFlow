@@ -64,6 +64,9 @@ type Specification struct {
 	Intent string `json:"intent" doc:"the intent it specifies, INT-<nnn>"`
 	// Class is the default class of the change's units.
 	Class Class `json:"default_class" doc:"the class a unit of the change has unless the plan gives it another"`
+	// Route is the way the change is carried; empty, in a specification
+	// written before routes, is the full one.
+	Route Route `json:"route,omitempty" doc:"the way the change is carried: full, or short for a small change"`
 	// Prose is what the specification says besides its tables, for a
 	// specification written before change.md held the change described.
 	Prose       string        `json:"prose,omitempty" doc:"what the document says besides its fields, for one written before the model held it"`

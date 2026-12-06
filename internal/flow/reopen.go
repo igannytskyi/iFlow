@@ -70,7 +70,7 @@ func Reopen(cfg Config, repo, dir string, from int, notes string, changed func()
 
 // draftOf is a specification in the model as a run holds one.
 func draftOf(in *meta.Intent, s *meta.Specification, repo string) draft {
-	d := draft{Slug: s.Name, Name: s.Name, Statement: in.Statement, Class: string(s.Class), Prose: s.Prose,
+	d := draft{Slug: s.Name, Name: s.Name, Statement: in.Statement, Class: string(s.Class), Route: string(s.Route), Prose: s.Prose,
 		Scope: s.Scope.Included, NewTests: s.NewTests, SuiteTests: s.SuiteTests}
 	byNew := map[string]bool{}
 	if len(d.NewTests) == 0 && len(d.SuiteTests) == 0 {

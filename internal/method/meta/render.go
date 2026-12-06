@@ -75,7 +75,11 @@ func (d Intent) Markdown() string {
 func (d Specification) Markdown() string {
 	var b strings.Builder
 	b.WriteString("# Specification — " + d.Name + "\n\n")
-	b.WriteString(fields("Id", d.ID, "Intent", d.Intent, "Default class", string(d.Class)))
+	head := []string{"Id", d.ID, "Intent", d.Intent, "Default class", string(d.Class)}
+	if d.Route != "" {
+		head = append(head, "Route", string(d.Route))
+	}
+	b.WriteString(fields(head...))
 	if d.Prose != "" {
 		b.WriteString("\n" + strings.TrimSpace(d.Prose) + "\n")
 	}

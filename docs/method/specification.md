@@ -23,7 +23,7 @@ The author is told to write as little as leaves nothing to guess, one sentence p
 | `non_goals` | Only what a reader would otherwise expect the change to do, often none | The person, the reviewer, the planner |
 | `open_questions` | Only what the person who asked must decide | The person |
 
-Around the document, unchanged in either form: the statement, the class, the criteria (when, then, procedure), the scope, the new and existing tests, the termination and what comes later. A draft is refused when it has no summary, no flows or no requirements.
+Around the document, unchanged in either form: the statement, the class, the route, the criteria (when, then, procedure), the scope, the new and existing tests, the termination and what comes later. A draft is refused when it has no summary, no flows or no requirements. The route is `short` for a small change — its criteria decided by the person or by the existing tests, no new test, at most three files named one by one — which one agent then carries whole from a plan derived from the specification; otherwise `full` ([conventions.md](conventions.md), [rules.md](rules.md) R25). A short draft that is no small change is sent back saying so.
 
 The reviewer of a short specification is told the design is the plan's, and never asks for it, for more detail, or for sections it leaves out.
 

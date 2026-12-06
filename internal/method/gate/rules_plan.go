@@ -179,3 +179,22 @@ func planInvariants(r *run) {
 		r.note("R24", "the contract of this plan is described in prose — it was carried before provisions were typed — so what it provides is not held to P6, P8 and P9")
 	}
 }
+
+// shortRoute — R25: a change on the short route is one it may carry — its
+// criteria decided by the person or by the tests already there, a few
+// files named one by one — and its plan is the one unit derived from its
+// specification, however the plan was written.
+func shortRoute(r *run) {
+	s := r.c.Meta.Specification
+	if s == nil || !s.Short() {
+		return
+	}
+	for _, b := range meta.ShortBreaches(*s) {
+		r.fail("R25", "the short route: %s", b)
+	}
+	if p := r.c.Meta.Plan; p != nil {
+		for _, b := range meta.ShortPlanBreaches(*p, *s) {
+			r.fail("R25", "the short route's plan: %s", b)
+		}
+	}
+}

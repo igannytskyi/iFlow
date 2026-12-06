@@ -2351,3 +2351,88 @@ func TestAPlanOutsideTheScopeSendsTheSpecificationBack(t *testing.T) {
 		t.Errorf("the planner was asked %d times: the specification sent back is planned again", asked)
 	}
 }
+
+// A small change takes the short route: no planner divides it and no
+// reviewer reads its plan, which is one code unit derived from the
+// specification; every area still writes its document, and it lands.
+func TestASmallChangeTakesTheShortRoute(t *testing.T) {
+	t.Parallel()
+	repo := estateFixture(t)
+	est := estate.NewLocal()
+	const short = `{"slug":"greet-doc","name":"greet-doc","statement":"Greet says what it does.","class":"C5","route":"short","prose":"Greet is documented.",
+"document":{"summary":"Greet carries a comment saying what it does.","flows":["A reader of greet.go reads what Greet does."],"requirements":["FR-1 Greet has a comment saying it greets a name."]},
+"criteria":[
+ {"criterion":"Greet says what it does","when":"a person reads the greeting code","then":"a comment above Greet says it greets a name","plan":"required","threshold":"the person affirms it","judged_by_new_tests":false,"procedure":"human"},
+ {"criterion":"Nothing else moves","when":"the whole suite is run","then":"it stands as before","plan":"not-required","threshold":"identical","judged_by_new_tests":false,"procedure":"machine"}],
+"scope":["greet.go"],"new_tests":[],"existing_tests":["greet_test.go"],
+"termination":[{"condition":"it needs more than a comment","action":"stop"}]}`
+	var prompts []string
+	cfg := Config{
+		Model: stubModel{short, &prompts},
+		Executor: stubExecutor{files: map[string]string{
+			"greet.go": "package greet\n\n// Greet greets a name.\nfunc Greet(n string) string { return \"Hello, \" + n }\n",
+		}},
+		Estate: est, Gate: gate.New(est), Person: "a test",
+	}
+	var run *Run
+	run = New(cfg, repo, "document Greet", func() {
+		if v := run.View(); v.Question != "" {
+			go run.Accept()
+		}
+	})
+	if err := run.Start(context.Background()); err != nil {
+		for _, s := range run.View().Steps {
+			t.Logf("%d %s", s.Area, s.Text)
+		}
+		t.Fatalf("it did not land: %v", err)
+	}
+	for _, p := range prompts {
+		if strings.Contains(p, "# What the units may touch") || strings.Contains(p, "# The plan\n") {
+			t.Fatal("a planner or a reviewer of the plan was asked")
+		}
+	}
+	c, err := artifact.Load(run.View().Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := c.Meta.Plan
+	if p == nil || len(p.Units) != 1 || p.Units[0].Kind != meta.CodeUnit || p.Planner != shortPlanner {
+		t.Fatalf("the plan: %+v", p)
+	}
+	if !c.Meta.Specification.Short() {
+		t.Error("the specification does not say it took the short route")
+	}
+	if _, err := os.Stat(filepath.Join(c.Dir, "reviews", "plan-1.md")); err != nil {
+		t.Errorf("the plan's review is not kept: %v", err)
+	}
+	if rep := cfg.Gate.Check(context.Background(), c); !rep.Passed() {
+		t.Errorf("it does not pass the gate: %v", rep.Problems())
+	}
+	if c.Meta.Landing == nil {
+		t.Error("it did not land")
+	}
+}
+
+// A specification that says it takes the short route and is not a change
+// the short route carries is sent back to its author, told why and that the
+// full route is open to it.
+func TestTheShortRouteIsOnlyForASmallChange(t *testing.T) {
+	var d draft
+	if err := json.Unmarshal([]byte(spec), &d); err != nil {
+		t.Fatal(err)
+	}
+	if p := d.problems(); len(p) > 0 {
+		t.Fatalf("the full route: %v", p)
+	}
+	d.Route = "short"
+	said := strings.Join(d.problems(), "; ")
+	for _, want := range []string{"writes new tests", "take the full route"} {
+		if !strings.Contains(said, want) {
+			t.Errorf("%q is not said: %s", want, said)
+		}
+	}
+	d.Route = "quick"
+	if !strings.Contains(strings.Join(d.problems(), "; "), `route "quick"`) {
+		t.Error("a route that is none is not refused")
+	}
+}

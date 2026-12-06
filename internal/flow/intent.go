@@ -38,7 +38,10 @@ type draft struct {
 	Name      string `json:"name"`
 	Statement string `json:"statement"`
 	Class     string `json:"class"`
-	Prose     string `json:"prose"`
+	// Route is the way the change is carried: "full", or "short" for a
+	// small one (meta.ShortBreaches).
+	Route string `json:"route"`
+	Prose string `json:"prose"`
 	// Document is the change described for a reader, as a product and a
 	// design document would describe it.
 	Document document `json:"document"`
@@ -115,9 +118,10 @@ Leave every other key of "document" out. A task said in a sentence is a short sp
 - "existing_tests" lists the estate's existing test files that judge that nothing else moves.
 - Say what the change is to do and how it is judged; how the code does it is the plan's and the agents', who read the code. Name an existing function, type or file only where the task itself names it, or where the change cannot be stated without it.
 - "scope" is what the change may touch, as narrow as is true and as wide as the work may need: a whole package's folder ("internal/ui/") where the change belongs to that package and its files are not known one by one, a file where it is. An agent that finds it must touch something outside the scope sends the specification back.
+- "route" is "short" for a small change — every criterion decided by the person or by the existing tests, no new test file, at most three files in "scope", each named — so that one agent carries it whole from a plan derived from this specification; otherwise "full". A change to what a person reads — a document, a wording — whose criteria the person affirms is the short route's.
 - "slug" is a few lowercase words joined by hyphens.
 
-The JSON object has exactly these keys: slug, name, statement, class, prose, document (the keys above), later, criteria (criterion, when, then, plan, threshold, judged_by_new_tests, procedure), scope, new_tests, existing_tests, termination (condition, action: stop or escalate).`
+The JSON object has exactly these keys: slug, name, statement, class, route, prose, document (the keys above), later, criteria (criterion, when, then, plan, threshold, judged_by_new_tests, procedure), scope, new_tests, existing_tests, termination (condition, action: stop or escalate).`
 )
 
 // intentSystem is the author's instructions in the short form, and
@@ -370,7 +374,13 @@ func (r *Run) specified(ctx context.Context, prompt, feedback string) (draft, er
 		if r.cfg.FullSpec {
 			system = specReviewSystemFull
 		}
-		v, err := r.reviewed(ctx, 1, "specification", system,
+		// A change on the short route is reviewed by its author: what is
+		// independent of it is its verdict.
+		m := r.cfg.reviewer()
+		if d.Route == string(meta.ShortRoute) {
+			m = r.cfg.Model
+		}
+		v, err := r.reviewed(ctx, m, 1, "specification", system,
 			"# The specification\n\n"+spec+"\n# The estate, as names — no code\n\n"+r.cfg.Estate.Repo(r.repo).Map(r.cfg.packBudget()/4), round)
 		if err != nil {
 			r.say(1, "", "the review could not be had: %v", err)
@@ -557,6 +567,19 @@ func (d draft) problems() []string {
 	if !meta.Allowed("Class", d.Class) {
 		out = append(out, "class "+d.Class+" is not one of C1P, C1T, C2, C3, C4, C5")
 	}
+	if d.Route != "" && !meta.Allowed("Route", d.Route) { // left out, it is the full route
+		out = append(out, fmt.Sprintf("route %q is not one of full, short", d.Route))
+	}
+	short := d.Route == string(meta.ShortRoute)
+	if short {
+		s := meta.Specification{Route: meta.ShortRoute, NewTests: d.NewTests, Scope: meta.Scope{Included: d.Scope}}
+		for i, c := range d.Criteria {
+			s.Criteria = append(s.Criteria, meta.Criterion{ID: fmt.Sprintf("criterion %d", i+1), New: c.New})
+		}
+		for _, b := range meta.ShortBreaches(s) {
+			out = append(out, "on the short route "+b+": mend it, or take the full route")
+		}
+	}
 	for _, group := range []struct {
 		name  string
 		paths []string
@@ -577,6 +600,10 @@ func (d draft) problems() []string {
 	// nothing of it.
 	for i, c := range d.Criteria {
 		if c.Plan == "required" && c.Procedure != "human" && (!c.New || len(d.NewTests) == 0) {
+			if short {
+				out = append(out, fmt.Sprintf("criterion %d (%s) is about behaviour the change makes, and on the short route no new test judges it: the person affirms it (\"procedure\": \"human\"), or the change takes the full route and new tests judge it", i+1, c.Criterion))
+				continue
+			}
 			out = append(out, fmt.Sprintf("criterion %d (%s) is about behaviour the change makes, and no new test judges it: the existing tests pass before the change and cannot; name a new test file in new_tests and mark the criterion judged_by_new_tests", i+1, c.Criterion))
 		}
 	}
@@ -611,7 +638,7 @@ func (r *Run) writeIntent(d draft) error {
 	if err != nil {
 		return err
 	}
-	spec := meta.Specification{Schema: meta.SchemaVersion, Name: r.slug, ID: r.id("SPEC"), Intent: r.id("INT"), Class: meta.Class(d.Class), Prose: d.Prose,
+	spec := meta.Specification{Schema: meta.SchemaVersion, Name: r.slug, ID: r.id("SPEC"), Intent: r.id("INT"), Class: meta.Class(d.Class), Route: meta.Route(d.Route), Prose: d.Prose,
 		Scope:    meta.Scope{Included: d.Scope, Excluded: append(slices.Clone(d.NewTests), d.SuiteTests...)},
 		NewTests: d.NewTests, SuiteTests: d.SuiteTests,
 	}
