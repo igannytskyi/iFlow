@@ -375,14 +375,19 @@ func OpenFrom(f artifact.Files, model *method.Model, roots ...string) (*Workspac
 // Checker is what the gate finds in the change in a folder: a service asked.
 type Checker func(ctx context.Context, dir string) (protocol.Report, error)
 
-// Check asks the gate about every change, a few at a time, and calls done
-// after each answer arrives. It returns when every change has been answered
-// or ctx ends. A change the gate could not be asked about is answered with
-// a note that says so, never left waiting.
+// Check asks the gate about every change still open, a few at a time, and
+// calls done after each answer arrives; a settled change is not asked, and
+// done is called for it at once. It returns when every change has been
+// answered or ctx ends. A change the gate could not be asked about is
+// answered with a note that says so, never left waiting.
 func (ws *Workspace) Check(ctx context.Context, check Checker, parallel int, done func(*Change)) {
 	limit := make(chan struct{}, max(parallel, 1))
 	var wg sync.WaitGroup
 	for _, c := range ws.Changes {
+		if c.Settled() {
+			done(c)
+			continue
+		}
 		wg.Go(func() {
 			select {
 			case limit <- struct{}{}:
@@ -404,6 +409,18 @@ func (ws *Workspace) Check(ctx context.Context, check Checker, parallel int, don
 		})
 	}
 	wg.Wait()
+}
+
+// Settled says the change is finished: closed, or landed and not stopped
+// since. It was judged at each boundary as it crossed it, by the rules of
+// the day; what the gate would say of it now — by rules that may be newer,
+// against a framework that has moved since — is no finding of the change's,
+// and it is not asked.
+func (c *Change) Settled() bool {
+	if closed, _ := c.Closed(); closed {
+		return true
+	}
+	return c.Change.Has(artifact.Landing) && c.Change.StoppedIn() == 0
 }
 
 // RLock holds the workspace still while it is read.
