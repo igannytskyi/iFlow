@@ -22,6 +22,17 @@ else
 		doctl compute ssh-key import "iflow-$(hostname -s)" --public-key-file "$SSH_KEY.pub" >/dev/null
 	fi
 
+	# A region offers only some sizes, and the list changes: asked before the price.
+	regions=$(doctl compute region list -o json)
+	if ! jq -e --arg r "$IFLOW_REGION" --arg s "$IFLOW_SIZE" \
+		'any(.[]; .slug == $r and .available and (.sizes | index($s)))' <<<"$regions" >/dev/null; then
+		echo "$IFLOW_REGION has no $IFLOW_SIZE now" >&2
+		echo "regions with it: $(jq -r --arg s "$IFLOW_SIZE" '[.[] | select(.available and (.sizes | index($s))) | .slug] | join(" ")' <<<"$regions")" >&2
+		echo "sizes in $IFLOW_REGION: $(jq -r --arg r "$IFLOW_REGION" '.[] | select(.slug == $r) | .sizes | join(" ")' <<<"$regions")" >&2
+		echo "set IFLOW_REGION or IFLOW_SIZE in mise.local.toml" >&2
+		exit 1
+	fi
+
 	price=$(doctl compute size list --format Slug,PriceMonthly --no-header | awk -v s="$IFLOW_SIZE" '$1 == s { print $2 }')
 	echo "a droplet $IFLOW_DROPLET: $IFLOW_SIZE in $IFLOW_REGION, $IFLOW_IMAGE — \$${price:-?} a month, billed by the hour until it is destroyed (mise run server:destroy)"
 	read -r -p "make it? [y/N] " yes

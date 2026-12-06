@@ -6,7 +6,7 @@
 : "${IFLOW_DOMAIN:?IFLOW_DOMAIN is not set: put it in mise.local.toml, [env] IFLOW_DOMAIN = \"iflow.example.dev\"}"
 IFLOW_ZONE=${IFLOW_ZONE:-${IFLOW_DOMAIN#*.}} # the Cloudflare zone: the domain without its first label
 IFLOW_DROPLET=${IFLOW_DROPLET:-iflow}
-IFLOW_REGION=${IFLOW_REGION:-fra1}
+IFLOW_REGION=${IFLOW_REGION:-ams3}
 IFLOW_SIZE=${IFLOW_SIZE:-s-2vcpu-4gb}
 IFLOW_IMAGE=${IFLOW_IMAGE:-ubuntu-24-04-x64}
 
