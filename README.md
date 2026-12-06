@@ -66,7 +66,7 @@ IFLOW_REGION = "ams3"                # DigitalOcean's; IFLOW_SIZE as well, s-2vc
 ```
 
 ```bash
-mise run server:keys      # once: opens the pages that make a DigitalOcean and a Cloudflare token, and keeps
+mise run server:keys      # once: names the pages that make a DigitalOcean and a Cloudflare token, asks for them, keeps
                           # each in the keychain (iflow.digitalocean, iflow.cloudflare)
 mise run server:create    # the droplet (its price asked first), its first boot, the DNS record; then server:setup
 mise run deploy           # this checkout's commit, pushed, built there; the service restarted, its runs carried on
