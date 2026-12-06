@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -15,7 +16,15 @@ import (
 // The reference suite reads, and every task names an estate that is there
 // and asks for something.
 func TestTheReferenceSuiteIsWhole(t *testing.T) {
-	file := filepath.Join(gate.Home(), "examples", "bench.json")
+	for _, name := range []string{"bench.json", "real.json"} {
+		t.Run(name, func(t *testing.T) { suiteIsWhole(t, filepath.Join(gate.Home(), "examples", name)) })
+	}
+}
+
+// suiteIsWhole holds the suite in file: every task names an estate that is
+// there and asks for something; one whose right outcome is known names a
+// commit to start from, and the tests of the outcome are where it says.
+func suiteIsWhole(t *testing.T, file string) {
 	b, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
@@ -26,6 +35,16 @@ func TestTheReferenceSuiteIsWhole(t *testing.T) {
 	}
 	names := map[string]bool{}
 	for _, task := range s.Tasks {
+		if j := task.Judge; j != nil {
+			if task.Commit == "" || j.From == "" || len(j.Tests) == 0 || len(j.Run) == 0 {
+				t.Errorf("%s: a right outcome with no commit to start from, or nothing to judge by: %+v", task.Name, j)
+			}
+			for _, f := range j.Tests {
+				if err := exec.Command("git", "-C", gate.Home(), "cat-file", "-e", j.From+":"+f).Run(); err != nil {
+					t.Errorf("%s: %s is not at %s", task.Name, f, j.From)
+				}
+			}
+		}
 		if names[task.Name] {
 			t.Errorf("%s is named twice", task.Name)
 		}
@@ -110,5 +129,65 @@ func TestATaskAtACommitIsLaidAsItStood(t *testing.T) {
 	}
 	if git(repo, "remote") != "" {
 		t.Error("the copy keeps a remote to the repository it was copied from")
+	}
+}
+
+// What landed is judged by the tests a person wrote with the right
+// outcome, laid over it from the commit that holds them: they pass on a
+// change that reaches it, and fail, saying why, on one that does not.
+func TestWhatLandedIsJudgedByTheRightOutcome(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("no go toolchain")
+	}
+	home := t.TempDir()
+	git := func(args ...string) string {
+		t.Helper()
+		out, err := exec.Command("git", append([]string{"-C", home, "-c", "user.name=t", "-c", "user.email=t@localhost"}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	put := func(dir, name, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(home, "go.mod", "module x\n\ngo 1.22\n")
+	put(home, "x.go", "package x\n\nfunc Two() int { return 2 }\n")
+	put(home, "x_test.go", "package x\n\nimport \"testing\"\n\nfunc TestTwo(t *testing.T) {\n\tif Two() != 2 {\n\t\tt.Fatal(\"not two\")\n\t}\n}\n")
+	git("init", "-q")
+	git("add", "-A")
+	git("commit", "-qm", "two")
+	j := benchJudge{From: git("rev-parse", "HEAD"), Tests: []string{"x_test.go"}, Run: []string{"go", "test", "-count=1", "."}}
+
+	for body, want := range map[string]bool{"return 2": true, "return 3": false} {
+		repo := t.TempDir()
+		put(repo, "go.mod", "module x\n\ngo 1.22\n")
+		put(repo, "x.go", "package x\n\nfunc Two() int { "+body+" }\n")
+		right, said := judge(context.Background(), home, repo, j)
+		if right != want || (!right && !strings.Contains(said, "not two")) {
+			t.Errorf("%s judged %v: %s", body, right, said)
+		}
+	}
+}
+
+// Runs are summed per intent: how many landed and were right of how many.
+func TestRunsAreSummedPerIntent(t *testing.T) {
+	yes, no := true, false
+	got := perIntent([]benchResult{
+		{Task: "a", Outcome: "landed", OK: true, Right: &yes, USD: 1, Seconds: 60, Asked: 2},
+		{Task: "b", Outcome: "stopped"},
+		{Task: "a", Outcome: "landed", Right: &no, USD: 3, Seconds: 180},
+	})
+	if len(got) != 2 || got[0].task != "a" || got[0].runs != 2 || got[0].landed != 2 || got[0].right != 1 || got[0].ok != 1 {
+		t.Fatalf("summed %+v", got)
+	}
+	if s := got[0].String(); !strings.Contains(s, "1 of 2 as expected (landed 2, right 1); per run $2.000, 2.0 min, 1.0 question(s)") {
+		t.Errorf("said %q", s)
+	}
+	if s := got[1].String(); strings.Contains(s, "right") {
+		t.Errorf("an intent with no right outcome known is said to have one: %q", s)
 	}
 }

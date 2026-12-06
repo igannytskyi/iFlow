@@ -1,0 +1,126 @@
+{
+  "about": "Real tasks of this repository's history, each with its right outcome known: the estate as it stood before a person made the change, the intent as they would state it, and the tests they wrote with it, laid over what landed and run. Each is carried three times; the measure is landed and right per intent, the dollars, the minutes and the person's questions (backlog 112).",
+  "times": 3,
+  "tasks": [
+    {
+      "name": "json-quoted-fence",
+      "estate": ".",
+      "commit": "fc1861f",
+      "statement": "An answer a model gives as JSON throughout must be read whole even when one of its strings quotes a Markdown code block (```bash ... ```): llm.JSON now takes the quoted block for a fence around the answer and decodes half an object. An answer wrapped in prose with a ```json fence must still be found inside its fence.",
+      "judge": {
+        "from": "ad9ff91",
+        "tests": [
+          "internal/agent/llm/shape_test.go"
+        ],
+        "run": [
+          "go",
+          "test",
+          "./internal/agent/llm",
+          "-run",
+          "^TestAMarkdownBlockInsideTheJSONIsItsText$",
+          "-count=1"
+        ]
+      }
+    },
+    {
+      "name": "ssh-over-https",
+      "estate": ".",
+      "commit": "7b65e9f",
+      "statement": "A repository named by its SSH address (git@github.com:owner/repo.git, or ssh://git@github.com/owner/repo.git) must be reached over HTTPS with the token by every git command github.Client.Git runs — https://github.com/owner/repo.git — since the server holds no SSH key; the address is kept as it was named.",
+      "judge": {
+        "from": "c0b5708",
+        "tests": [
+          "internal/github/github_test.go"
+        ],
+        "run": [
+          "go",
+          "test",
+          "./internal/github",
+          "-run",
+          "^TestAnSSHAddressIsReachedOverHTTPS$",
+          "-count=1"
+        ]
+      }
+    },
+    {
+      "name": "ledger-runner-names",
+      "estate": ".",
+      "commit": "7a13ca9",
+      "statement": "A test ledger may name a test as its runner reports it — unittest's module.Class.test_name, pytest's file.py::Class::test_name: such a name, whose last part the file declares as a test, is read as that test. A qualified name of no test the file declares is still refused.",
+      "judge": {
+        "from": "437f6b1",
+        "tests": [
+          "internal/flow/ledger_test.go"
+        ],
+        "run": [
+          "go",
+          "test",
+          "./internal/flow",
+          "-run",
+          "^TestALedgerMayNameATestAsItsRunnerDoes$",
+          "-count=1"
+        ]
+      }
+    },
+    {
+      "name": "scope-folder",
+      "estate": ".",
+      "commit": "be61d0d",
+      "statement": "A folder named in the specification's scope (such as internal/ui/) holds every file under it: the plan invariant P3 must let a code unit write a file under it, while it still refuses a file the scope excludes and a file beside the folder rather than under it.",
+      "judge": {
+        "from": "4027514",
+        "tests": [
+          "internal/meta/invariants_test.go"
+        ],
+        "run": [
+          "go",
+          "test",
+          "./internal/meta",
+          "-run",
+          "^TestAFolderInTheScopeHoldsItsFiles$",
+          "-count=1"
+        ]
+      }
+    },
+    {
+      "name": "answer-cut-off",
+      "estate": ".",
+      "commit": "1b7dd2d",
+      "statement": "An answer from an OpenAI-compatible server that is cut off while it is read — the server closing the connection in the middle of the body — must be asked for again, as other passing failures are, instead of failing the call.",
+      "judge": {
+        "from": "9ce2a5e",
+        "tests": [
+          "internal/model/model_test.go"
+        ],
+        "run": [
+          "go",
+          "test",
+          "./internal/model",
+          "-run",
+          "^TestAnAnswerCutOffIsAskedAgain$",
+          "-count=1"
+        ]
+      }
+    },
+    {
+      "name": "stopped-area",
+      "estate": ".",
+      "commit": "34be0a6",
+      "statement": "When a run stops short of its end — stopped by the person, or failing — the area it was in must be shown stopped (Failed), and no area may be left shown at work.",
+      "judge": {
+        "from": "887ea84",
+        "tests": [
+          "internal/flow/flow_test.go"
+        ],
+        "run": [
+          "go",
+          "test",
+          "./internal/flow",
+          "-run",
+          "^TestARunStoppedWhilePlanningStops$",
+          "-count=1"
+        ]
+      }
+    }
+  ]
+}

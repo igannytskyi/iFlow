@@ -96,6 +96,8 @@ iflow check <changes/slug>              # one change, against every rule
 iflow bench [--set review=1] [--label x] # the reference tasks (examples/bench.json), carried by
                                         # the service — shown in the window and iflow tui —
                                         # every question answered yes: what each came to and cost
+iflow bench --suite examples/real.json  # real tasks of this repository's history, three times
+                                        # each, judged by the tests the person wrote with them
 iflow check --status [dir]              # every change, at a glance
 iflow check --repeat <slug>             # run what claims to repeat, twice
 iflow check --escalations               # what the method still owes itself

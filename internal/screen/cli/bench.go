@@ -24,6 +24,9 @@ import (
 type suite struct {
 	About string      `json:"about"`
 	Tasks []benchTask `json:"tasks"`
+	// Times is how many times each task is carried, where --times does not
+	// say: once, unless the suite asks for more.
+	Times int `json:"times,omitempty"`
 }
 
 // benchTask is one reference task: an intent carried on a fresh copy of an
@@ -38,7 +41,22 @@ type benchTask struct {
 	// as it stood at that commit: a task the size of real work, on code that
 	// does not move under it from one run to the next.
 	Commit string `json:"commit,omitempty"`
+	// Judge, where given, is the right outcome known: the tests a person
+	// wrote with the change they made, laid over what landed and run.
+	Judge *benchJudge `json:"judge,omitempty"`
 }
+
+// benchJudge is what a task's right outcome is known by: the change a
+// person made for the same intent, at From, and the tests they wrote with
+// it. What landed is right when those tests, laid over it, pass.
+type benchJudge struct {
+	From  string   `json:"from"`
+	Tests []string `json:"tests"`
+	Run   []string `json:"run"`
+}
+
+// judgeTime is the most the tests of a task's right outcome are given.
+const judgeTime = 15 * time.Minute
 
 // benchResult is one task carried: what it came to and what it took. One
 // line of .estate/bench.jsonl.
@@ -67,6 +85,13 @@ type benchResult struct {
 	Replayed string `json:"replayed,omitempty"`
 	// Docs is what its specification and plan came to.
 	Docs *docStats `json:"docs,omitempty"`
+	// Asked is how many times the person was asked something: each a
+	// question the bench answered yes, which a person would have read.
+	Asked int `json:"asked"`
+	// Right is whether what landed passed the tests of the right outcome,
+	// where the task knows one; Judged, what they said where they failed.
+	Right  *bool  `json:"right,omitempty"`
+	Judged string `json:"judged,omitempty"`
 }
 
 // tapeRun is what a run of the bench was made with, kept beside its tapes,
@@ -90,7 +115,7 @@ func (app *App) Bench(ctx context.Context, args []string) int {
 	file := filepath.Join(home, "examples", "bench.json")
 	var only []string
 	set := map[string]string{}
-	label, parallel, replay, keep := "", 2, "", false
+	label, parallel, replay, keep, times := "", 2, "", false, 0
 	for i := 0; i < len(args); i++ {
 		next := func() string {
 			if i+1 < len(args) {
@@ -110,6 +135,11 @@ func (app *App) Bench(ctx context.Context, args []string) int {
 			parallel, _ = strconv.Atoi(next())
 		case "--replay":
 			replay = next()
+		case "--times":
+			if times, _ = strconv.Atoi(next()); times < 1 {
+				fmt.Fprintln(app.Out, "--times: a number, one or more")
+				return Misused
+			}
 		case "--keep":
 			keep = true // a task that landed is kept too, to be read
 		case "--set":
@@ -119,7 +149,7 @@ func (app *App) Bench(ctx context.Context, args []string) int {
 				}
 			}
 		default:
-			fmt.Fprintln(app.Out, "usage: iflow bench [--suite file] [--only a,b] [--set review=1,attempts=1,pack=32000,repeat=once,spec=full] [--label name] [--parallel n] [--replay <tapes>] [--keep]")
+			fmt.Fprintln(app.Out, "usage: iflow bench [--suite file] [--only a,b] [--set review=1,attempts=1,pack=32000,repeat=once,spec=full] [--label name] [--parallel n] [--times n] [--replay <tapes>] [--keep]")
 			return Misused
 		}
 	}
@@ -150,6 +180,7 @@ func (app *App) Bench(ctx context.Context, args []string) int {
 			label = "replay of " + filepath.Base(replay)
 		}
 	}
+	times = cmp.Or(times, s.Times, 1)
 	var tasks []benchTask
 	for _, t := range s.Tasks {
 		if len(only) == 0 || slices.Contains(only, t.Name) {
@@ -157,6 +188,21 @@ func (app *App) Bench(ctx context.Context, args []string) int {
 				t.Expect = "landed"
 			}
 			tasks = append(tasks, t)
+		}
+	}
+	// Each carried times over, each time on its own copy and its own tape.
+	type carry struct {
+		task benchTask
+		tape string
+	}
+	var carries []carry
+	for _, t := range tasks {
+		for k := range times {
+			tape := t.Name
+			if times > 1 {
+				tape = fmt.Sprintf("%s-%d", t.Name, k+1)
+			}
+			carries = append(carries, carry{t, tape})
 		}
 	}
 	v, err := varyOf(set)
@@ -207,10 +253,11 @@ func (app *App) Bench(ctx context.Context, args []string) int {
 		return moved
 	}
 	fmt.Fprintln(app.Out, "  carried by the service: the window and iflow tui show each task while it is carried")
-	results := make([]benchResult, len(tasks))
+	results := make([]benchResult, len(carries))
 	sem := make(chan struct{}, max(parallel, 1))
 	var wg sync.WaitGroup
-	for i, t := range tasks {
+	for i, cr := range carries {
+		t := cr.task
 		wg.Go(func() {
 			sem <- struct{}{}
 			defer func() { <-sem }()
@@ -220,11 +267,11 @@ func (app *App) Bench(ctx context.Context, args []string) int {
 			}
 			tv := v
 			if replay != "" {
-				tv.Replay = filepath.Join(replay, t.Name+".jsonl")
+				tv.Replay = filepath.Join(replay, cr.tape+".jsonl")
 			} else {
-				tv.Record = filepath.Join(tapes, t.Name+".jsonl")
+				tv.Record = filepath.Join(tapes, cr.tape+".jsonl")
 			}
-			results[i] = benchOne(ctx, c, follow, estate, t, keep, tv)
+			results[i] = benchOne(ctx, c, follow, home, estate, t, keep, tv)
 			results[i].Commit, results[i].Label, results[i].Set = commit, label, set
 			if replay != "" {
 				results[i].Replayed = tv.Replay
@@ -236,6 +283,9 @@ func (app *App) Bench(ctx context.Context, args []string) int {
 			if d := r.Docs; d != nil {
 				fmt.Fprintf(app.Out, "  %-18s spec %d words, written %d (%d after review, %d blocking of %d found) in %.0fs; plan written %d (%d after review, %d blocking of %d) in %.0fs\n",
 					"", d.SpecWords, d.SpecWrites, d.SpecMends, d.SpecBlocking, d.SpecFindings, d.Seconds[1], d.PlanWrites, d.PlanMends, d.PlanBlocking, d.PlanFindings, d.Seconds[2])
+			}
+			if r.Right != nil && !*r.Right {
+				fmt.Fprintf(app.Out, "  %-18s not the right outcome: %s\n", "", clipLine(r.Judged, 160))
 			}
 			if r.Kept != "" {
 				fmt.Fprintf(app.Out, "  %-18s kept at %s\n", "", r.Kept)
@@ -261,6 +311,12 @@ func (app *App) Bench(ctx context.Context, args []string) int {
 		usd, in, out, secs = usd+r.USD, in+r.In, out+r.Out, secs+r.Seconds
 	}
 	fmt.Fprintf(app.Out, "\n  %d of %d as expected; $%.3f, %d tokens in, %d out, %.0fs of work\n", ok, len(results), usd, in, out, secs)
+	if times > 1 || slices.ContainsFunc(tasks, func(t benchTask) bool { return t.Judge != nil }) {
+		fmt.Fprint(app.Out, "\n  per intent:\n")
+		for _, p := range perIntent(results) {
+			fmt.Fprintf(app.Out, "  %-24s %s\n", p.task, p)
+		}
+	}
 	if ok < len(results) {
 		return Failed
 	}
@@ -323,7 +379,7 @@ func varyOf(set map[string]string) (protocol.RunVary, error) {
 
 // benchOne has the service carry one task on a fresh copy of its estate,
 // with v, every question answered yes.
-func benchOne(ctx context.Context, c *service.Client, follow func(run string) <-chan struct{}, estate string, t benchTask, keep bool, v protocol.RunVary) (res benchResult) {
+func benchOne(ctx context.Context, c *service.Client, follow func(run string) <-chan struct{}, home, estate string, t benchTask, keep bool, v protocol.RunVary) (res benchResult) {
 	res = benchResult{At: time.Now().Format(time.RFC3339), Task: t.Name, Expect: t.Expect}
 	dir, err := os.MkdirTemp("", "iflow-bench-"+t.Name+"-")
 	if err != nil {
@@ -366,6 +422,7 @@ func benchOne(ctx context.Context, c *service.Client, follow func(run string) <-
 		if s, ok = c.Run(id); ok {
 			if key := fmt.Sprint(s.Areas, s.Question, len(s.Steps)); s.Question != "" && key != answered {
 				answered = key
+				res.Asked++
 				if err := c.AcceptAs(ctx, id, "the bench, which answers yes"); err != nil {
 					res.Outcome, res.Why = "broken", err.Error()
 					return res
@@ -406,6 +463,11 @@ func benchOne(ctx context.Context, c *service.Client, follow func(run string) <-
 		res.Outcome, res.Why = "stopped", cmp.Or(s.Error, string(s.Outcome))
 	}
 	res.OK = res.Outcome == t.Expect
+	if t.Judge != nil && res.Outcome == "landed" {
+		right, said := judge(ctx, home, repo, *t.Judge)
+		res.Right, res.Judged = &right, said
+		res.OK = res.OK && right
+	}
 	// What the run said, step by step, is kept beside a run that did not
 	// come to what it should: a run stopped before its change was written
 	// leaves no other word of why.
@@ -484,4 +546,84 @@ func lay(estate, repo, commit string) error {
 		}
 	}
 	return nil
+}
+
+// judge lays the tests of the right outcome, as they stood at j.From in the
+// framework's repository at home, over what landed at repo, and runs them:
+// whether they pass, and, where not, the end of what they said.
+func judge(ctx context.Context, home, repo string, j benchJudge) (bool, string) {
+	for _, f := range j.Tests {
+		b, err := exec.Command("git", "-C", home, "show", j.From+":"+f).Output()
+		if err != nil {
+			return false, fmt.Sprintf("%s at %s could not be read: %v", f, j.From, err)
+		}
+		dst := filepath.Join(repo, filepath.FromSlash(f))
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return false, err.Error()
+		}
+		if err := os.WriteFile(dst, b, 0o644); err != nil {
+			return false, err.Error()
+		}
+	}
+	if len(j.Run) == 0 {
+		return false, "the judge names nothing to run"
+	}
+	ctx, cancel := context.WithTimeout(ctx, judgeTime)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, j.Run[0], j.Run[1:]...)
+	cmd.Dir = repo
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return false, strings.TrimSpace(lastLinesOf(string(out), 12))
+	}
+	return true, ""
+}
+
+// intentSum is one task's runs summed: how many landed, how many came to the
+// right outcome where one is known, what they cost and took, and how often
+// the person was asked.
+type intentSum struct {
+	task                    string
+	runs, ok, landed, right int
+	judged                  bool
+	usd, minutes, asked     float64
+}
+
+func (p intentSum) String() string {
+	right := ""
+	if p.judged {
+		right = fmt.Sprintf(", right %d", p.right)
+	}
+	return fmt.Sprintf("%d of %d as expected (landed %d%s); per run $%.3f, %.1f min, %.1f question(s) to the person",
+		p.ok, p.runs, p.landed, right, p.usd/float64(p.runs), p.minutes/float64(p.runs), p.asked/float64(p.runs))
+}
+
+// perIntent sums results by task, in the order the tasks first appear.
+func perIntent(results []benchResult) []intentSum {
+	var out []intentSum
+	for _, r := range results {
+		i := slices.IndexFunc(out, func(p intentSum) bool { return p.task == r.Task })
+		if i < 0 {
+			out = append(out, intentSum{task: r.Task})
+			i = len(out) - 1
+		}
+		p := &out[i]
+		p.runs++
+		if r.OK {
+			p.ok++
+		}
+		if r.Outcome == "landed" {
+			p.landed++
+		}
+		if r.Right != nil {
+			p.judged = true
+			if *r.Right {
+				p.right++
+			}
+		}
+		p.usd += r.USD
+		p.minutes += r.Seconds / 60
+		p.asked += float64(r.Asked)
+	}
+	return out
 }
