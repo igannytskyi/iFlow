@@ -1,7 +1,7 @@
 package ui
 
 import (
-	"os"
+	"errors"
 	"path/filepath"
 	"time"
 
@@ -117,7 +117,7 @@ func byPerson(c *workspace.Change) []*workspace.Item {
 func (u *UI) specEditor(p *project, c *workspace.Change, path string) W {
 	return func(gtx C) D {
 		if p.editLoaded != path {
-			b, _ := os.ReadFile(path)
+			b, _ := p.files().ReadFile(path)
 			p.docEdit.SetText(string(b))
 			p.editLoaded = path
 		}
@@ -126,9 +126,7 @@ func (u *UI) specEditor(p *project, c *workspace.Change, path string) W {
 			p.editing, p.editLoaded = "", ""
 		}
 		if u.clicked(gtx, save) {
-			if err := os.WriteFile(path, []byte(p.docEdit.Text()), 0o644); err == nil {
-				_ = artifact.Record{Name: c.Name(), Dir: c.Change.Dir}.Append(artifact.Crossing{At: time.Now().Format("2006-01-02"),
-					Stage: "specification", Object: artifact.ChangeFile, Note: "the change described, edited by its person before acceptance"})
+			if err := u.editChange(p, c, p.docEdit.Text()); err == nil {
 				p.editing, p.editLoaded = "", ""
 				if p.run != nil {
 					p.run.Accept()
@@ -187,4 +185,16 @@ func (u *UI) noSpec(p *project, s shown) W {
 		}
 		return box(u.p.Surface, u.p.Line, 8, 14, column(10, parts...))(gtx)
 	}
+}
+
+// editChange keeps the change described as the person wrote it: on the
+// disk, or, where the service is on another machine, by the service there.
+func (u *UI) editChange(p *project, c *workspace.Change, text string) error {
+	if p.kept == nil {
+		return artifact.EditChange(c.Change.Dir, c.Name(), text, time.Now())
+	}
+	if u.client == nil {
+		return errors.New(u.serviceErr)
+	}
+	return u.client.EditChange(u.ctx, c.Change.Dir, text)
 }

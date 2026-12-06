@@ -176,6 +176,11 @@ func (u *UI) projectSettings() []W {
 }
 
 func (u *UI) forget(p *project) {
+	if p.kept != nil && u.client != nil {
+		// The project is the service's: it forgets it, and the folder stays.
+		svc, path := u.client, p.path
+		go func() { _ = svc.ForgetProject(u.ctx, path) }()
+	}
 	u.projects = slices.DeleteFunc(u.projects, func(q *project) bool { return q == p })
 	u.settings.Projects = slices.DeleteFunc(u.settings.Projects, func(s string) bool { return s == p.path })
 	if u.cur == p {

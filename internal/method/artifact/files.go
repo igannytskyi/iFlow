@@ -1,6 +1,7 @@
 package artifact
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -66,4 +67,29 @@ func (c Copy) ReadDir(name string) ([]fs.DirEntry, error) {
 		return nil, &fs.PathError{Op: "readdir", Path: name, Err: fs.ErrNotExist}
 	}
 	return os.ReadDir(local)
+}
+
+// Glob is the paths in f matching pattern, sorted; only the last part of
+// the pattern may hold a wildcard, as every pattern the method reads by
+// does.
+func Glob(f Files, pattern string) ([]string, error) {
+	dir, base := filepath.Split(pattern)
+	if strings.ContainsAny(dir, "*?[") {
+		return nil, &fs.PathError{Op: "glob", Path: pattern, Err: errors.New("a wildcard in a folder of the pattern")}
+	}
+	entries, err := f.ReadDir(filepath.Clean(dir))
+	if err != nil {
+		return nil, nil // no folder, no match, as filepath.Glob says
+	}
+	var out []string
+	for _, e := range entries {
+		ok, err := filepath.Match(base, e.Name())
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, filepath.Join(dir, e.Name()))
+		}
+	}
+	return out, nil
 }

@@ -148,7 +148,11 @@ func num(n int) string {
 
 // Build makes every item a change carries from its documents in the data
 // model.
-func Build(c *artifact.Change) *Change {
+func Build(c *artifact.Change) *Change { return BuildFrom(artifact.Disk, c) }
+
+// BuildFrom turns a change read from f into the workspace's form, its
+// costs read from f too.
+func BuildFrom(f artifact.Files, c *artifact.Change) *Change {
 	wc := &Change{Change: c}
 	add := func(kind, id string, stage artifact.Stage, fs []Field) {
 		it := &Item{Kind: kind, ID: id, Stage: stage, Area: method.StageArea[stage], Fields: fs}
@@ -253,7 +257,7 @@ func Build(c *artifact.Change) *Change {
 		// change's folder; it cites no object of the method.
 		add("Diff", "All files changed", artifact.Landing, nil)
 	}
-	wc.Costs, _ = artifact.Costs(c.Dir)
+	wc.Costs, _ = artifact.CostsFrom(f, c.Dir)
 	wc.Spent = artifact.Total(wc.Costs)
 	for i, k := range wc.Costs {
 		it := &Item{Kind: "CostRecord", ID: fmt.Sprintf("cost %d", i+1), Area: 9, Fields: costFields(k)}
@@ -362,7 +366,7 @@ func OpenFrom(f artifact.Files, model *method.Model, roots ...string) (*Workspac
 		if err != nil {
 			return nil, err
 		}
-		ws.Changes = append(ws.Changes, Build(c))
+		ws.Changes = append(ws.Changes, BuildFrom(f, c))
 	}
 	slices.SortStableFunc(ws.Changes, func(a, b *Change) int { return strings.Compare(a.Name(), b.Name()) })
 	return ws, nil

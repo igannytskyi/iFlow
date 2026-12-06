@@ -624,12 +624,15 @@ type ProjectFiles struct {
 	Running   []string    `json:"running,omitempty"` // the change folders carried now, where the service is
 }
 
-// FileStamp is a file under a project's changes folder: its path under it,
-// with forward slashes, its size and when it last changed.
+// FileStamp is a file under a project's changes folder — or, where Dir, a
+// change's folder — its path under it, with forward slashes, its size and
+// when it last changed: a change's folder changes when a document is added
+// to it, and changes are shown newest first by it.
 type FileStamp struct {
 	Path     string    `json:"path"`
-	Size     int64     `json:"size"`
+	Size     int64     `json:"size,omitempty"`
 	Modified time.Time `json:"modified"`
+	Dir      bool      `json:"dir,omitempty"`
 }
 
 // ReadParams asks for files under a project's changes folder, by their

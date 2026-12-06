@@ -140,6 +140,7 @@ func (u *UI) takeRedialed() {
 		return
 	}
 	u.client, u.serviceErr = c, ""
+	u.svc.Store(c)
 	u.askChoice()
 	u.runsMu.Lock()
 	for id, p := range u.runOf {
