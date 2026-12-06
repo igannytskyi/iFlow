@@ -119,5 +119,10 @@ build_there() {
 install_units() {
 	on 'cat > /etc/systemd/system/iflow.service' <deploy/iflow.service
 	sed "s/^DOMAIN /$IFLOW_DOMAIN /" deploy/Caddyfile | on 'cat > /etc/caddy/Caddyfile'
+	# The site's page, put in place whole: a reader never sees half of it.
+	COPYFILE_DISABLE=1 tar -C deploy/site -cf - . | on 'rm -rf /srv/iflow.new && mkdir -p /srv/iflow.new &&
+		tar -C /srv/iflow.new -xf - --no-same-owner --warning=no-unknown-keyword && chmod -R a+rX /srv/iflow.new &&
+		rm -rf /srv/iflow.old && { [ ! -d /srv/iflow ] || mv /srv/iflow /srv/iflow.old; } &&
+		mv /srv/iflow.new /srv/iflow && rm -rf /srv/iflow.old'
 	on 'systemctl daemon-reload && systemctl enable -q iflow && systemctl restart iflow && systemctl reload-or-restart caddy'
 }
