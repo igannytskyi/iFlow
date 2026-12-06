@@ -30,3 +30,21 @@ func TestWhereAnAnswerDoesNotReadIsSaid(t *testing.T) {
 		}
 	}
 }
+
+// An answer that is JSON throughout is read whole, whatever its text
+// quotes: a Markdown block inside one of its strings is not a fence around
+// it. One wrapped in prose and a fence is still found inside the fence.
+func TestAMarkdownBlockInsideTheJSONIsItsText(t *testing.T) {
+	var v struct {
+		Brief string `json:"brief"`
+		N     int    `json:"n"`
+	}
+	inside := "{\"brief\": \"keep the ```bash\\n{ mise run test; }\\n``` block\", \"n\": 1}"
+	if err := JSON(inside, &v); err != nil || v.N != 1 || !strings.Contains(v.Brief, "mise run test") {
+		t.Errorf("read as %+v, %v", v, err)
+	}
+	v.N = 0
+	if err := JSON("Here it is [as asked]:\n```json\n{\"n\": 2}\n```\nDone.", &v); err != nil || v.N != 2 {
+		t.Errorf("a fenced answer read as %+v, %v", v, err)
+	}
+}
