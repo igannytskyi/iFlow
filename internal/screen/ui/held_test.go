@@ -18,6 +18,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/estate"
 	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/method/gate"
+	"github.com/igannytskyi/iflow/internal/method/meta"
 	"github.com/igannytskyi/iflow/internal/service"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
@@ -58,10 +59,10 @@ func (h *heldRun) Accept() {
 	h.accepted++
 }
 
-func (h *heldRun) Refuse(why string) {
+func (h *heldRun) Refuse(why string, notes []meta.LineNote) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.refused = append(h.refused, why)
+	h.refused = append(h.refused, meta.WithNotes(why, notes))
 }
 
 func (h *heldRun) Stop() {

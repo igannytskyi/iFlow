@@ -328,7 +328,7 @@ func TestARefusalStopsThePath(t *testing.T) {
 	var run *Run
 	run = New(cfg, repo, "make it possible to shout", func() {
 		if v := run.View(); v.Question != "" {
-			go run.Refuse("not what I meant")
+			go run.Refuse("not what I meant", nil)
 		}
 	})
 	if err := run.Start(context.Background()); err == nil {
@@ -352,7 +352,7 @@ func TestASlugNothingSurvivesOf(t *testing.T) {
 	var run *Run
 	run = New(cfg, repo, "shout", func() {
 		if v := run.View(); v.Question != "" {
-			go run.Refuse("only the folder is under test")
+			go run.Refuse("only the folder is under test", nil)
 		}
 	})
 	_ = run.Start(context.Background())
@@ -392,7 +392,7 @@ func TestSendingBackRewritesTheSpecification(t *testing.T) {
 		if asked == 1 {
 			ground = "an empty name should shout HELLO, WORLD"
 		}
-		go run.Refuse(ground)
+		go run.Refuse(ground, nil)
 	})
 	_ = run.Start(context.Background())
 	again := ""
@@ -1096,7 +1096,7 @@ func TestAPersonAffirmsWhatOnlyAPersonCanSee(t *testing.T) {
 					if judged > tc.refuse {
 						go run.Accept()
 					} else {
-						go run.Refuse("it reads like an error")
+						go run.Refuse("it reads like an error", nil)
 					}
 					return
 				}
@@ -1148,7 +1148,7 @@ func TestARefusedChangeResumedIsMended(t *testing.T) {
 			}
 			if v.Areas[5] == Waiting && *refuse > 0 {
 				*refuse--
-				go (*run).Refuse("it reads like an error")
+				go (*run).Refuse("it reads like an error", nil)
 				return
 			}
 			go (*run).Accept()

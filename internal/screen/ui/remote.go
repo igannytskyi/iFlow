@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/igannytskyi/iflow/internal/method/meta"
 	"github.com/igannytskyi/iflow/internal/service"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
@@ -17,7 +18,7 @@ import (
 type carriedRun interface {
 	View() service.State
 	Accept()
-	Refuse(why string)
+	Refuse(why string, notes []meta.LineNote)
 	Stop()
 }
 
@@ -42,9 +43,9 @@ func (r *remoteRun) View() service.State {
 // wait for the service to take it: what the run does next it is told.
 func (r *remoteRun) Accept() { go r.do(func() error { return r.client.Accept(r.ctx, r.id) }) }
 
-// Refuse answers it no, with why.
-func (r *remoteRun) Refuse(why string) {
-	go r.do(func() error { return r.client.Refuse(r.ctx, r.id, why) })
+// Refuse answers it no, with why and the notes on the change's lines.
+func (r *remoteRun) Refuse(why string, notes []meta.LineNote) {
+	go r.do(func() error { return r.client.Refuse(r.ctx, r.id, why, notes) })
 }
 
 // Stop asks the service to stop the run.

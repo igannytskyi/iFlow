@@ -410,7 +410,7 @@ func (m Model) typed(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case ground:
 			m.mode = reading
 			run := t.run
-			return m, func() tea.Msg { return result(m.client.Refuse(m.ctx, run, text), "sent back") }
+			return m, func() tea.Msg { return result(m.client.Refuse(m.ctx, run, text, nil), "sent back") }
 		}
 	}
 	var cmd tea.Cmd

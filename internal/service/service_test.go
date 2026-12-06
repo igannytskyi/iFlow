@@ -15,6 +15,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/agent/harness"
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/flow"
+	"github.com/igannytskyi/iflow/internal/method/meta"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 	"github.com/igannytskyi/iflow/internal/tuning"
 )
@@ -72,8 +73,11 @@ func (r *fakeRun) View() flow.View {
 	return v
 }
 
-func (r *fakeRun) Accept()           { r.answer <- true }
-func (r *fakeRun) Refuse(why string) { r.why = why; r.answer <- false }
+func (r *fakeRun) Accept() { r.answer <- true }
+func (r *fakeRun) Refuse(why string, notes []meta.LineNote) {
+	r.why = meta.WithNotes(why, notes)
+	r.answer <- false
+}
 
 type fakeMaker struct{}
 
@@ -183,8 +187,9 @@ func TestTheProjectOfARunIsListed(t *testing.T) {
 	}
 }
 
-// A refusal goes to the run with its ground, and the run's end is told
-// with why; a run not waiting is not answered.
+// A refusal goes to the run with its ground and the notes on the change's
+// lines, and the run's end is told with why; a run not waiting is not
+// answered.
 func TestARefusalIsCarriedWithItsGround(t *testing.T) {
 	c, moved, _ := serve(t)
 	ctx := context.Background()
@@ -193,11 +198,12 @@ func TestARefusalIsCarriedWithItsGround(t *testing.T) {
 		t.Fatal(err)
 	}
 	until(t, c, moved, run, func(s State) bool { return s.Question != "" })
-	if err := c.Refuse(ctx, run, "too loud"); err != nil {
+	note := meta.LineNote{Path: "shout.go", Line: 3, Text: "+\treturn s + \"!!!\"", Note: "one is enough"}
+	if err := c.Refuse(ctx, run, "too loud", []meta.LineNote{note}); err != nil {
 		t.Fatal(err)
 	}
 	s := until(t, c, moved, run, func(s State) bool { return s.Finished })
-	if s.Error != "refused" || !strings.Contains(s.Steps[len(s.Steps)-1].Text, "too loud") {
+	if said := s.Steps[len(s.Steps)-1].Text; s.Error != "refused" || !strings.Contains(said, "too loud") || !strings.Contains(said, note.String()) {
 		t.Errorf("the refusal did not reach the run: %+v", s)
 	}
 	if err := c.Accept(ctx, run); err == nil {

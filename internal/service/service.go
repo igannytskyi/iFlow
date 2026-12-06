@@ -23,6 +23,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/method/gate"
+	"github.com/igannytskyi/iflow/internal/method/meta"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 	"github.com/igannytskyi/iflow/internal/tuning"
 )
@@ -32,7 +33,7 @@ type Run interface {
 	Start(ctx context.Context) error
 	View() flow.View
 	Accept()
-	Refuse(why string)
+	Refuse(why string, notes []meta.LineNote)
 }
 
 // Maker makes the runs the service carries, each telling changed when it
@@ -378,7 +379,7 @@ func (s *Service) Handle(ctx context.Context, c *protocol.Conn, method string, p
 		} else if p.Accept {
 			e.run.Accept()
 		} else {
-			e.run.Refuse(p.Why)
+			e.run.Refuse(p.Why, p.Notes)
 		}
 		return nil, nil
 	case protocol.Stop:

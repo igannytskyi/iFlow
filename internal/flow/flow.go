@@ -265,9 +265,13 @@ func (r *Run) Accept() { r.reply(decision{ok: true}) }
 // with --accept, without reading", which the record then says.
 func (r *Run) AcceptAs(by string) { r.reply(decision{ok: true, by: by}) }
 
-// Refuse answers it no, with the ground. A refusal is the producer's
-// failure, not a request to try again.
-func (r *Run) Refuse(ground string) { r.reply(decision{ground: ground}) }
+// Refuse answers it no, with the ground and what the person wrote on the
+// lines of the change, which every agent carrying it again is handed after
+// the ground. A refusal is the producer's failure, not a request to try
+// again.
+func (r *Run) Refuse(ground string, notes []meta.LineNote) {
+	r.reply(decision{ground: meta.WithNotes(ground, notes)})
+}
 
 func (r *Run) reply(d decision) {
 	r.mu.Lock()

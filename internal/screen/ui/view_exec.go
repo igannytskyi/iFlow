@@ -54,7 +54,7 @@ func (u *UI) execution(p *project, s shown) W {
 			u.agentFeed(p, unit, agent[unit], forUnit(inArea(s.costs, 4), unit)),
 			u.label("What it changed"),
 		}
-		rows = append(rows, u.diffOf(changeOf(p, s), unit)...)
+		rows = append(rows, u.diffOf(p, changeOf(p, s), unit)...)
 		body := u.rows("exec/"+p.path+"/list", rows)
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(inset(4, gutter, u.wrap(4, chips))),
@@ -103,7 +103,8 @@ func changeOf(p *project, s shown) *workspace.Change {
 
 // diffOf is what the unit's candidate changed, file by file: the unified
 // diff, lines added on green, removed on red, each hunk's place in accent.
-func (u *UI) diffOf(c *workspace.Change, unit string) []W {
+// p is the project it is shown in, nil where its lines take no note.
+func (u *UI) diffOf(p *project, c *workspace.Change, unit string) []W {
 	if c == nil {
 		return []W{u.text(sizeSmall, u.p.Faint, "Nothing is written yet.")}
 	}
@@ -123,7 +124,7 @@ func (u *UI) diffOf(c *workspace.Change, unit string) []W {
 	if len(files) == 0 {
 		return []W{u.text(sizeSmall, u.p.Faint, cand+" changed no file.")}
 	}
-	return u.filesDiff(files)
+	return u.filesDiff(p, c, files)
 }
 
 // diffLine is one line of a unified diff, coloured by what it is, in the
@@ -165,9 +166,13 @@ type changeDiffRead struct {
 
 // filesDiff is the one rendering of a list of file diffs, shared by the
 // unit's diff and the change's whole diff: each path's heading, a new chip
-// and the counts beside it, and the coloured unified lines beneath.
-func (u *UI) filesDiff(files []protocol.FileDiff) []W {
+// and the counts beside it, and the coloured unified lines beneath. While
+// the person judges c, a note is written on a line with a click on it.
+func (u *UI) filesDiff(p *project, c *workspace.Change, files []protocol.FileDiff) []W {
 	var out []W
+	if judging(p, c) {
+		out = append(out, u.text(sizeSmall, u.p.Note, "Click a line to write a note on it: the notes go with the change when you send it back."))
+	}
 	for _, f := range files {
 		head := []W{u.mono(sizeSmall, u.p.Text, f.Path)}
 		switch {
@@ -181,11 +186,8 @@ func (u *UI) filesDiff(files []protocol.FileDiff) []W {
 		}
 		out = append(out, row(8, head...))
 		var lines []W
-		for _, l := range strings.Split(strings.TrimRight(f.Unified, "\n"), "\n") {
-			if l == "" || strings.HasPrefix(l, "---") || strings.HasPrefix(l, "+++") {
-				continue
-			}
-			lines = append(lines, u.diffLine(l))
+		for _, l := range diffLines(f.Path, f.Unified) {
+			lines = append(lines, u.notedLine(p, c, l))
 		}
 		if len(lines) > 0 {
 			out = append(out, column(0, lines...))
@@ -195,8 +197,9 @@ func (u *UI) filesDiff(files []protocol.FileDiff) []W {
 }
 
 // diffOfAll draws the change's whole diff, reading its candidates' files
-// once per change folder, candidate set and landing state.
-func (u *UI) diffOfAll(c *workspace.Change) []W {
+// once per change folder, candidate set and landing state. p is the
+// project it is shown in, nil where its lines take no note.
+func (u *UI) diffOfAll(p *project, c *workspace.Change) []W {
 	if c == nil {
 		return []W{u.text(sizeSmall, u.p.Faint, "Nothing is written yet.")}
 	}
@@ -218,7 +221,7 @@ func (u *UI) diffOfAll(c *workspace.Change) []W {
 	if msg := changeDiffMessage(r.files, r.err); msg != "" {
 		return []W{u.text(sizeSmall, u.p.Faint, msg)}
 	}
-	return u.filesDiff(r.files)
+	return u.filesDiff(p, c, r.files)
 }
 
 // changeDiffMessage is the one faint line a whole diff that draws no files

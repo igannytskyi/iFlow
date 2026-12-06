@@ -14,6 +14,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/fswatch"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/method/ledger"
+	"github.com/igannytskyi/iflow/internal/method/meta"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
 	"github.com/igannytskyi/iflow/internal/service"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
@@ -35,6 +36,11 @@ type project struct {
 	// carries in it — the bench's copy of an estate — not kept among the
 	// person's projects.
 	visiting bool
+	// notes is what the person wrote on the lines of each change's diff
+	// while they judged it, by the change's folder, until it is sent back
+	// with them; noting is the line one is being written on.
+	notes  map[string][]meta.LineNote
+	noting noting
 	// unit is the unit the execution's window shows: "" for the one at
 	// work, or the last.
 	unit string

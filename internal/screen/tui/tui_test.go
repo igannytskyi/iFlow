@@ -87,8 +87,8 @@ func (r *fakeRun) View() flow.View {
 	v.Steps = append([]flow.Step(nil), r.v.Steps...)
 	return v
 }
-func (r *fakeRun) Accept()       { r.answer <- true }
-func (r *fakeRun) Refuse(string) { r.answer <- false }
+func (r *fakeRun) Accept()                        { r.answer <- true }
+func (r *fakeRun) Refuse(string, []meta.LineNote) { r.answer <- false }
 
 type fakeMaker struct{}
 
