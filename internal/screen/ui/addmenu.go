@@ -20,7 +20,8 @@ type addMode int
 const (
 	addMenu   addMode = iota // the ways to add a project, and a server's repositories
 	addURL                   // a repository's URL, which the service clones
-	addFolder                // a folder on the service's machine, typed
+	addFolder                // a folder of this machine's, typed where no chooser can be called
+	addNew                   // the name of a new project, which the service makes
 )
 
 // repos is what a service said of the repositories its GitHub token
@@ -158,7 +159,7 @@ func (u *UI) addPanel(t *site) W {
 			return func() { u.addMode, u.focusPath, t.addFail = m, true, "" }
 		}
 		if t.remote() {
-			rows = append(rows, item("url", "By URL…", typed(addURL)), item("folder", "A folder on the server…", typed(addFolder)))
+			rows = append(rows, item("url", "By URL…", typed(addURL)), item("new", "New project…", typed(addNew)))
 		} else {
 			rows = append(rows, item("pick", "Choose a folder…", func() { u.pickLocal() }), item("url", "Clone by URL…", typed(addURL)))
 		}
@@ -248,8 +249,8 @@ func (u *UI) submitted(text string) {
 	switch {
 	case u.addMode == addURL:
 		u.addBy(t, protocol.AddParams{URL: text})
-	case t.remote():
-		u.addBy(t, protocol.AddParams{Path: text})
+	case u.addMode == addNew:
+		u.addBy(t, protocol.AddParams{New: text})
 	default:
 		u.addProject(text)
 	}
