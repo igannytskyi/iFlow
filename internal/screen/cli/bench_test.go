@@ -39,6 +39,12 @@ func suiteIsWhole(t *testing.T, file string) {
 			if task.Commit == "" || j.From == "" || len(j.Tests) == 0 || len(j.Run) == 0 {
 				t.Errorf("%s: a right outcome with no commit to start from, or nothing to judge by: %+v", task.Name, j)
 			}
+			// The tests are read from the history; a copy of the framework
+			// without it — an agent's workspace — has none to read them from.
+			if err := exec.Command("git", "-C", gate.Home(), "cat-file", "-e", j.From+"^{commit}").Run(); err != nil {
+				t.Logf("%s: %s is not in this copy's history; its tests are not looked for", task.Name, j.From)
+				continue
+			}
 			for _, f := range j.Tests {
 				if err := exec.Command("git", "-C", gate.Home(), "cat-file", "-e", j.From+":"+f).Run(); err != nil {
 					t.Errorf("%s: %s is not at %s", task.Name, f, j.From)
