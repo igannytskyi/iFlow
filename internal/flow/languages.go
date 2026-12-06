@@ -49,10 +49,10 @@ type language struct {
 	// noneRan, for a runner that writes no report, is how it says it ran
 	// no test at all; which tests failed is read from the report alone.
 	noneRan *regexp.Regexp
-	// fault is how its build and its runner name the line of a file they
-	// blame — its first group the file; missing, whether such a line says a
-	// name is missing from one of the packages named, the ones this work
-	// writes into.
+	// fault is how its build, its runner and its language server name the
+	// line of a file they blame — the first of its groups that matched,
+	// the file; missing, whether such a line says a name is missing from
+	// one of the packages named, the ones this work writes into.
 	fault   *regexp.Regexp
 	missing func(line string, packages map[string]bool) bool
 	// libraries is the folders of the source of the libraries an estate in
@@ -70,6 +70,10 @@ type language struct {
 	// named and reads how each ended: what every step that must know which
 	// test failed reads, in place of the runner's prose.
 	report *report
+	// servers are the language servers that may say what is wrong with a
+	// file of it, the first installed taken: each the command that starts
+	// it speaking on its standard streams.
+	servers [][]string
 }
 
 // languages is every language the framework knows, in the order an
@@ -90,6 +94,7 @@ var languages = []language{
 		}, read: testrun.ReadGo, again: goAgain},
 		build: []string{"go", "build", "./..."}, vet: goVet, check: goBuild, format: gofmt, declares: goDeclares, declare: map[string]declarer{".go": goDeclare},
 		fault: regexp.MustCompile(`^\s*(?:# |vet: )?([\w./-]+\.go):\d+:\d+:`), missing: goMissing, libraries: goLibraries,
+		servers: [][]string{{"gopls"}},
 		tests:   regexp.MustCompile(`(?m)^func ((?:Test|Fuzz)\w*)\(`), // what -run runs: tests, and fuzz tests on their seeds
 		noneRan: regexp.MustCompile(`\[no tests to run\]|\[no test files\]`),
 	},
@@ -109,7 +114,9 @@ var languages = []language{
 		check: func(files []string) []string {
 			return append([]string{"python3", "-m", "py_compile"}, files...)
 		},
-		fault:   regexp.MustCompile(`File "([^"]+\.py)", line \d+`),
+		servers: [][]string{{"pyright-langserver", "--stdio"}, {"basedpyright-langserver", "--stdio"}, {"pylsp"}},
+		// A traceback names a file one way, a language server another.
+		fault:   regexp.MustCompile(`File "([^"]+\.py)", line \d+|^\s*([^\s:]+\.py):\d+:\d+:`),
 		noneRan: regexp.MustCompile(`(?m)^Ran 0 tests|no tests ran`),
 	},
 	{
@@ -139,12 +146,14 @@ var languages = []language{
 			}
 			return []string{"node", "--check", files[0]}
 		},
+		servers: [][]string{{"typescript-language-server", "--stdio"}},
 		fault:   regexp.MustCompile(`([^\s()]+\.[cm]?[jt]sx?):\d+(?::\d+)?\b`),
 		noneRan: regexp.MustCompile(`(?m)^\S*\s*tests 0\s*$`),
 	},
 	{
 		name: "cargo test", marks: []string{"Cargo.toml"}, exts: []string{".rs"},
 		suite:   []string{"cargo", "test"},
+		servers: [][]string{{"rust-analyzer"}},
 		noneRan: regexp.MustCompile(`(?m)^running 0 tests`),
 	},
 	{
@@ -352,7 +361,16 @@ func faultsOf(l language, scope []string) func(string) []harness.Fault {
 			if m == nil {
 				continue
 			}
-			fs = append(fs, harness.Fault{File: m[1], Text: strings.TrimSpace(line), Missing: l.missing != nil && l.missing(line, packages)})
+			// The file is the first group that matched: a language may
+			// name it in more than one way.
+			file := ""
+			for _, g := range m[1:] {
+				if g != "" {
+					file = g
+					break
+				}
+			}
+			fs = append(fs, harness.Fault{File: file, Text: strings.TrimSpace(line), Missing: l.missing != nil && l.missing(line, packages)})
 		}
 		return fs
 	}

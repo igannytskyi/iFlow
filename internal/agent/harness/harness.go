@@ -66,6 +66,11 @@ type Task struct {
 	// they build — run after every write or edit, so that the agent sees
 	// a mistake one step after it makes it, not at the next whole check.
 	Quick func(files []string) []string
+	// Diagnose, where given, is asked before Quick: what a language server
+	// finds wrong with the files named as they stand — whether they hold
+	// an error, and the errors, as a compiler writes its faults. Where it
+	// fails, Quick answers instead.
+	Diagnose func(ctx context.Context, files []string) (ok bool, said string, err error)
 	// Focus, where given, runs the tests matching a pattern under a path,
 	// saying of each whether it passed: what the agent runs to see which
 	// test fails, and why.
