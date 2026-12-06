@@ -76,6 +76,9 @@ type Agent struct {
 	// to say what is wrong with a file, before the build is asked instead.
 	CheckTime    Duration `json:"check_time,omitzero"`
 	DiagnoseTime Duration `json:"diagnose_time,omitzero"`
+	// SuiteTime bounds one run of a check that is the estate's whole
+	// suite, which takes minutes where a build or a few tests take seconds.
+	SuiteTime Duration `json:"suite_time,omitzero"`
 	// CallRunes and AnswerRunes bound a tool's call and its answer as the
 	// trace keeps them; ReaderRunes, what a reader's answer may be.
 	CallRunes   int `json:"call_runes,omitempty"`
@@ -107,6 +110,7 @@ func (a Agent) Filled() Agent {
 		RecentReads:  or(a.RecentReads, d.RecentReads),
 		CheckTime:    or(a.CheckTime, d.CheckTime),
 		DiagnoseTime: or(a.DiagnoseTime, d.DiagnoseTime),
+		SuiteTime:    or(a.SuiteTime, d.SuiteTime),
 		CallRunes:    or(a.CallRunes, d.CallRunes),
 		AnswerRunes:  or(a.AnswerRunes, d.AnswerRunes),
 		ReaderRunes:  or(a.ReaderRunes, d.ReaderRunes),
@@ -290,6 +294,9 @@ func Default() Set {
 			StudySteps: 16, MendSteps: 4,
 			WholeLines: 250, SearchLines: 40, CheckLines: 120, RecentReads: 6,
 			CheckTime: Duration(5 * time.Minute), DiagnoseTime: Duration(30 * time.Second),
+			// This framework's own suite takes nine minutes on the server's
+			// one core (12-06), where five stopped every run of it.
+			SuiteTime: Duration(20 * time.Minute),
 			CallRunes: 240, AnswerRunes: 2000, ReaderRunes: 12_000,
 		},
 		Chat: Chat{

@@ -186,6 +186,9 @@ type Run struct {
 	// redo, in a run resumed, is why what was executed is executed again:
 	// the edits of another change that landed since overlap it.
 	redo string
+	// envFault is a tool that failed on what was right while the plan was
+	// read, which the planner is not asked to mend.
+	envFault error
 	// reoffer, in a run resumed after it landed, is the landing whose
 	// commit could not be offered for review: all the run does is offer it.
 	reoffer *meta.Landing

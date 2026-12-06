@@ -66,6 +66,10 @@ How to work:
 // to time without progress: StallTime with no change stops it, told first
 // at half of that. The bounds are tuning.Agent's.
 
+// waits are the tools that run the estate's own commands: the time they
+// take is the estate's, not the agent's going round.
+var waits = map[string]bool{"run_check": true, "run_tests": true}
+
 // clock is the time now: the loop's, which a test may move.
 var clock = time.Now
 
@@ -82,6 +86,9 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 		return Result{Terminal: FailedSubstrate}, errNoModel
 	}
 	b := l.Bounds.Filled()
+	if t.CheckTime > 0 {
+		b.CheckTime = tuning.Duration(t.CheckTime)
+	}
 	ws := &workspace{bounds: b, dir: t.Workspace, tests: t.Tests, widen: t.Widen, faults: t.Faults, libraries: t.Libraries, scope: slices.Clone(t.Scope), check: t.Check, first: t.First, graph: t.Graph, judge: t.Judge, quick: t.Quick, diagnose: t.Diagnose, focus: t.Focus, ctx: ctx}
 	msgs := []llm.Message{{Role: "system", Content: loopSystem}, {Role: "user", Content: prompt(t) + libraryNote(t.Libraries)}}
 	// What the agent was handed stays in every turn, whole: the tests it
@@ -164,7 +171,9 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 			if len(t.Check) == 0 {
 				return end(Candidate, strings.TrimSpace(msg.Content))
 			}
+			began := clock()
 			ok, out, judged := ws.run()
+			progressWhen = progressWhen.Add(clock().Sub(began))
 			res.Steps++
 			emit(Event{At: time.Now(), Kind: Called, Tool: "Check", Detail: strings.Join(t.Check, " ")})
 			emit(Event{At: time.Now(), Kind: Got, Detail: tail(out, 6)})
@@ -208,7 +217,14 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 			}
 			ws.last.ran = false
 			ws.calls++
+			began := clock()
 			answer, kind, changed, blocked := l.call(ws, call)
+			if waits[call.Function.Name] {
+				// Waiting on the estate's own commands is not going round:
+				// a suite of minutes, run twice, would otherwise stop an
+				// agent that has done nothing wrong.
+				progressWhen = progressWhen.Add(clock().Sub(began))
+			}
 			if blocked != nil {
 				emit(Event{At: time.Now(), Kind: Said, Detail: blocked.Error()})
 				res.Cannot, res.Blames, res.BlamedTests = blocked.Why, blocked.Files, blocked.Tests

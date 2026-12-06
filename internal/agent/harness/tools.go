@@ -269,6 +269,23 @@ var tools = []tool{
 			}
 			return "edited" + how + "; now:\n" + around(out, a["new"]) + w.builds(rel), nil
 		}, true},
+	{"delete_file", "Delete a file in the unit's scope; the check says what its going leaves.", `{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}`,
+		func(w *workspace, a map[string]string) (string, error) {
+			p, rel, err := w.within(a["path"])
+			if err != nil {
+				return "", err
+			}
+			if err := w.grant(rel); err != nil {
+				return "", err
+			}
+			if err := os.Remove(p); err != nil {
+				if errors.Is(err, fs.ErrNotExist) {
+					return "", fmt.Errorf("there is no %s to delete.%s", rel, w.suggest(rel))
+				}
+				return "", err
+			}
+			return "deleted", nil
+		}, true},
 	{"cannot", "Say that the unit cannot be done as it is asked, and why: something it relies on does not exist, what it must change is outside its scope, it asks for what the estate cannot do, or a test written before you asks for what no code can give. Say it as soon as you know — not after trying everything.",
 		`{"type":"object","properties":{"why":{"type":"string"},"tests":{"type":"array","items":{"type":"string"},"description":"the tests you must pass that ask for what no code can give, each by its name as you were given it: they are written again"},"files":{"type":"array","items":{"type":"string"},"description":"the files outside your scope that must change, each by its path from the repository's root: such a file sends the change back to its specification, whose scope it is"}},"required":["why"]}`,
 		func(w *workspace, a map[string]string) (string, error) {

@@ -2,7 +2,9 @@ package harness
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -63,6 +65,10 @@ To change part of a file that exists — and always for one longer than 150 line
 >>>>>>> REPLACE
 === END
 
+To delete a file that exists, one line, no END:
+
+=== DELETE: <path>
+
 Then, last, one line:
 === SUMMARY: <what you did, in one sentence>
 
@@ -79,10 +85,15 @@ type written struct {
 	// cut says the block never reached its === END: the answer stopped
 	// in the middle of it, at the most a model may write at once.
 	cut bool
+	// gone says the file is deleted.
+	gone bool
 }
 
 // text is the file as the agent wrote it, for the next agent to read.
 func (w written) text() string {
+	if w.gone {
+		return "=== DELETE: " + w.path + "\n"
+	}
 	if w.edits == nil {
 		return "=== FILE: " + w.path + "\n" + w.content + "=== END\n"
 	}
@@ -101,6 +112,15 @@ func (w written) text() string {
 func (w written) apply(dst string) error {
 	if w.cut {
 		return fmt.Errorf("%s was cut off: your answer stopped before its === END, at the most you may write at once; write it in parts — a shorter file, or EDIT blocks — so that each block ends", w.path)
+	}
+	if w.gone {
+		if err := os.Remove(dst); err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return fmt.Errorf("%s does not exist, so it cannot be deleted", w.path)
+			}
+			return err
+		}
+		return nil
 	}
 	before, err := os.ReadFile(dst)
 	if w.edits == nil {
@@ -139,7 +159,7 @@ var markers = regexp.MustCompile(`(?m)^(?:<<<<<<< SEARCH|>>>>>>> REPLACE)\s*$`)
 // it says that block was never ended.
 func header(line string) bool {
 	l := strings.TrimSpace(line)
-	return strings.HasPrefix(l, "=== FILE:") || strings.HasPrefix(l, "=== EDIT:") || strings.HasPrefix(l, "=== SUMMARY:")
+	return strings.HasPrefix(l, "=== FILE:") || strings.HasPrefix(l, "=== EDIT:") || strings.HasPrefix(l, "=== DELETE:") || strings.HasPrefix(l, "=== SUMMARY:")
 }
 
 // parseFiles reads an answer in the form oneshotSystem asks for.
@@ -196,6 +216,8 @@ func parseFiles(answer string) (files []written, summary string) {
 				i--
 			}
 			files = append(files, w)
+		case strings.HasPrefix(line, "=== DELETE:"):
+			files = append(files, written{path: strings.Trim(strings.TrimSpace(strings.TrimPrefix(line, "=== DELETE:")), "`"), gone: true})
 		case strings.HasPrefix(line, "=== SUMMARY:"):
 			summary = strings.TrimSpace(strings.TrimPrefix(line, "=== SUMMARY:"))
 		}
@@ -207,6 +229,9 @@ func parseFiles(answer string) (files []written, summary string) {
 func (o Oneshot) Run(ctx context.Context, t Task, emit func(Event)) (Result, error) {
 	began := time.Now()
 	b := o.Bounds.Filled()
+	if t.CheckTime > 0 {
+		b.CheckTime = tuning.Duration(t.CheckTime)
+	}
 	attempts := o.Attempts
 	if attempts <= 0 {
 		attempts = b.Attempts
@@ -292,7 +317,11 @@ func (o Oneshot) Run(ctx context.Context, t Task, emit func(Event)) (Result, err
 			}
 			res.Steps++
 			last = append(last, f)
-			emit(Event{At: time.Now(), Kind: Called, Tool: "Write", Detail: f.path})
+			tool := "Write"
+			if f.gone {
+				tool = "Delete"
+			}
+			emit(Event{At: time.Now(), Kind: Called, Tool: tool, Detail: f.path})
 		}
 		if len(last) == 0 {
 			if said == "" {
@@ -404,12 +433,20 @@ func allowed(p string, scope []string) bool {
 
 // check runs cmd in dir, for within at most.
 func check(ctx context.Context, within time.Duration, dir string, cmd []string) (bool, string) {
-	ctx, cancel := context.WithTimeout(ctx, within)
+	bounded, cancel := context.WithTimeout(ctx, within)
 	defer cancel()
-	c := exec.CommandContext(ctx, cmd[0], cmd[1:]...)
+	c := exec.CommandContext(bounded, cmd[0], cmd[1:]...)
 	c.Env = sandbox.Env()
 	c.Dir = dir
+	// Stopped, it is stopped: what it started that holds its output open
+	// is not waited on past a second.
+	c.WaitDelay = time.Second
 	out, err := c.CombinedOutput()
+	if err != nil && ctx.Err() == nil && errors.Is(bounded.Err(), context.DeadlineExceeded) {
+		// Stopped, not failed: what it said is cut where it was, and that
+		// is said, or it reads as a failure nobody can find.
+		return false, string(out) + fmt.Sprintf("\n%s was stopped after %s, the most one run of it is given: it did not finish, and nothing above is a failure it found\n", strings.Join(cmd, " "), within)
+	}
 	return err == nil, string(out)
 }
 

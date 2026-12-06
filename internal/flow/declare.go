@@ -83,6 +83,13 @@ func (r *Run) undeclarable(code []unit) string {
 			continue // what cannot be read here is the contract's to find
 		}
 		if _, err := declarerOf(f)(path, src, byFile[f]); err != nil {
+			var tf *toolFault
+			if errors.As(err, &tf) {
+				r.mu.Lock()
+				r.envFault = tf
+				r.mu.Unlock()
+				return tf.Error()
+			}
 			return fmt.Sprintf("what the units provide in %s cannot be declared as written: %v", f, err)
 		}
 	}
@@ -112,6 +119,10 @@ func (r *Run) declareContract(ctx context.Context, ws string, u unit, prof profi
 		}
 		ps := slices.DeleteFunc(slices.Clone(u.provides), func(p meta.Provision) bool { return p.File != f })
 		out, err := declare(path, src, ps)
+		var tf *toolFault
+		if errors.As(err, &tf) {
+			return harness.Result{}, fmt.Errorf("%s: %s: %w", u.id, f, err)
+		}
 		if err != nil {
 			return harness.Result{}, back(f + ": " + err.Error())
 		}
@@ -235,9 +246,25 @@ func goDeclare(path string, src []byte, ps []meta.Provision) ([]byte, error) {
 	}
 	out, err := imports.Process(path, withModule, &imports.Options{Comments: true, TabIndent: true, TabWidth: 8})
 	if err != nil {
+		if _, perr := parser.ParseFile(token.NewFileSet(), path, withModule, parser.SkipObjectResolution); perr == nil {
+			// It is Go — it parses — so what failed is goimports, which runs
+			// the go tool to find packages: the environment's, not the plan's.
+			return nil, &toolFault{tool: "goimports, which writes the declarations' imports", err: err}
+		}
 		return nil, fmt.Errorf("declared, it is not Go: %v", err)
 	}
 	return out, nil
+}
+
+// toolFault is a tool the framework runs that failed on what is right: no
+// model wrote it wrong, so none is asked to mend it.
+type toolFault struct {
+	tool string
+	err  error
+}
+
+func (e *toolFault) Error() string {
+	return fmt.Sprintf("%s could not do its work, on declarations that are Go — the environment's to mend, not the plan's: %v", e.tool, e.err)
 }
 
 // importModule adds to src, the Go file at path, the import of every

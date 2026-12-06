@@ -3,6 +3,7 @@ package harness
 import (
 	"bytes"
 	"crypto/sha256"
+	"errors"
 	"io"
 	"io/fs"
 	"os"
@@ -41,12 +42,12 @@ func Snapshot(estate string, overlays ...string) (string, error) {
 	if real, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = real
 	}
-	if err := copyTree(estate, dir, true); err != nil {
+	if err := copyTree(estate, dir); err != nil {
 		os.RemoveAll(dir)
 		return "", err
 	}
 	for _, o := range overlays {
-		if err := copyTree(o, dir, false); err != nil {
+		if _, err := Overlay(o, dir); err != nil {
 			os.RemoveAll(dir)
 			return "", err
 		}
@@ -54,14 +55,64 @@ func Snapshot(estate string, overlays ...string) (string, error) {
 	return dir, nil
 }
 
-func copyTree(src, dst string, skip bool) error {
+// Overlay lays a candidate Keep kept over dst: the files it changed, and
+// the files it deleted taken away. It answers with every path it touched,
+// relative and with forward slashes.
+func Overlay(candidate, dst string) ([]string, error) {
+	var touched []string
+	err := filepath.WalkDir(candidate, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !d.Type().IsRegular() || p == filepath.Join(candidate, listingName) {
+			return err
+		}
+		rel, _ := filepath.Rel(candidate, p)
+		touched = append(touched, filepath.ToSlash(rel))
+		return copyFile(p, filepath.Join(dst, rel))
+	})
+	if err != nil {
+		return nil, err
+	}
+	gone, err := Deleted(candidate)
+	if err != nil {
+		return nil, err
+	}
+	for _, rel := range gone {
+		if err := os.Remove(filepath.Join(dst, filepath.FromSlash(rel))); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		touched = append(touched, rel)
+	}
+	return touched, nil
+}
+
+// Deleted is every file a candidate Keep kept deleted.
+func Deleted(candidate string) ([]string, error) {
+	b, err := os.ReadFile(filepath.Join(candidate, listingName))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var gone []string
+	for _, l := range strings.Split(string(b), "\n") {
+		if rel, ok := strings.CutPrefix(l, "deleted "); ok {
+			gone = append(gone, rel)
+		}
+	}
+	return gone, nil
+}
+
+// listingName is the file Keep lists a candidate's changes in.
+const listingName = "CHANGES"
+
+func copyTree(src, dst string) error {
 	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		rel, _ := filepath.Rel(src, p)
 		if d.IsDir() {
-			if skip && skipFolder(src, p, d) {
+			if skipFolder(src, p, d) {
 				return filepath.SkipDir
 			}
 			return os.MkdirAll(filepath.Join(dst, rel), 0o755)
@@ -175,7 +226,7 @@ func Keep(workspace string, changes []Change, into string) error {
 		}
 		listing.WriteString("changed " + c.Path + "\n")
 	}
-	return os.WriteFile(filepath.Join(into, "CHANGES"), listing.Bytes(), 0o644)
+	return os.WriteFile(filepath.Join(into, listingName), listing.Bytes(), 0o644)
 }
 
 // Manifest is what every file in a directory holds, by path, so that what an
