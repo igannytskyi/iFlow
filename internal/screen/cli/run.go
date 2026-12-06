@@ -26,7 +26,8 @@ import (
 // The second value says what is wrong with the choice of models, if
 // anything.
 func (app *App) FlowConfig() (flow.Config, string) {
-	cfg := flow.Config{Estate: app.Estate.(*estate.Local), Gate: app.Gate, Person: person()}
+	// One agent carries a change that fits it, unless a run asks for units.
+	cfg := flow.Config{Estate: app.Estate.(*estate.Local), Gate: app.Gate, Person: person(), One: true}
 	m, err := models.Load()
 	if err != nil {
 		cfg, problems := service.RunConfig(models.Default(), cfg)
