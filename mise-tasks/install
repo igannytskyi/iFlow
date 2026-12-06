@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+#MISE description="Build, put this build in the app, and replace the running service with it, carrying its runs on"
+#MISE depends=["build"]
+#
+# The app is ~/Applications/iFlow.app (APP); it is signed with the local
+# certificate iFlowLocal (IDENTITY), without which macOS shows no window and
+# asks for its permissions again.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+APP=${APP:-$HOME/Applications/iFlow.app}
+IDENTITY=${IDENTITY:-iFlowLocal}
+
+# Run without mise, the build is this script's own.
+[ -n "${MISE_TASK_NAME:-}" ] || go build -o bin/ ./cmd/...
+
+if [ -d "$APP" ]; then
+	cp bin/iflow "$APP/Contents/MacOS/iflow"
+	codesign --force -s "$IDENTITY" --identifier org.iflow.desk "$APP"
+	echo "the app runs this build"
+else
+	echo "no app at $APP: the window runs as bin/iflow desk"
+fi
+bin/iflow service restart

@@ -18,21 +18,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # the real runs kept as tests lay the framework as it stood at a commit
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: pip install pytest
-      - name: Format
-        run: test -z "$(gofmt -l internal cmd)" || (gofmt -l internal cmd; exit 1)
-      - name: Vet
-        run: go vet ./...
-      - name: Test, with the race detector
-        run: go test -race ./...
+      # The tools as mise.toml pins them — Go, Node, Python, pytest — the
+      # same versions as on the machine iFlow is made on.
+      - uses: jdx/mise-action@v2
+      - name: Format, vet, and test with the race detector
+        run: mise run test
       - name: Build
-        run: go build -o bin/ ./cmd/...
+        run: mise run build

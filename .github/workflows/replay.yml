@@ -22,16 +22,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # a recorded run lays the framework as it stood at its commit
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - run: go build -o bin/ ./cmd/...
+      - uses: jdx/mise-action@v2
       - name: Replay every recorded run
-        run: |
-          status=0
-          for tape in examples/tapes/*/; do
-            echo "::group::$tape"
-            ./bin/iflow bench --replay "$tape" || status=1
-            echo "::endgroup::"
-          done
-          exit $status
+        run: mise run replay
