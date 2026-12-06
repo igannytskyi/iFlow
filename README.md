@@ -5,15 +5,20 @@
 [![Docs: CC BY-SA 4.0](https://img.shields.io/badge/docs-CC%20BY--SA%204.0-lightgrey)](LICENSES/CC-BY-SA-4.0.txt)
 [![Go](https://img.shields.io/github/go-mod/go-version/igannytskyi/iFlow)](go.mod)
 
+## What iFlow is
+
 A framework for software development and maintenance carried out at scale by autonomous agents.
 
-**Goal.** To make the development and maintenance of software an activity carried out at any scale by autonomous agents: a person contributes the intent and the criteria of an acceptable result, is free not to take part in how it is achieved, and is able to verify it at will; and the volume of such work is limited only by the resources one is willing to spend on it.
+- **Goal.** To make the development and maintenance of software an activity carried out at any scale by autonomous agents: a person contributes the intent and the criteria of an acceptable result, is free not to take part in how it is achieved, and is able to verify it at will; and the volume of such work is limited only by the resources one is willing to spend on it.
 
-**Status.** Working, early. One Go program carries a task from a sentence to a landed change: agents state the criteria, a person accepts them, and every area after that runs by itself, judged at each boundary by a mechanical gate.
+## Status
+
+Working, early. One Go program carries a task from a sentence to a landed change: agents state the criteria, a person accepts them, and every area after that runs by itself, judged at each boundary by a mechanical gate.
 
 ## Install
 
-[mise](https://mise.jdx.dev) and a C compiler for the language grammars and the window. `mise.toml` pins the tools iFlow is built and checked with — Go, and the Node and Python the estates its tests carry are written in — and its tasks build, check and install it:
+- [mise](https://mise.jdx.dev) and a C compiler are needed for the language grammars and the window.
+- `mise.toml` pins the tools iFlow is built and checked with — Go, and the Node and Python the estates its tests carry are written in — and its tasks build, check and install it.
 
 ```bash
 mise install          # the tools, at the versions pinned
@@ -21,22 +26,29 @@ mise run install      # builds bin/iflow, puts it in ~/Applications/iFlow.app if
                       # the running service with this build, carrying its runs on
 ```
 
-`mise run build` builds only, `mise run test` checks everything, `mise run replay` carries the recorded runs again. Each task is a script in `mise-tasks/` that runs as well without mise (`./mise-tasks/install`), with Go 1.27 or later on the PATH. Put `bin/` on your PATH, or run `./bin/iflow`.
+- `mise run build` builds only; `mise run test` checks everything; `mise run replay` carries the recorded runs again.
+- Each task is a script in `mise-tasks/` that runs as well without mise (`./mise-tasks/install`), with Go 1.27 or later on the PATH.
+- Put `bin/` on your PATH, or run `./bin/iflow`.
 
-Each piece of work is one agent, asked once: the author of the specification, a reviewer of it, the planner, a reviewer of the plan, and one executor per unit. Which model each role uses is kept in `models.json` in the user's configuration directory (on a Mac, `~/Library/Application Support/iflow/models.json`), written on the first start, as `provider:model`:
+## Models
+
+- Each piece of work is one agent, asked once: the author of the specification, a reviewer of it, the planner, a reviewer of the plan, and one executor per unit.
+- Which model each role uses is kept in `models.json` in the user's configuration directory (on a Mac, `~/Library/Application Support/iflow/models.json`), written on the first start, as `provider:model`:
 
 ```json
 "roles": {"author": "openrouter:z-ai/glm-5.3-flash", "reviewer": "openrouter:z-ai/glm-5.3-flash",
           "planner": "openrouter:z-ai/glm-5.3-flash", "executor": "openrouter:z-ai/glm-5.3-flash"}
 ```
 
-Providers are any server speaking the OpenAI chat protocol (OpenRouter and DeepSeek are described; a local Ollama is one more entry), or `claude-code:<model>`. A key is never kept in the file: it is read from the variable the provider names (`OPENROUTER_API_KEY`) or, on a Mac, from the keychain, where its owner puts it once:
+- Providers are any server speaking the OpenAI chat protocol (OpenRouter and DeepSeek are described; a local Ollama is one more entry), or `claude-code:<model>`.
+- A key is never kept in the file: it is read from the variable the provider names (`OPENROUTER_API_KEY`) or, on a Mac, from the keychain, where its owner puts it once:
 
 ```bash
 security add-generic-password -s iflow.openrouter -a iflow -w
 ```
 
-`iflow models` says which model does what and whether its key is found. The environment overrides:
+- `iflow models` says which model does what and whether its key is found.
+- The environment overrides:
 
 | Variable | What it does |
 |---|---|
@@ -44,9 +56,13 @@ security add-generic-password -s iflow.openrouter -a iflow -w
 | `IFLOW_EXECUTOR=agent` | units handed to Claude Code's own agent instead of one-shot agents |
 | `IFLOW_BUDGET_USD` | the most one change may spend, all its models together, over what Settings keep; $2 when neither says |
 
-Runs are carried by the service, so these are read when it starts: after changing one, `iflow service restart`. The models of the roles, how hard each thinks, which provider serves them (the cheapest by default, or the fastest), the budget of a change and the rounds of review are switched in Settings — the window's, or the terminal's (`,` in `iflow tui`) — and every change started after uses them.
+## Settings
 
-Every other bound the work is held to is a setting too, under `"tuning"` in `models.json`: how much one agent is handed, how long it may go without changing a file, how far it reads, how much of a conversation is sent again, how often a model is asked again, how long a screen waits on the service. The file holds only what was changed; whatever it leaves out is the default, which [`internal/tuning`](internal/tuning/tuning.go) lists with why each is what it is. Durations are written as `"15m"` or `"2s"`:
+- Runs are carried by the service, so these are read when it starts: after changing one, `iflow service restart`.
+- The models of the roles, how hard each thinks, which provider serves them (the cheapest by default, or the fastest), the budget of a change and the rounds of review are switched in Settings — the window's, or the terminal's (`,` in `iflow tui`) — and every change started after uses them.
+- Every other bound the work is held to is a setting too, under `"tuning"` in `models.json`: how much one agent is handed, how long it may go without changing a file, how far it reads, how much of a conversation is sent again, how often a model is asked again, how long a screen waits on the service.
+- The file holds only what was changed; whatever it leaves out is the default, which [`internal/tuning`](internal/tuning/tuning.go) lists with why each is what it is.
+- Durations are written as `"15m"` or `"2s"`:
 
 ```json
 "tuning": {
@@ -54,28 +70,6 @@ Every other bound the work is held to is a setting too, under `"tuning"` in `mod
   "flow": {"pack_tokens": 24000}
 }
 ```
-
-### On a server
-
-The service can run on a server, with the projects there, and the Mac's screens speaking to it. Every step is a mise task, run on the Mac; the site is named in `mise.local.toml`, which is not versioned:
-
-```toml
-[env]
-IFLOW_DOMAIN = "iflow.example.dev"   # a name in a zone on Cloudflare
-IFLOW_REGION = "ams3"                # DigitalOcean's; IFLOW_SIZE as well, s-2vcpu-4gb by default
-```
-
-```bash
-mise run server:keys      # once: names the pages that make a DigitalOcean, a Cloudflare and a GitHub token, asks for
-                          # them, keeps each in the keychain (iflow.digitalocean, iflow.cloudflare, iflow.github)
-mise run server:create    # the droplet (its price asked first), its first boot, the DNS record; then server:setup
-mise run deploy           # this checkout's commit, pushed, built there; the service restarted, its runs carried on
-mise run server:mail-lock # once: SPF, DKIM and DMARC records saying the domain sends no mail, so none is forged
-mise run server:log       # what the service and Caddy said
-mise run server:destroy   # the droplet and the record, once its name is typed
-```
-
-`server:setup` builds iFlow there (`mise run server:build`, without the window), makes the service's token, writes the providers' keys and GitHub's token from the Mac's keychain into a file root owns and the service alone reads, installs the units, and gives the Mac the server (`iflow remote add`): the terminal's screens then speak to it. The window speaks to both, this Mac's service and the server's, and shows each one's projects under its name; a project is added to either with the + beside it: a server's opens the repositories its GitHub token reaches, found by name, or one added by its URL — a server's projects are repositories, since what lands there reaches the person only through one; this Mac's, a folder chosen or a repository cloned by its URL. A server's project it shows as one of its own: it keeps a copy of each one's changes (in the user's cache folder), brought to how they stand there once a second, and asks the server for what it does not copy — diffs, agents' traces, what the estate says. A repository added there is cloned into `~/projects` — a private one too, with the GitHub token; an empty one takes its first landing as its branch, and every landing after it is a pull request. Changes to one project are carried side by side, each unit in a copy of its own; one at a time enters the project, as a merge queue lets one at a time onto its branch. Where the project's origin is on GitHub, the server keeps its clone a checkout of it: a new change starts from it brought up to origin (what was merged there taken, what landed here and is not merged yet kept on it), and what lands is committed there, then laid alone on origin's branch in a worktree of its own, pushed to a branch of its own, `iflow/<change>`, and opened as a pull request — so each intent's pull request holds that change alone, whichever is merged first; one that cannot stand without an earlier one not merged yet is offered on it, and says so. The landing names the pull request. Merging it is the person's. On the server the service listens on 127.0.0.1 alone; Caddy, a process apart, holds the certificate — gets it from Let's Encrypt and renews it — speaks TLS 1.3 with the post-quantum hybrid key exchange, and passes the protocol's WebSocket on; anything else it answers with the site's one page, static files from [`deploy/site`](deploy/site), put in place by every deploy. The firewall lets in SSH and HTTPS and nothing else. A token is never an argument or a file in the repository: it goes from the keychain to where it is used on a standard input.
 
 ## Use
 
@@ -93,9 +87,11 @@ iflow settle <change> <n> <decision>    # close an escalation the change raised 
 iflow service status                    # the service: which build, since when, how many runs
 ```
 
-Every run is carried by one service, whichever screen started it: the window, the terminal and `iflow run` see the same runs, and a run goes on when its screen closes. The first screen opened starts the service; a screen of a later build replaces it, stopping its runs where they can be carried on and carrying them on in the new one — so a new build never needs the service killed by hand. A service carrying the bench's runs, which are not carried on, is left as it is until they end; a build is its code, so the copy signed into the app bundle is the same build as `bin/iflow`. `iflow service status|start|stop|restart|log` does the same by hand.
-
-The workbench shows each area as the task passes through it, every object it hands on, what the gate said at each boundary, what the agent did step by step, and what each step cost — model, tokens and money.
+- Every run is carried by one service, whichever screen started it: the window, the terminal and `iflow run` see the same runs, and a run goes on when its screen closes.
+- The first screen opened starts the service; a screen of a later build replaces it, stopping its runs where they can be carried on and carrying them on in the new one — so a new build never needs the service killed by hand.
+- A service carrying the bench's runs, which are not carried on, is left as it is until they end; a build is its code, so the copy signed into the app bundle is the same build as `bin/iflow`.
+- `iflow service status`, `iflow service start`, `iflow service stop`, `iflow service restart`, and `iflow service log` do the same by hand.
+- The workbench shows each area as the task passes through it, every object it hands on, what the gate said at each boundary, what the agent did step by step, and what each step cost — model, tokens and money.
 
 ### Starting the workbench
 
@@ -107,11 +103,26 @@ iflow models                            # every role should say "ready"; if not,
 iflow desk ~/code/my-project            # opens the window with that project in it
 ```
 
-`iflow desk` with no project opens the projects it remembers from last time, or the examples that come with the framework when there are none. More projects are added with **+** at the top of the window's sidebar, and are remembered. If `iflow` is not found, run it as `./bin/iflow desk`.
+- `iflow desk` with no project opens the projects it remembers from last time, or the examples that come with the framework when there are none.
+- More projects are added with **+** at the top of the window's sidebar, and are remembered.
+- If `iflow` is not found, run it as `./bin/iflow desk`.
 
-Each task opened is a tab across the window's top, naming it, its project and how it stands (turning while it works, `!` where it waits for you), and the Dock's badge counts the tasks waiting for you. Under a tab the task is windows, as a terminal of panes lays its panes: the progress, a window of one line, its steps — each phase marked with how it stands — and under them, while the task waits for you, what it waits for; over the phase's window, listing what the phase produced by kind (the intent, the specification, the criteria, the plan, the units, the candidates, the verdicts); the work's window, what the phase's agents did (each step, each call with what it cost and, opened, what it was handed, the reviews; in the execution each unit's agent beside its diff); and the costs — the money, the time and the calls, with what each phase took and cost, the tokens and what each agent cost and was handed each opened by a click. A click on an artifact opens it in a window of its own (the specification as its document, a unit as its ticket, a candidate as its diff); a click on a step shows that phase. Every window is split, maximised or closed from its title, carried by its title to be laid beside, over or under another — the half it would take is shown before it is let go — and the boundaries between them are dragged. The conversation is a window of the task's like the others, under the work: what was said, and under it the box you write in — to ask, to run an intent or, while the task waits for you, to say what to change. ⌃Tab and ⌃⇧Tab move along the tabs; ⌘1…⌘9 choose a project, ⌘N a new intent. *Activity*, beside *Projects* at the sidebar's top or ⌘., lists every task of every project by how much it needs you: waiting for you, stopped, landed, working, closed. ⇧⌘P opens the commands: type a few words of a command, a project or a task, and Enter runs the one marked (↑ and ↓ move the mark). The tabs are kept, and the window opens on them as they were left.
+### The window
 
-In the window:
+- Each task opened is a tab across the window's top, naming it, its project and how it stands (turning while it works, `!` where it waits for you), and the Dock's badge counts the tasks waiting for you.
+- Under a tab the task is windows, as a terminal of panes lays its panes: the progress, a window of one line, its steps — each phase marked with how it stands — and under them, while the task waits for you, what it waits for.
+- Over the phase's window, listing what the phase produced by kind (the intent, the specification, the criteria, the plan, the units, the candidates, the verdicts).
+- The work's window, what the phase's agents did (each step, each call with what it cost and, opened, what it was handed, the reviews; in the execution each unit's agent beside its diff).
+- The costs — the money, the time and the calls, with what each phase took and cost, the tokens and what each agent cost and was handed each opened by a click.
+- A click on an artifact opens it in a window of its own (the specification as its document, a unit as its ticket, a candidate as its diff); a click on a step shows that phase.
+- Every window is split, maximised or closed from its title, carried by its title to be laid beside, over or under another — the half it would take is shown before it is let go — and the boundaries between them are dragged.
+- The conversation is a window of the task's like the others, under the work: what was said, and under it the box you write in — to ask, to run an intent or, while the task waits for you, to say what to change.
+- ⌃Tab and ⌃⇧Tab move along the tabs; ⌘1…⌘9 choose a project, ⌘N a new intent.
+- *Activity*, beside *Projects* at the sidebar's top or ⌘., lists every task of every project by how much it needs you: waiting for you, stopped, landed, working, closed.
+- ⇧⌘P opens the commands: type a few words of a command, a project or a task, and Enter runs the one marked (↑ and ↓ move the mark).
+- The tabs are kept, and the window opens on them as they were left.
+
+### In the window
 
 - **+ New intent** under a project, or Cmd/Ctrl+N: type what should change, Enter starts it; the specification waits for you to accept it or send it back.
 - What waits for you is first in the sidebar, under *Waiting for you*, in every project; a click opens the task at the phase that asks. Its question stands in a band over the task's progress with the answers that need no words — *Accept* and *Change it myself* — and while it waits the box at the foot is in **Change**: what you write is what you want changed, and Enter sends the task back with your words, for the author to write the specification again from them.
@@ -122,7 +133,15 @@ In the window:
 - Cmd/Ctrl+1…9 choose a project; Cmd/Ctrl+. turns the sidebar to the Activity; Shift+Cmd/Ctrl+P opens the commands; Escape closes the commands, the open object, handover, foundation page, then the settings.
 - **Settings** at the bottom left: which model does each piece of work, and what each costs.
 
-On a Mac the window can also live in an app bundle; after copying a new `iflow` into it, sign the bundle again (`codesign --force -s <identity> <bundle>`), or macOS starts the program without showing its window. An estate may keep its own test runner as `test.sh` at its root: run with no arguments it runs every test; run with names, one an argument — each a regular expression matching the test's name — it runs those tests. Without one, the runner of the estate's language is used (`go test`, pytest, `node --test`). Its icon is drawn by `internal/screen/icon`: the window shows it in the Dock however it was started, `bin/iflow desk` too, and `go run ./cmd/iflow-icon icon.png` writes it out; the command's documentation says how to make the bundle's `Contents/Resources/iFlow.icns` from it, which `CFBundleIconFile` in `Info.plist` names.
+### On a Mac
+
+- On a Mac the window can also live in an app bundle; after copying a new `iflow` into it, sign the bundle again (`codesign --force -s <identity> <bundle>`), or macOS starts the program without showing its window.
+- An estate may keep its own test runner as `test.sh` at its root: run with no arguments it runs every test; run with names, one an argument — each a regular expression matching the test's name — it runs those tests.
+- Without one, the runner of the estate's language is used (`go test`, pytest, `node --test`).
+- Its icon is drawn by `internal/screen/icon`: the window shows it in the Dock however it was started, `bin/iflow desk` too.
+- `go run ./cmd/iflow-icon icon.png` writes it out; the command's documentation says how to make the bundle's `Contents/Resources/iFlow.icns` from it, which `CFBundleIconFile` in `Info.plist` names.
+
+### Judging the work
 
 ```bash
 iflow check <changes/slug>              # one change, against every rule
@@ -144,6 +163,57 @@ iflow describe <change>...              # the whole specification of changes car
 iflow migrate [--dry] [changes...]      # every change written in the data model, as JSON
 ```
 
+### On a server
+
+The server's names, set in `mise.local.toml`:
+
+```toml
+[env]
+IFLOW_DOMAIN = "iflow.example.dev"   # a name in a zone on Cloudflare
+IFLOW_REGION = "ams3"                # DigitalOcean's; IFLOW_SIZE as well, s-2vcpu-4gb by default
+```
+
+```bash
+mise run server:keys      # once: names the pages that make a DigitalOcean, a Cloudflare and a GitHub token, asks for
+                          # them, keeps each in the keychain (iflow.digitalocean, iflow.cloudflare, iflow.github)
+mise run server:create    # the droplet (its price asked first), its first boot, the DNS record; then server:setup
+mise run deploy           # this checkout's commit, pushed, built there; the service restarted, its runs carried on
+mise run server:mail-lock # once: SPF, DKIM and DMARC records saying the domain sends no mail, so none is forged
+mise run server:log       # what the service and Caddy said
+mise run server:destroy   # the droplet and the record, once its name is typed
+```
+
+- Setup builds and configures the server: `mise run server:setup`.
+
+### Setting the server up
+
+- `mise run server:setup` builds iFlow there (`mise run server:build`, without the window).
+- It makes the service's token and writes the providers' keys and GitHub's token from the Mac's keychain into a file root owns and the service alone reads.
+- It installs the units and gives the Mac the server (`iflow remote add`): the terminal's screens then speak to it.
+
+### Projects on a server
+
+- The window speaks to both, this Mac's service and the server's, and shows each one's projects under its name.
+- A project is added to either with the **+** beside it: a server's opens the repositories its GitHub token reaches, found by name, or one added by its URL — a server's projects are repositories, since what lands there reaches the person only through one; this Mac's, a folder chosen or a repository cloned by its URL.
+- A repository added there is cloned into `~/projects` — a private one too, with the GitHub token; an empty one takes its first landing as its branch, and every landing after it is a pull request.
+
+### How a server's project is shown
+
+- A server's project it shows as one of its own: it keeps a copy of each one's changes (in the user's cache folder), brought to how they stand there once a second, and asks the server for what it does not copy — diffs, agents' traces, what the estate says.
+- Changes to one project are carried side by side, each unit in a copy of its own; one at a time enters the project, as a merge queue lets one at a time onto its branch.
+- Where the project's origin is on GitHub, the server keeps its clone a checkout of it: a new change starts from it brought up to origin (what was merged there taken, what landed here and is not merged yet kept on it).
+- What lands is committed there, then laid alone on origin's branch in a worktree of its own, pushed to a branch of its own, `iflow/<change>`, and opened as a pull request — so each intent's pull request holds that change alone, whichever is merged first.
+- One that cannot stand without an earlier one not merged yet is offered on it, and says so.
+- The landing names the pull request. Merging it is the person's.
+
+### The certificate and the firewall
+
+- On the server the service listens on `127.0.0.1` alone.
+- Caddy, a process apart, holds the certificate — gets it from Let's Encrypt and renews it — speaks TLS 1.3 with the post-quantum hybrid key exchange, and passes the protocol's WebSocket on.
+- Anything else it answers with the site's one page, static files from [`deploy/site`](deploy/site), put in place by every deploy.
+- The firewall lets in SSH and HTTPS and nothing else.
+- A token is never an argument or a file in the repository: it goes from the keychain to where it is used on a standard input.
+
 ## The repository
 
 | | |
@@ -154,10 +224,11 @@ iflow migrate [--dry] [changes...]      # every change written in the data model
 | `internal/` | The framework, by area: the method and its gate, the estate and the language readers, the agents and their models, the flow through the areas, the service, and the screens — laid out in [docs/code.md](docs/code.md) |
 | `examples/greeting` | A small estate with changes carried through the method, the first written by hand and the second by agents |
 
-A change carried through the method lives in a folder of its own — seven artefacts, an append-only record, its candidates, its evidence and what it cost. That folder is the output of using the framework on one estate and is kept with that estate, not here.
+- A change carried through the method lives in a folder of its own — seven artefacts, an append-only record, its candidates, its evidence and what it cost. That folder is the output of using the framework on one estate and is kept with that estate, not here.
 
 ## Licence
 
-Documentation is under [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt) — read, cite, translate and adapt it, including commercially, with attribution and under the same terms. Source code is under [BUSL-1.1](LICENSES/BUSL-1.1.txt): production use is permitted except as a hosted service or in competition with the Licensor, and each version converts to AGPL-3.0-or-later on its Change Date. See [LICENSE](LICENSE).
-
-Copyright (c) 2026 Illia Gannytskyi. The Licensor retains the right to license this work on other terms.
+- Documentation is under [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt) — read, cite, translate and adapt it, including commercially, with attribution and under the same terms.
+- Source code is under [BUSL-1.1](LICENSES/BUSL-1.1.txt): production use is permitted except as a hosted service or in competition with the Licensor, and each version converts to AGPL-3.0-or-later on its Change Date.
+- See [LICENSE](LICENSE).
+- Copyright (c) 2026 Illia Gannytskyi. The Licensor retains the right to license this work on other terms.
