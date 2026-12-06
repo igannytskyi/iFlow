@@ -43,7 +43,7 @@ AGAIN=0
 [ "${1:-}" = "--again" ] && AGAIN=1
 
 keep "$KC_DIGITALOCEAN" "https://cloud.digitalocean.com/account/api/tokens/new" \
-	"DigitalOcean: a token named iflow, with an expiry you choose, Custom Scopes — droplet (create, read, delete), ssh_key (create, read), tag (create, read); the reads it asks for besides." \
+	"DigitalOcean: Generate New Token, named iflow, an expiry you choose, Custom Scopes — droplet: create, read, delete; ssh_key: create, read; tag: create, read; monitoring: create; account: read. The page adds the reads those need (actions, image, regions, sizes) itself." \
 	check_digitalocean
 keep "$KC_CLOUDFLARE" "https://dash.cloudflare.com/profile/api-tokens" \
 	"Cloudflare: Create Token → the template 'Edit zone DNS' → Zone Resources: Include, Specific zone, $IFLOW_ZONE → Continue → Create." \
