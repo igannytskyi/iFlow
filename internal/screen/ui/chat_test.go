@@ -41,7 +41,7 @@ func TestEachTaskHasItsOwnConversation(t *testing.T) {
 		t.Helper()
 		key, q := u.subject(p), "what is "+c+"?"
 		u.chatOf(p, key)
-		waitFor(t, "the conversation to be told", func() bool { _, ok := u.client.Chat(chatRef(p, key)); return ok })
+		waitFor(t, "the conversation to be told", func() bool { _, ok := u.here().client().Chat(chatRef(p, key)); return ok })
 		u.ask(p, key, q)
 		var st protocol.ChatState
 		waitFor(t, "the answer", func() bool {

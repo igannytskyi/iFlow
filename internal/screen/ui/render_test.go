@@ -119,14 +119,14 @@ func testUIServed(t *testing.T, cfg *flow.Config, projects ...string) (*UI, stri
 		_ = service.New(ctx, service.Config{Maker: service.FlowMaker{Config: func() (flow.Config, string) { return carried, "" }}, Gate: gate.New(est), Estate: est, Person: "a test",
 			Model: func() llm.Model { return carried.Model }}).Serve(ctx, l)
 	}()
-	o.Connect = func(changed func(string)) (*service.Client, error) {
+	o.Services = []Service{{Name: "this Mac", Connect: func(changed func(string)) (*service.Client, error) {
 		return service.Dial(ctx, socket, "a test", changed)
-	}
+	}}}
 	u := newUI(ctx, o, s)
 	u.post = func(context.Context, string, string, string) error { return nil } // a test posts nothing to the desktop
 	// The window asks the service what a run is carried with as it opens;
 	// a test begins once it has been told.
-	waitFor(t, "the choice of models", func() bool { return u.carriedWith.Load() != nil || u.modelsNote.Load() != nil })
+	waitFor(t, "the choice of models", func() bool { return u.here().carriedWith.Load() != nil || u.here().modelsNote.Load() != nil })
 	u.setTheme(os.Getenv("IFLOW_DARK") != "")
 	return u, socket
 }

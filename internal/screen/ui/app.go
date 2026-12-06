@@ -24,7 +24,6 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 	"github.com/igannytskyi/iflow/internal/method"
-	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/screen/notify"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
 	"github.com/igannytskyi/iflow/internal/service"
@@ -42,21 +41,12 @@ type UI struct {
 	dark     bool
 	model    *method.Model
 
-	// client is the window's side of the service that carries its runs;
-	// serviceErr why there is none, where there is none.
-	client     *service.Client
-	serviceErr string
-	// svc is client, for what reads it beside the window.
-	svc atomic.Pointer[service.Client]
-	// files is where the window reads the projects' changes: the disk, or,
-	// where the service is on another machine, the copies kept of them
-	// (copies the folder they are kept in).
-	files  artifact.Files
-	copies string
-	// added is what the service answered when a project was added to it.
-	added   chan added
-	addFail string
-	// runOf is the project each run the window started belongs to, so that
+	// sites are the services the window speaks to, this machine's first,
+	// each with its projects; routes says which one each project's folder
+	// is read at.
+	sites  []*site
+	routes routes
+	// runOf is the project each run the window holds belongs to, so that
 	// what the service tells of a run reaches its project: told from the
 	// client's goroutine, it is guarded.
 	runsMu sync.Mutex
@@ -67,12 +57,7 @@ type UI struct {
 	told    service.Teller
 	focused atomic.Bool
 	post    func(ctx context.Context, title, body, run string) error // the system's notification, about a run
-	runOf   map[string]*project
-	// carriedWith is what a run started now would be carried with, as the
-	// service last said; modelsNote what went wrong saving or asking for
-	// it, if anything. Both are told from beside the window.
-	carriedWith atomic.Pointer[protocol.Choice]
-	modelsNote  atomic.Pointer[string]
+	runOf   map[runRef]*project
 	// openList is the role whose model list is open in the Settings, "" for
 	// none, so that at most one list is drawn in a frame.
 	openList   string
@@ -90,14 +75,12 @@ type UI struct {
 	focusTask bool
 
 	adding widget.Editor // a project's path, typed when no folder chooser can be called
-	typing bool          // the path field is shown
-	chosen chan chosen   // what the system's folder chooser answered
-	tabs   []tab         // the tasks open, in the order they were opened
-	badge  int           // what the Dock badge says: how many tasks wait for the person
-	// redialed is a connection made anew to a service that replaced the
-	// one the window spoke to, for the frame to take.
-	redialed chan *service.Client
-	found    chan []carried // runs the service carries that the window did not start
+	// addingTo is the service the path field adds a project to, nil while
+	// the field is not shown.
+	addingTo *site
+	chosen   chan chosen // what the system's folder chooser answered
+	tabs     []tab       // the tasks open, in the order they were opened
+	badge    int         // what the Dock badge says: how many tasks wait for the person
 
 	clicks clicks
 	// acted is set when anything a person did this frame changed what is to
@@ -114,29 +97,21 @@ type Options struct {
 	Model *method.Model
 	// Parallel is how many changes the gate is asked about at once.
 	Parallel int
-	// Projects are opened beside those the workbench remembers; the first
-	// named is the one shown.
+	// Projects are opened beside those the workbench remembers, at this
+	// machine's service; the first named is the one shown.
 	Projects []string
 	// Examples are opened when no project is named and none is remembered,
 	// so that a first start has something to show.
 	Examples []string
-	// Connect speaks to the service that carries the runs, telling changed
-	// whenever one the window watches moves; nil leaves the window able to
-	// show but not to run.
-	Connect func(changed func(run string)) (*service.Client, error)
-	// Copies, where set, is the folder the window keeps its copies of the
-	// projects' changes in: the service is on another machine, and its
-	// projects are its own, added there.
-	Copies string
+	// Services are those the window speaks to, each with its projects,
+	// shown in this order: this machine's first, where it is one of them.
+	Services []Service
 }
 
 func newUI(ctx context.Context, o Options, s *settings) *UI {
 	u := &UI{model: o.Model, settings: s, ctx: ctx, parallel: max(o.Parallel, 1),
-		clicks: clicks{}, lists: lists{}, splits: map[string]*split{}, files: artifact.Disk, copies: o.Copies}
-	if o.Copies != "" {
-		u.files = u.copyWithin()
-	}
-	u.docs = newDocs(u.files)
+		clicks: clicks{}, lists: lists{}, splits: map[string]*split{}}
+	u.docs = newDocs(routed{&u.routes})
 	u.adding.SingleLine, u.adding.Submit = true, true
 	u.post = func(ctx context.Context, title, body, _ string) error {
 		ctx, cancel := context.WithTimeout(ctx, u.bounds().Screen.Notice.D())
@@ -146,26 +121,44 @@ func newUI(ctx context.Context, o Options, s *settings) *UI {
 	if native := nativeNotices(); native != nil {
 		u.post = native // run as the app: its notifications are its own, and open it
 	}
-	u.serviceErr = "no service is configured"
-	if o.Connect != nil {
-		if c, err := o.Connect(u.moved); err != nil {
-			u.serviceErr = err.Error()
+	services := o.Services
+	if len(services) == 0 {
+		// Nothing to speak to: the window shows this machine's projects, and
+		// says why nothing can be run.
+		services = []Service{{Name: "this Mac"}}
+	}
+	for _, o := range services {
+		t := newSite(o)
+		u.sites = append(u.sites, t)
+		if o.Connect == nil {
+			continue
+		}
+		if c, err := o.Connect(func(run string) { u.moved(t, run) }); err != nil {
+			t.why.Store(new(err.Error()))
 		} else {
-			u.client, u.serviceErr = c, ""
-			u.svc.Store(c)
+			t.connected(c)
+			u.askChoice(t)
+			go u.overhear(t, c)
 		}
 	}
-	u.found, u.redialed = make(chan []carried, 1), make(chan *service.Client, 1)
-	if u.client != nil {
-		u.askChoice()
-		go u.overhear(u.client, o.Connect)
-	}
-	u.chosen, u.added = make(chan chosen, 1), make(chan added, 1)
+	u.chosen = make(chan chosen, 1)
 	u.setTheme(s.Dark)
-	if u.remote() {
-		u.openRemote(s)
-		return u
+	if here := u.local(); here != nil {
+		u.openLocal(here, o, s)
 	}
+	for _, t := range u.sites {
+		if t.remote() {
+			u.openRemote(t, s)
+		}
+	}
+	s.save()
+	u.restoreTabs()
+	return u
+}
+
+// openLocal opens the projects of this machine's service: those named,
+// those remembered, or the examples on a first start.
+func (u *UI) openLocal(here *site, o Options, s *settings) {
 	named := o.Projects
 	if len(named) == 0 && len(s.Projects) == 0 {
 		named = o.Examples
@@ -180,16 +173,65 @@ func newUI(ctx context.Context, o Options, s *settings) *UI {
 		open, _ = filepath.Abs(o.Projects[0])
 	}
 	for _, path := range s.Projects {
-		p := newProject(path)
-		u.projects = append(u.projects, p)
+		p := u.place(newProject(here, path))
 		u.load(p)
 		if path == open || u.cur == nil {
 			u.cur = p
 		}
 	}
-	s.save()
-	u.restoreTabs()
-	return u
+}
+
+// local is this machine's service, nil where the window speaks to none.
+func (u *UI) local() *site {
+	for _, t := range u.sites {
+		if !t.remote() {
+			return t
+		}
+	}
+	return nil
+}
+
+// here is the service whose choice of models the settings show and whose
+// tuning the window follows: this machine's, or the first.
+func (u *UI) here() *site {
+	if t := u.local(); t != nil {
+		return t
+	}
+	if len(u.sites) > 0 {
+		return u.sites[0]
+	}
+	return nil
+}
+
+// place puts p among the projects after the last of its service's, so
+// that the list runs service by service, as the sidebar shows it, and
+// says its folder is read at that service.
+func (u *UI) place(p *project) *project {
+	order := slices.Index(u.sites, p.site)
+	i := len(u.projects)
+	for j, q := range u.projects {
+		if slices.Index(u.sites, q.site) > order {
+			i = j
+			break
+		}
+	}
+	u.projects = slices.Insert(u.projects, i, p)
+	u.routes.set(p.path, p.site)
+	return p
+}
+
+// unplace takes p off the projects.
+func (u *UI) unplace(p *project) {
+	u.projects = slices.DeleteFunc(u.projects, func(q *project) bool { return q == p })
+	u.routes.set(p.path, nil)
+}
+
+// projectAt is the window's project at path, at any service, or nil.
+func (u *UI) projectAt(path string) *project {
+	if i := slices.IndexFunc(u.projects, func(p *project) bool { return p.path == path }); i >= 0 {
+		return u.projects[i]
+	}
+	return nil
 }
 
 // Run opens the window and returns when it is closed.
@@ -227,8 +269,13 @@ func (u *UI) intake() (running bool) {
 	// A notification clicked opens the task it was about.
 	select {
 	case run := <-noticesOpened:
+		var p *project
 		u.runsMu.Lock()
-		p := u.runOf[run]
+		for r, q := range u.runOf {
+			if r.String() == run {
+				p = q
+			}
+		}
 		u.runsMu.Unlock()
 		if p != nil {
 			u.showIn(p, runKey, p.live)
@@ -415,13 +462,13 @@ func (u *UI) layout(gtx C) D {
 	return d
 }
 
-// sidebar is every project and how each stands, a way to add one, and the
-// way to the settings.
+// sidebar is every project and how each stands, under the service it is
+// at, a way to add one to each, and the way to the settings.
 func (u *UI) sidebar(gtx C) D {
 	select {
 	case c := <-u.chosen:
 		if c.unavailable {
-			u.typing = true
+			u.addingTo = u.local()
 		} else {
 			u.addProject(c.path)
 		}
@@ -432,19 +479,16 @@ func (u *UI) sidebar(gtx C) D {
 		if !ok {
 			break
 		}
-		if s, ok := e.(widget.SubmitEvent); ok {
+		if s, ok := e.(widget.SubmitEvent); ok && u.addingTo != nil {
 			u.acted = true
-			if u.remote() {
-				u.addRemote(s.Text)
+			if u.addingTo.remote() {
+				u.addRemote(u.addingTo, s.Text)
 			} else {
 				u.addProject(s.Text)
 			}
 		}
 	}
-	plus, prefs := u.clicks.of("project/add"), u.clicks.of("settings")
-	if u.clicked(gtx, plus) {
-		u.choose()
-	}
+	prefs := u.clicks.of("settings")
 	if u.clicked(gtx, prefs) {
 		u.preferring = !u.preferring
 	}
@@ -459,13 +503,25 @@ func (u *UI) sidebar(gtx C) D {
 		rows = append(rows, waits...)
 		rows = append(rows, layout.Spacer{Height: 10}.Layout)
 	}
-	for _, p := range u.projects {
+	for i, t := range u.sites {
 		if u.activity {
 			break
 		}
-		rows = append(rows, u.projectRow(p))
-		if p == u.cur && !u.preferring {
-			rows = append(rows, u.taskRows(p)...)
+		if i > 0 {
+			rows = append(rows, layout.Spacer{Height: 10}.Layout)
+		}
+		rows = append(rows, u.siteRow(t))
+		if u.addingTo == t {
+			rows = append(rows, u.pathField(t))
+		}
+		for _, p := range u.projects {
+			if p.site != t {
+				continue
+			}
+			rows = append(rows, u.projectRow(p))
+			if p == u.cur && !u.preferring {
+				rows = append(rows, u.taskRows(p)...)
+			}
 		}
 	}
 	l := u.lists.of("projects")
@@ -481,29 +537,8 @@ func (u *UI) sidebar(gtx C) D {
 					u.choice("sidebar/projects", "Projects", !u.activity, func() { u.activity = false }),
 					u.choice("sidebar/activity", "Activity", u.activity, func() { u.activity = true }))),
 				layout.Flexed(1, nothing),
-				layout.Rigid(func(gtx C) D {
-					return u.pressable(gtx, plus, u.typing, 6, inset(0, 7, u.strong(sizeTitle, u.p.Muted, "+")))
-				}),
 			)
 		})),
-		layout.Rigid(func(gtx C) D {
-			if !u.typing {
-				return D{}
-			}
-			return inset(4, pad, box(u.p.Bg, u.p.Accent, 6, 8, func(gtx C) D {
-				gtx.Constraints.Min.X = gtx.Constraints.Max.X
-				hint := "path to a project, then Enter"
-				if u.remote() {
-					hint = "a folder on the server, or a repository's URL, then Enter"
-				}
-				ed := material.Editor(u.th, &u.adding, hint)
-				ed.TextSize = sizeSmall
-				if u.addFail == "" {
-					return ed.Layout(gtx)
-				}
-				return column(4, ed.Layout, u.text(sizeSmall, u.p.Fail, u.addFail))(gtx)
-			}))(gtx)
-		}),
 		layout.Flexed(1, func(gtx C) D {
 			return material.List(u.th, l).Layout(gtx, len(rows), func(gtx C, i int) D {
 				return layout.Inset{Left: 6, Right: 6, Bottom: 1}.Layout(gtx, rows[i])
@@ -515,16 +550,64 @@ func (u *UI) sidebar(gtx C) D {
 	)
 }
 
-// choose asks the system for a folder to add; where it cannot, a path field
-// opens instead.
-func (u *UI) choose() {
-	if u.typing {
-		u.typing = false
+// siteRow heads a service's projects: its name, whether the window speaks
+// to it — and why not, where it does not — and a way to add a project to
+// it.
+func (u *UI) siteRow(t *site) W {
+	return func(gtx C) D {
+		plus := u.clicks.of("site/add/" + t.Name)
+		if u.clicked(gtx, plus) {
+			u.choose(t)
+		}
+		state, why := u.p.OK, ""
+		if t.client() == nil {
+			state, why = u.p.Fail, *t.why.Load()
+		}
+		head := func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(8)}.Layout(gtx,
+				layout.Rigid(dot(state, 6)),
+				layout.Flexed(1, u.oneLine(sizeSmall, u.p.Muted, strings.ToUpper(t.Name))),
+				layout.Rigid(func(gtx C) D {
+					return u.pressable(gtx, plus, u.addingTo == t, 6, inset(0, 7, u.strong(sizeBody, u.p.Muted, "+")))
+				}),
+			)
+		}
+		if why == "" {
+			return inset(4, 8, head)(gtx)
+		}
+		return inset(4, 8, column(2, head, u.text(sizeSmall, u.p.Fail, why)))(gtx)
+	}
+}
+
+// pathField is where a project's path is typed, for the service t: a
+// folder of this machine's where no folder chooser can be called, or one
+// of the server's, or a repository's URL, which the server clones.
+func (u *UI) pathField(t *site) W {
+	return inset(4, pad, box(u.p.Bg, u.p.Accent, 6, 8, func(gtx C) D {
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		hint := "path to a project, then Enter"
+		if t.remote() {
+			hint = "a folder on " + t.Name + ", or a repository's URL, then Enter"
+		}
+		ed := material.Editor(u.th, &u.adding, hint)
+		ed.TextSize = sizeSmall
+		if t.addFail == "" {
+			return ed.Layout(gtx)
+		}
+		return column(4, ed.Layout, u.text(sizeSmall, u.p.Fail, t.addFail))(gtx)
+	}))
+}
+
+// choose asks the system for a folder to add to this machine's service;
+// where it cannot, or the service is a server's, whose folders are not
+// this machine's, a path field opens instead. Asked again, it closes.
+func (u *UI) choose(t *site) {
+	if u.addingTo == t {
+		u.addingTo = nil
 		return
 	}
-	if u.remote() {
-		// The folders are the server's: there is no chooser of them here.
-		u.typing, u.addFail = true, ""
+	if t.remote() {
+		u.addingTo, t.addFail = t, ""
 		return
 	}
 	go func() {
@@ -543,7 +626,9 @@ type chosen struct {
 	unavailable bool
 }
 
+// addProject adds a folder of this machine's to its service's projects.
 func (u *UI) addProject(path string) {
+	here := u.local()
 	path = strings.TrimSpace(path)
 	if strings.HasPrefix(path, "~/") {
 		if h, err := os.UserHomeDir(); err == nil {
@@ -551,20 +636,23 @@ func (u *UI) addProject(path string) {
 		}
 	}
 	abs, err := filepath.Abs(path)
-	if path == "" || err != nil {
+	if here == nil || path == "" || err != nil {
 		return
 	}
 	if st, err := os.Stat(abs); err != nil || !st.IsDir() {
 		return
 	}
 	u.adding.SetText("")
-	u.typing = false
-	if i := slices.IndexFunc(u.projects, func(p *project) bool { return p.path == abs }); i >= 0 {
-		u.select_(u.projects[i])
+	u.addingTo = nil
+	if p := u.projectAt(abs); p != nil {
+		// A folder is one project's: one of a server's with the same path
+		// is not this one, and this one is not added beside it.
+		if p.site == here {
+			u.select_(p)
+		}
 		return
 	}
-	p := newProject(abs)
-	u.projects = append(u.projects, p)
+	p := u.place(newProject(here, abs))
 	u.load(p)
 	u.settings.add(abs)
 	u.select_(p)
@@ -809,8 +897,10 @@ func (u *UI) onCard(gtx C, w W) D {
 // bounds is the person's tuning as the service last said it, every field
 // set; the defaults until it has said.
 func (u *UI) bounds() tuning.Set {
-	if c := u.carriedWith.Load(); c != nil {
-		return c.Tuning.Filled()
+	if t := u.here(); t != nil {
+		if c := t.carriedWith.Load(); c != nil {
+			return c.Tuning.Filled()
+		}
 	}
 	return tuning.Set{}.Filled()
 }

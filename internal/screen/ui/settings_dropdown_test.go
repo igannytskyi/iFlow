@@ -208,7 +208,7 @@ func TestPressingAModelKeepsItAndAsksAgain(t *testing.T) {
 	u := testUI(t, nil, exampleDir(t))
 	u.preferring = true
 	draw(u)
-	u.carriedWith.Store(nil) // what the service says, asked for again only after a choice is kept
+	u.here().carriedWith.Store(nil) // what the service says, asked for again only after a choice is kept
 
 	u.clicks.of("model/open/planner").Click()
 	draw(u)
@@ -316,7 +316,7 @@ func TestTheStrongerExecutorsListBeginsWithNoneAndPickingItUnsetsIt(t *testing.T
 	u := testUI(t, nil, exampleDir(t))
 	u.preferring = true
 	draw(u)
-	u.carriedWith.Store(nil) // what the service says, asked for again only after a choice is kept
+	u.here().carriedWith.Store(nil) // what the service says, asked for again only after a choice is kept
 
 	u.clicks.of("model/open/stronger").Click()
 	draw(u)
@@ -349,7 +349,7 @@ func TestTheEffortPressIsKeptAndAsksAgain(t *testing.T) {
 	u := testUI(t, nil, exampleDir(t))
 	u.preferring = true
 	draw(u)
-	u.carriedWith.Store(nil) // what the service says, asked for again only after a choice is kept
+	u.here().carriedWith.Store(nil) // what the service says, asked for again only after a choice is kept
 
 	u.clicks.of("effort/planner/high").Click()
 	draw(u)
@@ -399,7 +399,7 @@ func TestAFailedSaveIsNotedAndTheFileKeepsItsModel(t *testing.T) {
 	u := testUI(t, nil, exampleDir(t))
 	u.preferring = true
 	draw(u)
-	u.carriedWith.Store(nil) // what the service says, asked for again only after a choice is kept
+	u.here().carriedWith.Store(nil) // what the service says, asked for again only after a choice is kept
 
 	dir := filepath.Dir(path)
 	if err := os.Chmod(dir, 0o555); err != nil {
@@ -429,10 +429,10 @@ func TestAFailedSaveIsNotedAndTheFileKeepsItsModel(t *testing.T) {
 	u.clicks.of(pick).Click()
 	draw(u)
 
-	if u.modelsNote.Load() == nil {
+	if u.here().modelsNote.Load() == nil {
 		t.Error("CR-067-11: a failed save left no reason in the panel's failure note")
 	}
-	if u.carriedWith.Load() != nil {
+	if u.here().carriedWith.Load() != nil {
 		t.Errorf("CR-067-11: a failed save asked the service what the next task is carried with")
 	}
 	if got := dropdownLoad(t).Roles.Planner; got != kept {
@@ -445,7 +445,7 @@ func TestAFailedSaveIsNotedAndTheFileKeepsItsModel(t *testing.T) {
 // waited for, since it asks beside the window.
 func askedAgain(u *UI) bool {
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
-		if u.carriedWith.Load() != nil {
+		if u.here().carriedWith.Load() != nil {
 			return true
 		}
 	}

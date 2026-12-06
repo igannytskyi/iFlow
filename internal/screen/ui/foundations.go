@@ -18,14 +18,13 @@ type estateFacts struct {
 	err string
 }
 
-// readEstate asks the service what the estate model says of the project
-// at root.
-func (u *UI) readEstate(root string) *estateFacts {
-	svc, err := u.service()
+// readEstate asks the project's service what the estate model says of it.
+func (u *UI) readEstate(p *project) *estateFacts {
+	svc, err := p.site.service()
 	if err != nil {
 		return &estateFacts{err: err.Error()}
 	}
-	f, err := svc.EstateFacts(u.ctx, root)
+	f, err := svc.EstateFacts(u.ctx, p.path)
 	if err != nil {
 		return &estateFacts{err: err.Error()}
 	}

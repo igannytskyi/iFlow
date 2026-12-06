@@ -15,6 +15,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/screen/home"
 	"github.com/igannytskyi/iflow/internal/service"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // projectElsewhere is a copy of the greeting example, as a project of a
@@ -66,9 +67,9 @@ func TestAWindowShowsTheProjectsOfAServiceElsewhere(t *testing.T) {
 	}()
 	copies := t.TempDir()
 	s := &settings{Widths: map[string]float32{}, path: filepath.Join(t.TempDir(), "desk.json")}
-	u := newUI(ctx, Options{Model: m, Parallel: 2, Copies: copies, Connect: func(changed func(string)) (*service.Client, error) {
+	u := newUI(ctx, Options{Model: m, Parallel: 2, Services: []Service{{Name: "iflow.example.dev", Copies: copies, Connect: func(changed func(string)) (*service.Client, error) {
 		return service.Dial(ctx, socket, "a test", changed)
-	}}, s)
+	}}}}, s)
 	u.post = func(context.Context, string, string, string) error { return nil }
 
 	if u.cur == nil || u.cur.path != first || u.cur.kept == nil {
@@ -88,7 +89,7 @@ func TestAWindowShowsTheProjectsOfAServiceElsewhere(t *testing.T) {
 	}
 
 	other := projectElsewhere(t)
-	u.addRemote(other)
+	u.addRemote(u.sites[0], other)
 	waitFor(t, "the project added", func() bool {
 		u.intake()
 		return slices.ContainsFunc(u.projects, func(p *project) bool { return p.path == other })
@@ -100,4 +101,101 @@ func TestAWindowShowsTheProjectsOfAServiceElsewhere(t *testing.T) {
 	pt := newPainter(t)
 	u.select_(u.projects[0])
 	pt.paint(u, "elsewhere")
+}
+
+// serveAt runs a service at a socket of its own for the test, with cfg to
+// carry runs with and keep for the projects it keeps; it is the window's
+// to connect to, under name, its projects copied into copies where set.
+func serveAt(t *testing.T, ctx context.Context, cfg flow.Config, keep bool, name, copies string) Service {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "iflow-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "s.sock")
+	l, err := service.Listen(ctx, socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := service.Config{Maker: service.FlowMaker{Config: func() (flow.Config, string) { return cfg, "" }},
+		Gate: cfg.Gate, Estate: cfg.Estate, Person: "a test"}
+	if keep {
+		c.Projects, c.Keep, c.Forget = home.Projects, home.Add, home.Forget
+	}
+	go func() { _ = service.New(ctx, c).Serve(ctx, l) }()
+	return Service{Name: name, Copies: copies, Connect: func(changed func(string)) (*service.Client, error) {
+		return service.Dial(ctx, socket, "a test", changed)
+	}}
+}
+
+// A window speaks to this machine's service and a server's at once: each
+// project is under the service it is at, this machine's first, and a run
+// is its own service's — two services number their runs alike, and each
+// run reaches its own project.
+func TestAWindowShowsTheProjectsOfEachServiceItSpeaksTo(t *testing.T) {
+	config := t.TempDir()
+	t.Setenv("HOME", config)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(config, ".config"))
+	far := projectElsewhere(t)
+	if err := home.Add(far); err != nil {
+		t.Fatal(err)
+	}
+	near := projectElsewhere(t)
+
+	m, err := method.Load(iflow.Texts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	carry := func() flow.Config {
+		est := estate.NewLocal()
+		return flow.Config{Model: cannedModel{}, Executor: cannedExecutor{}, Estate: est, Gate: gate.New(est), Person: "a test"}
+	}
+	here := serveAt(t, ctx, carry(), false, "this Mac", "")
+	there := serveAt(t, ctx, carry(), true, "iflow.example.dev", t.TempDir())
+	s := &settings{Widths: map[string]float32{}, path: filepath.Join(t.TempDir(), "desk.json")}
+	u := newUI(ctx, Options{Model: m, Parallel: 2, Projects: []string{near}, Services: []Service{here, there}}, s)
+	u.post = func(context.Context, string, string, string) error { return nil }
+
+	if len(u.projects) != 2 {
+		t.Fatalf("the window shows %d projects, want this machine's and the server's", len(u.projects))
+	}
+	if p := u.projects[0]; p.path != near || p.site != u.sites[0] || p.kept != nil {
+		t.Errorf("the first project is %s at %s, want this machine's %s, read from its disk", p.path, p.site.Name, near)
+	}
+	if p := u.projects[1]; p.path != far || p.site != u.sites[1] || p.kept == nil {
+		t.Errorf("the second project is %s at %s, want the server's %s, read from its copy", p.path, p.site.Name, far)
+	}
+
+	// Each service's first run is run-1.
+	for _, p := range u.projects {
+		if _, err := p.site.client().Start(ctx, protocol.StartParams{Project: p.path, Statement: "make it possible to shout"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitFor(t, "each run found", func() bool {
+		draw(u)
+		return u.projects[0].run != nil && u.projects[1].run != nil
+	})
+	u.runsMu.Lock()
+	for _, p := range u.projects {
+		if u.runOf[runRef{p.site, "run-1"}] != p {
+			t.Errorf("%s's run-1 is not held as %s's", p.site.Name, p.path)
+		}
+	}
+	u.runsMu.Unlock()
+
+	pt := newPainter(t)
+	u.select_(u.projects[0])
+	pt.paint(u, "services")
+
+	// The runs end before their projects' folders are removed.
+	for _, p := range u.projects {
+		p.run.Stop()
+	}
+	waitFor(t, "each run stopped", func() bool {
+		return !u.projects[0].running() && !u.projects[1].running()
+	})
 }

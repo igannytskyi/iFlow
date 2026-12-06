@@ -30,27 +30,40 @@ func (app *App) Desk(ctx context.Context, projects []string) int {
 			examples = append(examples, filepath.Join(gate.Home(), "examples", e.Name()))
 		}
 	}
-	addr := protocol.Address()
 	o := ui.Options{Model: model, Parallel: runtime.GOMAXPROCS(0),
 		Projects: projects, Examples: examples,
-		// The window is a screen of the service like any other: its runs go
-		// on when it closes, and a terminal sees them as it does.
-		Connect: func(changed func(string)) (*service.Client, error) {
-			return service.Connect(ctx, app.bounds().Service, addr, "iflow desk", changed)
-		}}
-	if protocol.Remote(addr) {
-		// The service is on a server, its projects there: the window keeps
-		// a copy of their changes, one folder for each server.
+		// The window is a screen of each service like any other: its runs
+		// go on when it closes, and a terminal sees them as it does.
+		Services: []ui.Service{app.deskService(ctx, thisMachine(), protocol.Socket(), "")}}
+	if r, err := protocol.LoadRemote(); err == nil && r.Address != "" {
+		// A server's too: its projects are there, and the window keeps a
+		// copy of their changes, one folder for each server.
 		cache, err := os.UserCacheDir()
 		if err != nil {
 			return app.fatal(err)
 		}
-		o.Copies = filepath.Join(cache, "iflow", "copies", protocol.Host(addr))
-		o.Projects, o.Examples = nil, nil
+		host := protocol.Host(r.Address)
+		o.Services = append(o.Services, app.deskService(ctx, host, r.Address, filepath.Join(cache, "iflow", "copies", host)))
 	}
 	err = ui.Run(ctx, o)
 	if err != nil {
 		return app.fatal(err)
 	}
 	return OK
+}
+
+// deskService is the service at addr as the window speaks to it, under
+// name; copies is where it keeps the copies of a server's projects.
+func (app *App) deskService(ctx context.Context, name, addr, copies string) ui.Service {
+	return ui.Service{Name: name, Copies: copies, Connect: func(changed func(string)) (*service.Client, error) {
+		return service.Connect(ctx, app.bounds().Service, addr, "iflow desk", changed)
+	}}
+}
+
+// thisMachine is what the window calls the service on this machine.
+func thisMachine() string {
+	if runtime.GOOS == "darwin" {
+		return "this Mac"
+	}
+	return "this machine"
 }

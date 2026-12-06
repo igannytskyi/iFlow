@@ -22,7 +22,7 @@ func TestARouteChosenIsSavedAndApplied(t *testing.T) {
 	}
 	u := testUI(t, nil)
 	for _, r := range []string{llm.Fastest, models.ByOpenRouter, llm.Cheapest} {
-		u.carriedWith.Store(nil)
+		u.here().carriedWith.Store(nil)
 		u.setRoute(r)
 		b, err := os.ReadFile(path)
 		if err != nil {

@@ -57,23 +57,25 @@ func (r *remoteRun) do(call func() error) {
 	}
 }
 
-// begin starts a run in the service by call, and gives it to p.
-func (u *UI) begin(p *project, area int, call func(ctx context.Context) (string, error)) error {
-	if u.client == nil {
-		return errNoService(u.serviceErr)
-	}
-	id, err := call(u.ctx)
+// begin starts a run in the service of p by call, and gives it to p.
+func (u *UI) begin(p *project, area int, call func(ctx context.Context, svc *service.Client) (string, error)) error {
+	svc, err := p.site.service()
 	if err != nil {
 		return err
 	}
-	u.attach(p, id)
+	id, err := call(u.ctx, svc)
+	if err != nil {
+		return err
+	}
+	u.attach(p, svc, id)
 	p.area = area
 	return nil
 }
 
-// attach gives p the service's run id, on view as its task.
-func (u *UI) attach(p *project, id string) {
-	p.run = &remoteRun{ctx: u.ctx, client: u.client, id: id, failed: func(err error) {
+// attach gives p the run id its service carries, through svc, on view as
+// its task.
+func (u *UI) attach(p *project, svc *service.Client, id string) {
+	p.run = &remoteRun{ctx: u.ctx, client: svc, id: id, failed: func(err error) {
 		p.failed.Store(new(err.Error()))
 		u.invalidate()
 	}}
@@ -81,9 +83,9 @@ func (u *UI) attach(p *project, id string) {
 	p.failed.Store(nil)
 	u.runsMu.Lock()
 	if u.runOf == nil {
-		u.runOf = map[string]*project{}
+		u.runOf = map[runRef]*project{}
 	}
-	u.runOf[id] = p
+	u.runOf[runRef{p.site, id}] = p
 	u.runsMu.Unlock()
 }
 
@@ -95,14 +97,14 @@ type carried struct {
 	name string
 }
 
-// overhear asks the service, now and every few seconds, for the runs it
+// overhear asks the service t, now and every few seconds, for the runs it
 // carries, and watches each the window does not hold yet; intake gives it
-// a project. A window shows every run the service carries, not only those
-// it started. When the service ends — a new build replaced it — the window
+// a project. A window shows every run a service carries, not only those it
+// started. When the service ends — a new build replaced it — the window
 // connects to the one after it, which carries the runs on.
-func (u *UI) overhear(c *service.Client, connect func(func(string)) (*service.Client, error)) {
+func (u *UI) overhear(t *site, c *service.Client) {
 	for {
-		u.listRuns(c)
+		u.listRuns(t, c)
 		select {
 		case <-u.ctx.Done():
 			return
@@ -113,13 +115,13 @@ func (u *UI) overhear(c *service.Client, connect func(func(string)) (*service.Cl
 					return
 				case <-time.After(u.bounds().Screen.Redial.D()):
 				}
-				if next, err := connect(u.moved); err == nil {
+				if next, err := t.Connect(func(run string) { u.moved(t, run) }); err == nil {
 					c = next
 					break
 				}
 			}
 			select {
-			case u.redialed <- c:
+			case t.redialed <- c:
 				u.invalidate()
 			case <-u.ctx.Done():
 				return
@@ -129,30 +131,34 @@ func (u *UI) overhear(c *service.Client, connect func(func(string)) (*service.Cl
 	}
 }
 
-// takeRedialed takes, on the frame's goroutine, a connection made anew:
+// takeRedialed takes, on the frame's goroutine, each connection made anew:
 // the runs held through the old one that had not finished are let go, and
 // the service after it, which carries them on, is asked for them again.
 func (u *UI) takeRedialed() {
-	var c *service.Client
-	select {
-	case c = <-u.redialed:
-	default:
-		return
-	}
-	u.client, u.serviceErr = c, ""
-	u.svc.Store(c)
-	u.askChoice()
-	u.runsMu.Lock()
-	for id, p := range u.runOf {
-		if p.run != nil && !p.run.View().Finished {
-			p.run = nil
+	for _, t := range u.sites {
+		var c *service.Client
+		select {
+		case c = <-t.redialed:
+		default:
+			continue
 		}
-		delete(u.runOf, id)
+		t.connected(c)
+		u.askChoice(t)
+		u.runsMu.Lock()
+		for r, p := range u.runOf {
+			if r.s != t {
+				continue
+			}
+			if p.run != nil && !p.run.View().Finished {
+				p.run = nil
+			}
+			delete(u.runOf, r)
+		}
+		u.runsMu.Unlock()
 	}
-	u.runsMu.Unlock()
 }
 
-func (u *UI) listRuns(c *service.Client) {
+func (u *UI) listRuns(t *site, c *service.Client) {
 	runs, err := c.Runs(u.ctx)
 	if err != nil {
 		return
@@ -160,7 +166,7 @@ func (u *UI) listRuns(c *service.Client) {
 	var found []carried
 	for _, r := range runs {
 		u.runsMu.Lock()
-		_, held := u.runOf[r.Run]
+		_, held := u.runOf[runRef{t, r.Run}]
 		u.runsMu.Unlock()
 		if held || r.Finished || r.Project == "" {
 			continue
@@ -181,65 +187,74 @@ func (u *UI) listRuns(c *service.Client) {
 		}
 	}
 	select {
-	case u.found <- found: // taken by the next frame; until then, nothing new is asked
+	case t.found <- found: // taken by the next frame; until then, nothing new is asked
 		u.invalidate()
 	case <-u.ctx.Done():
 	}
 }
 
-// takeCarried gives each run found its project — one the window has, or
-// one of its own for the run alone, not kept among the person's — on the
-// frame's goroutine. A project already on a run of its own keeps it.
+// takeCarried gives each run found its project — one the window has at
+// the run's service, or one of its own for the run alone, not kept among
+// the person's — on the frame's goroutine. A project already on a run of
+// its own keeps it.
 func (u *UI) takeCarried() {
-	var found []carried
-	select {
-	case found = <-u.found:
-	default:
-		return
-	}
-	for _, c := range found {
-		i := slices.IndexFunc(u.projects, func(p *project) bool { return p.path == c.run.Project })
-		var p *project
-		if i >= 0 {
-			p = u.projects[i]
-		} else {
-			p = newProject(c.run.Project)
-			p.name, p.visiting = c.name, true
-			u.projects = append(u.projects, p)
-			u.load(p)
-		}
-		if p.run != nil && !p.run.View().Finished {
+	for _, t := range u.sites {
+		var found []carried
+		select {
+		case found = <-t.found:
+		default:
 			continue
 		}
-		// A project the person has open on a task of its own stays on it:
-		// the run is there for them to choose.
-		was, item := p.selected, p.item
-		u.attach(p, c.run.Run)
-		if i >= 0 && was != "" {
-			p.selected, p.item = was, item
-		} else {
-			p.area = current(p.run.View(), 0)
+		svc := t.client()
+		if svc == nil {
+			continue
+		}
+		for _, c := range found {
+			p := u.projectAt(c.run.Project)
+			had := p != nil
+			if had && p.site != t {
+				continue // a folder of another service's: not this run's project
+			}
+			if !had {
+				p = u.place(newProject(t, c.run.Project))
+				p.name, p.visiting = c.name, true
+				u.load(p)
+			}
+			if p.run != nil && !p.run.View().Finished {
+				continue
+			}
+			// A project the person has open on a task of its own stays on it:
+			// the run is there for them to choose.
+			was, item := p.selected, p.item
+			u.attach(p, svc, c.run.Run)
+			if had && was != "" {
+				p.selected, p.item = was, item
+			} else {
+				p.area = current(p.run.View(), 0)
+			}
 		}
 	}
 }
 
-// moved is told, on the client's goroutine, that a run moved: the window is
-// drawn again, a run that ended has its project read again, for what it
-// wrote last, and the person is told by the system what a run waits for
-// them for, or how it ended, when the window is not the one they look at.
-func (u *UI) moved(run string) {
+// moved is told, on the client's goroutine, that a run of the service t
+// moved: the window is drawn again, a run that ended has its project read
+// again, for what it wrote last, and the person is told by the system what
+// a run waits for them for, or how it ended, when the window is not the
+// one they look at.
+func (u *UI) moved(t *site, run string) {
+	ref := runRef{t, run}
 	u.runsMu.Lock()
-	p := u.runOf[run]
+	p := u.runOf[ref]
 	u.runsMu.Unlock()
-	if u.client != nil {
-		if s, ok := u.client.Run(run); ok {
+	if c := t.client(); c != nil {
+		if s, ok := c.Run(run); ok {
 			if p != nil && s.Finished {
 				p.stale.Store(true)
 			}
 			// Told once each, looked at or not: what the window showed the
 			// person is not told them again when they look away.
-			if news := u.told.News(run, s); news != "" && !u.focused.Load() {
-				go func() { _ = u.post(u.ctx, "iflow — "+news, s.Statement, run) }()
+			if news := u.told.News(ref.String(), s); news != "" && !u.focused.Load() {
+				go func() { _ = u.post(u.ctx, "iflow — "+news, s.Statement, ref.String()) }()
 			}
 		}
 	}
@@ -260,39 +275,21 @@ func errNoService(why string) error {
 	return errors.New("the service that carries runs could not be reached (" + why + "), so nothing can be carried from here")
 }
 
-// service is the client the window asks of the service, or why there is
-// none.
-func (u *UI) service() (*service.Client, error) {
-	if u.client == nil {
-		return nil, errNoService(u.serviceErr)
-	}
-	return u.client, nil
-}
-
-// check is what the gate finds in the change in dir, as the service says.
-func (u *UI) check(ctx context.Context, dir string) (protocol.Report, error) {
-	svc, err := u.service()
-	if err != nil {
-		return protocol.Report{}, err
-	}
-	return svc.Check(ctx, dir)
-}
-
-// askChoice asks the service, beside the window, what a run started now
+// askChoice asks the service t, beside the window, what a run started now
 // would be carried with.
-func (u *UI) askChoice() {
-	svc, err := u.service()
+func (u *UI) askChoice(t *site) {
+	svc, err := t.service()
 	if err != nil {
-		u.modelsNote.Store(new(err.Error()))
+		t.modelsNote.Store(new(err.Error()))
 		return
 	}
 	go func() {
 		ch, err := svc.Choice(u.ctx)
 		if err != nil {
-			u.modelsNote.Store(new(err.Error()))
+			t.modelsNote.Store(new(err.Error()))
 		} else {
-			u.carriedWith.Store(&ch)
-			u.modelsNote.Store(nil)
+			t.carriedWith.Store(&ch)
+			t.modelsNote.Store(nil)
 		}
 		u.invalidate()
 	}()

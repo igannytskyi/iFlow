@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"errors"
 	"path/filepath"
 	"time"
 
@@ -153,10 +152,11 @@ func (u *UI) specEditor(p *project, c *workspace.Change, path string) W {
 func (u *UI) noSpec(p *project, s shown) W {
 	return func(gtx C) D {
 		write := u.clicks.of("spec/describe/" + s.c.Change.Dir)
-		if u.clicked(gtx, write) && u.client != nil && !p.describing.Load() {
+		svc := p.site.client()
+		if u.clicked(gtx, write) && svc != nil && !p.describing.Load() {
 			p.describing.Store(true)
 			p.describeErr.Store(nil)
-			svc, dir := u.client, s.c.Change.Dir
+			dir := s.c.Change.Dir
 			go func() {
 				if err := svc.Describe(u.ctx, dir); err != nil {
 					p.describeErr.Store(new(err.Error()))
@@ -175,7 +175,7 @@ func (u *UI) noSpec(p *project, s shown) W {
 		switch {
 		case p.describing.Load():
 			parts = append(parts, u.text(sizeSmall, u.p.Accent, "writing the specification from what was asked, its record and the code as it stands…"))
-		case u.client == nil:
+		case svc == nil:
 		default:
 			parts = append(parts, u.button(write, "Write the full specification", true),
 				u.text(sizeSmall, u.p.Faint, "An author is handed what was asked, its record and the code its scope holds now, and describes the change as it was meant and built; it is recorded as written after the fact."))
@@ -193,8 +193,9 @@ func (u *UI) editChange(p *project, c *workspace.Change, text string) error {
 	if p.kept == nil {
 		return artifact.EditChange(c.Change.Dir, c.Name(), text, time.Now())
 	}
-	if u.client == nil {
-		return errors.New(u.serviceErr)
+	svc, err := p.site.service()
+	if err != nil {
+		return err
 	}
-	return u.client.EditChange(u.ctx, c.Change.Dir, text)
+	return svc.EditChange(u.ctx, c.Change.Dir, text)
 }

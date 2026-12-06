@@ -119,10 +119,11 @@ func (u *UI) modelFacts() []W {
 		u.choice("route/fastest", "Fastest", route == llm.Fastest, func() { u.setRoute(llm.Fastest) }),
 		u.choice("route/openrouter", "OpenRouter decides", route == models.ByOpenRouter, func() { u.setRoute(models.ByOpenRouter) }))))
 	note := ""
-	if n := u.modelsNote.Load(); n != nil {
+	here := u.here()
+	if n := here.modelsNote.Load(); n != nil {
 		note = *n
 	}
-	if c := u.carriedWith.Load(); c != nil {
+	if c := here.carriedWith.Load(); c != nil {
 		out = append(out, u.text(sizeSmall, u.p.Muted, fmt.Sprintf("A change may spend at most %s, all its models together; criteria are accepted by %s.", money(c.BudgetUSD), c.Person)))
 		if note == "" {
 			note = c.Problems
@@ -142,10 +143,10 @@ func (u *UI) modelFacts() []W {
 // makes the next task's configuration from it, what it makes of it.
 func (u *UI) applyModels(m models.Config) {
 	if err := m.Save(); err != nil {
-		u.modelsNote.Store(new(err.Error()))
+		u.here().modelsNote.Store(new(err.Error()))
 		return
 	}
-	u.askChoice()
+	u.askChoice(u.here())
 }
 
 func (u *UI) projectSettings() []W {
@@ -176,12 +177,12 @@ func (u *UI) projectSettings() []W {
 }
 
 func (u *UI) forget(p *project) {
-	if p.kept != nil && u.client != nil {
-		// The project is the service's: it forgets it, and the folder stays.
-		svc, path := u.client, p.path
+	if svc := p.site.client(); p.site.remote() && svc != nil {
+		// The project is the server's: it forgets it, and the folder stays.
+		path := p.path
 		go func() { _ = svc.ForgetProject(u.ctx, path) }()
 	}
-	u.projects = slices.DeleteFunc(u.projects, func(q *project) bool { return q == p })
+	u.unplace(p)
 	u.settings.Projects = slices.DeleteFunc(u.settings.Projects, func(s string) bool { return s == p.path })
 	if u.cur == p {
 		u.cur = nil
@@ -199,7 +200,7 @@ func (u *UI) forget(p *project) {
 func (u *UI) setRoute(r string) {
 	m, err := models.Load()
 	if err != nil {
-		u.modelsNote.Store(new(err.Error()))
+		u.here().modelsNote.Store(new(err.Error()))
 		return
 	}
 	m.SetRoute(r)

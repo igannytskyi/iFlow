@@ -98,7 +98,7 @@ func (u *UI) resolveForm(p *project, c *workspace.Change, ref string) W {
 				switch p.resolveMode {
 				case resolveSettle:
 					var svc *service.Client
-					if svc, err = u.service(); err == nil {
+					if svc, err = p.site.service(); err == nil {
 						err = svc.Settle(u.ctx, c.Change.Dir, ref, text)
 					}
 					p.stale.Store(true)
@@ -138,8 +138,8 @@ func (u *UI) reopen(p *project, c *workspace.Change, from int, notes, ref string
 	if p.running() {
 		return errBusy
 	}
-	return u.begin(p, from, func(ctx context.Context) (string, error) {
-		return u.client.Reopen(ctx, protocol.ReopenParams{Dir: c.Change.Dir, From: from, Notes: notes, Settles: settlesOf(ref)})
+	return u.begin(p, from, func(ctx context.Context, svc *service.Client) (string, error) {
+		return svc.Reopen(ctx, protocol.ReopenParams{Dir: c.Change.Dir, From: from, Notes: notes, Settles: settlesOf(ref)})
 	})
 }
 
@@ -157,7 +157,7 @@ func (u *UI) resume(p *project, c *workspace.Change) error {
 	if p.running() {
 		return errBusy
 	}
-	return u.begin(p, p.area, func(ctx context.Context) (string, error) {
-		return u.client.Resume(ctx, protocol.ResumeParams{Dir: c.Change.Dir})
+	return u.begin(p, p.area, func(ctx context.Context, svc *service.Client) (string, error) {
+		return svc.Resume(ctx, protocol.ResumeParams{Dir: c.Change.Dir})
 	})
 }
