@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -139,8 +138,11 @@ type Meta struct {
 // Load reads a change folder. A folder that does not exist is an error; a
 // folder holding none of the stages is a change with nothing in it, which the
 // gate says.
-func Load(dir string) (*Change, error) {
-	st, err := os.Stat(dir)
+func Load(dir string) (*Change, error) { return LoadFrom(Disk, dir) }
+
+// LoadFrom reads a change folder from f.
+func LoadFrom(f Files, dir string) (*Change, error) {
+	st, err := f.Stat(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -148,19 +150,21 @@ func Load(dir string) (*Change, error) {
 		return nil, &fs.PathError{Op: "load", Path: dir, Err: errors.New("not a directory")}
 	}
 	c := &Change{Dir: filepath.Clean(dir)}
-	abs, err := filepath.Abs(dir)
-	if err != nil {
-		return nil, err
-	}
-	if real, err := filepath.EvalSymlinks(abs); err == nil {
-		abs = real
+	abs := c.Dir
+	if f == Disk {
+		if abs, err = filepath.Abs(dir); err != nil {
+			return nil, err
+		}
+		if real, err := filepath.EvalSymlinks(abs); err == nil {
+			abs = real
+		}
 	}
 	c.Root = filepath.Dir(filepath.Dir(abs))
 	for _, s := range Stages {
-		b, err := os.ReadFile(filepath.Join(dir, string(s)+".md"))
+		b, err := f.ReadFile(filepath.Join(dir, string(s)+".md"))
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
-			if _, err := os.Stat(JSONFile(dir, s)); err != nil {
+			if _, err := f.Stat(JSONFile(dir, s)); err != nil {
 				continue // the stage is not there, in either form
 			}
 		case err != nil:
@@ -168,23 +172,23 @@ func Load(dir string) (*Change, error) {
 		case s == Specification:
 			c.SpecDigest = Digest(b) // of the Markdown, until the change is in the model
 		}
-		if err := c.loadMeta(s, b); err != nil {
+		if err := c.loadMeta(f, s, b); err != nil {
 			return nil, err
 		}
 	}
-	if b, err := os.ReadFile(JSONFile(dir, Specification)); err == nil {
+	if b, err := f.ReadFile(JSONFile(dir, Specification)); err == nil {
 		c.SpecDigest = Digest(b)
 	}
-	if b, err := os.ReadFile(filepath.Join(dir, LegacyDir, string(Specification)+".md")); err == nil {
+	if b, err := f.ReadFile(filepath.Join(dir, LegacyDir, string(Specification)+".md")); err == nil {
 		c.LegacySpecDigest = Digest(b)
 	}
-	if _, err := os.Stat(filepath.Join(dir, RecordFile)); err == nil {
-		rec, err := ReadRecord(dir)
+	if _, err := f.Stat(filepath.Join(dir, RecordFile)); err == nil {
+		rec, err := ReadRecordFrom(f, dir)
 		if err != nil {
 			return nil, err
 		}
 		c.Meta.Record = rec
-	} else if b, err := os.ReadFile(filepath.Join(dir, "record.md")); err == nil {
+	} else if b, err := f.ReadFile(filepath.Join(dir, "record.md")); err == nil {
 		var problems []string
 		c.Meta.Record, problems = DecodeRecord(string(b))
 		c.Meta.Problems = append(c.Meta.Problems, problems...)
@@ -194,10 +198,10 @@ func Load(dir string) (*Change, error) {
 
 // loadMeta reads one stage into the model: its JSON where it has one, its
 // Markdown where it has not been migrated.
-func (c *Change) loadMeta(s Stage, md []byte) error {
+func (c *Change) loadMeta(f Files, s Stage, md []byte) error {
 	name := c.Name()
 	read := func(d any, decoded func() (any, []string)) error {
-		ok, err := LoadJSON(c.Dir, s, d)
+		ok, err := LoadJSONFrom(f, c.Dir, s, d)
 		if err != nil || ok {
 			return err
 		}

@@ -35,19 +35,22 @@ const DecisionsFile = "decisions.md"
 
 // Folders lists the change folders under each root: a root that is itself a
 // change is taken as one, a directory of changes as many.
-func Folders(roots ...string) []string {
+func Folders(roots ...string) []string { return FoldersIn(Disk, roots...) }
+
+// FoldersIn lists the change folders under each root, in f.
+func FoldersIn(f Files, roots ...string) []string {
 	var out []string
 	for _, root := range roots {
-		if _, err := os.Stat(filepath.Join(root, string(Intent)+".md")); err == nil {
+		if _, err := f.Stat(filepath.Join(root, string(Intent)+".md")); err == nil {
 			out = append(out, root)
 			continue
 		}
-		entries, err := os.ReadDir(root)
+		entries, err := f.ReadDir(root)
 		if err != nil {
 			continue
 		}
 		for _, e := range entries {
-			if _, err := os.Stat(filepath.Join(root, e.Name(), string(Intent)+".md")); e.IsDir() && err == nil {
+			if _, err := f.Stat(filepath.Join(root, e.Name(), string(Intent)+".md")); e.IsDir() && err == nil {
 				out = append(out, filepath.Join(root, e.Name()))
 			}
 		}

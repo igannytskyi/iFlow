@@ -351,9 +351,14 @@ type Workspace struct {
 // Open reads every change under the roots. Reading is cheap and immediate;
 // the gate is asked separately, by Check, because it may not be.
 func Open(model *method.Model, roots ...string) (*Workspace, error) {
+	return OpenFrom(artifact.Disk, model, roots...)
+}
+
+// OpenFrom reads the changes under roots from f.
+func OpenFrom(f artifact.Files, model *method.Model, roots ...string) (*Workspace, error) {
 	ws := &Workspace{Model: model}
-	for _, dir := range artifact.Folders(roots...) {
-		c, err := artifact.Load(dir)
+	for _, dir := range artifact.FoldersIn(f, roots...) {
+		c, err := artifact.LoadFrom(f, dir)
 		if err != nil {
 			return nil, err
 		}

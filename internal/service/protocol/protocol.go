@@ -19,7 +19,7 @@ import (
 // Version is the version of the protocol this side speaks. A service
 // answers initialize and shutdown in every version, whatever the screen's,
 // so that a screen newer than the service can always replace it.
-const Version = 9
+const Version = 10
 
 // The methods a screen calls.
 const (
@@ -50,6 +50,14 @@ const (
 	Ask        = "chat.ask"         // AskParams → nothing; ChatChanged follows for who watches
 	Listen     = "chat.watch"       // ChatRef → nothing; ChatChanged follows
 	Shutdown   = "service.shutdown" // ShutdownParams → ShutdownResult; the service then ends
+
+	// What a screen elsewhere reads of a project, which it keeps a copy of.
+	Files      = "project.files"  // FilesParams → ProjectFiles: its changes' files, unless as they were
+	Read       = "project.read"   // ReadParams → []FileData
+	Add        = "project.add"    // AddParams → Project: a folder on the service's machine, or a repository cloned there
+	Forget     = "project.forget" // ProjectRef → nothing: no longer among the person's projects; its folder stays
+	ChangeDiff = "change.diff"    // ChangeRef → []FileDiff: what the change did, whole
+	Edit       = "change.edit"    // EditParams → nothing: the change described, edited by its person before acceptance
 )
 
 // ChatChanged is what the service sends a screen watching a conversation,
@@ -597,4 +605,55 @@ type FileDiff struct {
 	Removed    int    `json:"removed"`
 	New        bool   `json:"new,omitempty"`
 	Unrecorded bool   `json:"unrecorded,omitempty"`
+}
+
+// FilesParams asks for a project's changes' files, unless they stand as
+// they did when Known was answered.
+type FilesParams struct {
+	Project string `json:"project"`
+	Known   string `json:"known,omitempty"`
+}
+
+// ProjectFiles is every file under a project's changes folder as it stands,
+// and the changes a run carries now. Where they stand as Known said, it is
+// Unchanged, and nothing else is told.
+type ProjectFiles struct {
+	Signature string      `json:"signature"`
+	Unchanged bool        `json:"unchanged,omitempty"`
+	Files     []FileStamp `json:"files,omitempty"`
+	Running   []string    `json:"running,omitempty"` // the change folders carried now, where the service is
+}
+
+// FileStamp is a file under a project's changes folder: its path under it,
+// with forward slashes, its size and when it last changed.
+type FileStamp struct {
+	Path     string    `json:"path"`
+	Size     int64     `json:"size"`
+	Modified time.Time `json:"modified"`
+}
+
+// ReadParams asks for files under a project's changes folder, by their
+// paths under it.
+type ReadParams struct {
+	Project string   `json:"project"`
+	Paths   []string `json:"paths"`
+}
+
+// FileData is a file's content, by its path under the changes folder.
+type FileData struct {
+	Path string `json:"path"`
+	Data []byte `json:"data"`
+}
+
+// AddParams is a project to carry runs on: a folder on the service's
+// machine, or a repository's URL, cloned into the service's projects.
+type AddParams struct {
+	Path string `json:"path,omitempty"`
+	URL  string `json:"url,omitempty"`
+}
+
+// EditParams is the change described, as its person wrote it.
+type EditParams struct {
+	Dir  string `json:"dir"`
+	Text string `json:"text"`
 }

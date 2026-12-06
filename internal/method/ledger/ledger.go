@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -36,12 +35,15 @@ type Ledger struct {
 }
 
 // Read builds the ledger from the changes under root/changes.
-func Read(root string) (*Ledger, error) {
+func Read(root string) (*Ledger, error) { return ReadFrom(artifact.Disk, root) }
+
+// ReadFrom builds the ledger from the changes under root/changes, in f.
+func ReadFrom(f artifact.Files, root string) (*Ledger, error) {
 	type raised struct{ standing, ground string }
 	owedBy := map[string]raised{}
 	l := &Ledger{Settled: map[string]string{}}
 	var order []string
-	entries, err := os.ReadDir(filepath.Join(root, "changes"))
+	entries, err := f.ReadDir(filepath.Join(root, "changes"))
 	if err != nil {
 		return nil, err
 	}
@@ -50,12 +52,12 @@ func Read(root string) (*Ledger, error) {
 			continue
 		}
 		dir := filepath.Join(root, "changes", e.Name())
-		if _, err := os.Stat(filepath.Join(dir, string(artifact.Assurance)+".md")); errors.Is(err, fs.ErrNotExist) {
-			if _, err := os.Stat(artifact.JSONFile(dir, artifact.Assurance)); errors.Is(err, fs.ErrNotExist) {
+		if _, err := f.Stat(filepath.Join(dir, string(artifact.Assurance)+".md")); errors.Is(err, fs.ErrNotExist) {
+			if _, err := f.Stat(artifact.JSONFile(dir, artifact.Assurance)); errors.Is(err, fs.ErrNotExist) {
 				continue // nothing raised or settled here
 			}
 		}
-		c, err := artifact.Load(dir)
+		c, err := artifact.LoadFrom(f, dir)
 		if err != nil {
 			return nil, err
 		}

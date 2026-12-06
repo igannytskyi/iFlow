@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
@@ -26,7 +27,7 @@ func AboutTask(dir string, bounds tuning.Chat) string {
 		b.add("Unit "+strings.TrimSuffix(filepath.Base(u), ".md"), read(u), l.Unit)
 	}
 	b.add("Its record (record.md), newest last", tailRunes(read(filepath.Join(dir, "record.md")), l.Record), l.Record)
-	cands, _ := filepath.Glob(filepath.Join(dir, "candidates", "*", "trace.jsonl"))
+	cands, _ := filepath.Glob(filepath.Join(dir, artifact.CandidatesDir, "*", "trace.jsonl"))
 	sort.Strings(cands)
 	for _, c := range cands {
 		b.add("How "+filepath.Base(filepath.Dir(c))+" ended (last steps of its trace)", tailLines(read(c), l.TraceLines), l.Trace)

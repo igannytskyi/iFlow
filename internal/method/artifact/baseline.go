@@ -11,6 +11,10 @@ import (
 // <path>.before, or <path>.absent where it did not exist.
 const BaselineDir = "baseline"
 
+// CandidatesDir is where a change keeps what each unit's executor made: a
+// folder a candidate, its files and its agent's trace in it.
+const CandidatesDir = "candidates"
+
 // BaselineOf is where the prior state of rel is kept in the change in dir,
 // as a path under the change's folder, without its ending: the file's whole
 // path, so that two files of one name in two folders are kept apart.
