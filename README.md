@@ -70,6 +70,7 @@ mise run server:keys      # once: opens the pages that make a DigitalOcean and a
                           # each in the keychain (iflow.digitalocean, iflow.cloudflare)
 mise run server:create    # the droplet (its price asked first), its first boot, the DNS record; then server:setup
 mise run deploy           # this checkout's commit, pushed, built there; the service restarted, its runs carried on
+mise run server:mail-lock # once: SPF, DKIM and DMARC records saying the domain sends no mail, so none is forged
 mise run server:log       # what the service and Caddy said
 mise run server:destroy   # the droplet and the record, once its name is typed
 ```
