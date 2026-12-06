@@ -2,7 +2,7 @@
 #MISE tools={doctl="latest", jq="latest"}
 # A person pastes the tokens: the task has the terminal itself.
 #MISE raw=true
-#MISE description="Put the DigitalOcean and Cloudflare tokens in the keychain, once: the page that makes each is opened, the token pasted where nothing shows it"
+#MISE description="Put the DigitalOcean and Cloudflare tokens in the keychain, once: each pasted where nothing shows it, and checked"
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 # shellcheck source=deploy/lib.sh
@@ -24,8 +24,8 @@ keep() {
 		fi
 		echo
 		echo "$how"
-		echo "the page opens; make the token, copy it, and paste it here, then Enter (nothing shows)."
-		open "$page"
+		echo "made on $page"
+		echo "paste it here, then Enter (nothing shows)."
 		local token
 		IFS= read -rs -p "token: " token </dev/tty
 		echo
