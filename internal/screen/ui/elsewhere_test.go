@@ -88,8 +88,27 @@ func TestAWindowShowsTheProjectsOfAServiceElsewhere(t *testing.T) {
 		t.Errorf("the copy is not kept where the window was told: %v", err)
 	}
 
+	// The + opens the menu, which asks the service for the repositories
+	// its token reaches: this one holds none, and says so.
+	u.choose(u.sites[0])
+	if u.addingTo != u.sites[0] || u.addMode != addMenu {
+		t.Fatalf("the + opened %v, mode %d", u.addingTo, u.addMode)
+	}
+	waitFor(t, "the service's answer about its repositories", func() bool {
+		u.takeRepos()
+		r := u.sites[0].repoList
+		return r != nil && !u.sites[0].asking
+	})
+	if r := u.sites[0].repoList; !strings.Contains(r.err, "no GitHub token") {
+		t.Errorf("a service with no token answered %+v", r)
+	}
+	u.choose(u.sites[0])
+	if u.addingTo != nil {
+		t.Error("the + again did not close the menu")
+	}
+
 	other := projectElsewhere(t)
-	u.addRemote(u.sites[0], other)
+	u.addBy(u.sites[0], protocol.AddParams{Path: other})
 	waitFor(t, "the project added", func() bool {
 		u.intake()
 		return slices.ContainsFunc(u.projects, func(p *project) bool { return p.path == other })

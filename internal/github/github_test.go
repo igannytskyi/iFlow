@@ -83,6 +83,12 @@ func fixture(t *testing.T) (c *Client, bare, repo string, asked *[]map[string]st
 		switch r.Method + " " + r.URL.Path {
 		case "GET /user":
 			w.Write([]byte(`{"id": 7, "login": "ada"}`))
+		case "GET /user/repos":
+			if r.URL.Query().Get("page") == "1" {
+				w.Write([]byte(`[{"full_name": "acme/tool", "clone_url": "https://github.com/acme/tool.git", "private": true}]`))
+				return
+			}
+			w.Write([]byte(`[]`))
 		case "POST /repos/acme/tool/pulls":
 			var a map[string]string
 			_ = json.NewDecoder(r.Body).Decode(&a)
@@ -197,5 +203,18 @@ func TestAnSSHAddressIsReachedOverHTTPS(t *testing.T) {
 		if got := strings.TrimSpace(string(out)); got != "https://github.com/acme/tool.git" {
 			t.Errorf("%s is reached at %s", remote, got)
 		}
+	}
+}
+
+// The repositories the token reaches are listed, with where each is cloned
+// from.
+func TestTheRepositoriesTheTokenReachesAreListed(t *testing.T) {
+	c, _, _, _ := fixture(t)
+	got, err := c.Repositories(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Name != "acme/tool" || got[0].URL != "https://github.com/acme/tool.git" || !got[0].Private {
+		t.Errorf("listed %+v", got)
 	}
 }

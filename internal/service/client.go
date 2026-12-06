@@ -336,6 +336,13 @@ func (c *Client) AddProject(ctx context.Context, p protocol.AddParams) (protocol
 	return out, err
 }
 
+// Repositories is what the service's GitHub token reaches.
+func (c *Client) Repositories(ctx context.Context) ([]protocol.Repository, error) {
+	var out []protocol.Repository
+	err := c.conn.Call(ctx, protocol.Repos, nil, &out)
+	return out, err
+}
+
 // ForgetProject takes a project from the person's; its folder stays.
 func (c *Client) ForgetProject(ctx context.Context, project string) error {
 	return c.conn.Call(ctx, protocol.Forget, protocol.ProjectRef{Project: project}, nil)

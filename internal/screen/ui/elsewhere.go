@@ -2,10 +2,7 @@ package ui
 
 import (
 	"context"
-	"strings"
 	"time"
-
-	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // A service on another machine — a server — carries the runs of projects
@@ -46,53 +43,36 @@ type added struct {
 	err  error
 }
 
-// addRemote asks the server's service t to add what the person typed — a
-// folder on its machine, or a repository's URL, which it clones — beside
-// the window.
-func (u *UI) addRemote(t *site, text string) {
-	text = strings.TrimSpace(text)
-	svc := t.client()
-	if text == "" || svc == nil {
-		return
-	}
-	params := protocol.AddParams{Path: text}
-	if strings.Contains(text, "://") || strings.HasPrefix(text, "git@") {
-		params = protocol.AddParams{URL: text}
-	}
-	t.addFail = ""
-	go func() {
-		ctx, cancel := context.WithTimeout(u.ctx, u.bounds().Service.Filled().Start.D()+time.Minute)
-		defer cancel()
-		p, err := svc.AddProject(ctx, params)
-		t.added <- added{path: p.Path, err: err}
-		u.invalidate()
-	}()
-}
-
 // takeAdded opens each project a server's service added, or says why it
 // did not.
 func (u *UI) takeAdded() {
 	for _, t := range u.sites {
 		select {
 		case a := <-t.added:
+			t.cloning = ""
 			if a.err != nil {
 				t.addFail = a.err.Error()
 				continue
 			}
+			// What is added now, the list says next it is opened.
+			t.repoList = nil
 			if p := u.projectAt(a.path); p != nil {
 				if p.site != t {
 					t.addFail = a.path + " is a project of " + p.site.Name + "'s already"
 					continue
 				}
-				u.adding.SetText("")
-				u.addingTo, t.addFail = nil, ""
+				u.closeAdding()
+				t.addFail = ""
 				u.select_(p)
 				continue
 			}
-			u.adding.SetText("")
-			u.addingTo, t.addFail = nil, ""
+			u.closeAdding()
+			t.addFail = ""
 			p := u.place(newProject(t, a.path))
 			u.load(p)
+			if !t.remote() {
+				u.settings.add(a.path)
+			}
 			u.select_(p)
 		default:
 		}

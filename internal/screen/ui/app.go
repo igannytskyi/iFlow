@@ -74,11 +74,14 @@ type UI struct {
 	// focused when the frame is drawn, as a command asked.
 	focusTask bool
 
-	adding widget.Editor // a project's path, typed when no folder chooser can be called
-	// addingTo is the service the path field adds a project to, nil while
-	// the field is not shown; focusPath asks the frame to give the field
-	// the keyboard, as it opens.
+	adding widget.Editor // a project's folder or a repository's URL, typed
+	// repoQuery is what a server's repositories are found by, in the menu.
+	repoQuery widget.Editor
+	// addingTo is the service whose + has its menu or field open, nil while
+	// neither is; addMode which of them; focusPath asks the frame to give
+	// what opened the keyboard.
 	addingTo  *site
+	addMode   addMode
 	focusPath bool
 	chosen    chan chosen // what the system's folder chooser answered
 	tabs      []tab       // the tasks open, in the order they were opened
@@ -115,6 +118,7 @@ func newUI(ctx context.Context, o Options, s *settings) *UI {
 		clicks: clicks{}, lists: lists{}, splits: map[string]*split{}}
 	u.docs = newDocs(routed{&u.routes})
 	u.adding.SingleLine, u.adding.Submit = true, true
+	u.repoQuery.SingleLine = true
 	u.post = func(ctx context.Context, title, body, _ string) error {
 		ctx, cancel := context.WithTimeout(ctx, u.bounds().Screen.Notice.D())
 		defer cancel()
@@ -363,8 +367,7 @@ func (u *UI) shortcut(e key.Event) bool {
 			return true
 		}
 		if u.addingTo != nil {
-			u.addingTo = nil
-			u.adding.SetText("")
+			u.closeAdding()
 			return true
 		}
 		if u.cur == nil {
@@ -475,26 +478,14 @@ func (u *UI) sidebar(gtx C) D {
 	select {
 	case c := <-u.chosen:
 		if c.unavailable {
-			u.addingTo, u.focusPath = u.local(), true
+			u.addingTo, u.addMode, u.focusPath = u.local(), addFolder, true
 		} else {
 			u.addProject(c.path)
 		}
 	default:
 	}
-	for {
-		e, ok := u.adding.Update(gtx)
-		if !ok {
-			break
-		}
-		if s, ok := e.(widget.SubmitEvent); ok && u.addingTo != nil {
-			u.acted = true
-			if u.addingTo.remote() {
-				u.addRemote(u.addingTo, s.Text)
-			} else {
-				u.addProject(s.Text)
-			}
-		}
-	}
+	u.submits(gtx, &u.adding)
+	u.takeRepos()
 	prefs := u.clicks.of("settings")
 	if u.clicked(gtx, prefs) {
 		u.preferring = !u.preferring
@@ -519,7 +510,7 @@ func (u *UI) sidebar(gtx C) D {
 		}
 		rows = append(rows, u.siteRow(t))
 		if u.addingTo == t {
-			rows = append(rows, u.pathField(t))
+			rows = append(rows, u.addPanel(t))
 		}
 		for _, p := range u.projects {
 			if p.site != t {
@@ -586,9 +577,9 @@ func (u *UI) siteRow(t *site) W {
 	}
 }
 
-// pathField is where a project's path is typed, for the service t: a
-// folder of this machine's where no folder chooser can be called, or one
-// of the server's, or a repository's URL, which the server clones.
+// pathField is where a repository's URL is typed, which the service t
+// clones, or a folder of its machine's: one of the server's, or of this
+// machine's where no folder chooser can be called.
 func (u *UI) pathField(t *site) W {
 	return inset(4, pad, func(gtx C) D {
 		if u.focusPath {
@@ -596,8 +587,11 @@ func (u *UI) pathField(t *site) W {
 			gtx.Execute(key.FocusCmd{Tag: &u.adding})
 		}
 		hint := "a project's folder"
-		if t.remote() {
-			hint = "a folder there, or a repository's URL"
+		switch {
+		case u.addMode == addURL:
+			hint = "a repository's URL: https://… or git@…"
+		case t.remote():
+			hint = "a folder on the server"
 		}
 		field := box(u.p.Bg, u.p.Accent, 6, 8, func(gtx C) D {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
@@ -605,33 +599,12 @@ func (u *UI) pathField(t *site) W {
 			ed.TextSize = sizeSmall
 			return ed.Layout(gtx)
 		})
-		parts := []W{field, inset(0, 2, u.text(sizeSmall, u.p.Faint, "Enter adds it · Esc or + again closes"))}
+		parts := []W{field, inset(0, 2, u.text(sizeSmall, u.p.Faint, "Enter adds it · Esc closes"))}
 		if t.addFail != "" {
 			parts = append(parts, u.text(sizeSmall, u.p.Fail, t.addFail))
 		}
 		return column(4, parts...)(gtx)
 	})
-}
-
-// choose asks the system for a folder to add to this machine's service;
-// where it cannot, or the service is a server's, whose folders are not
-// this machine's, a path field opens instead. Asked again, it closes.
-func (u *UI) choose(t *site) {
-	if u.addingTo == t {
-		u.addingTo = nil
-		return
-	}
-	if t.remote() {
-		u.addingTo, t.addFail, u.focusPath = t, "", true
-		return
-	}
-	go func() {
-		path, err := pickFolder(u.ctx, "Choose the folder of a project")
-		if err != nil || path != "" {
-			u.chosen <- chosen{path: path, unavailable: err != nil}
-			u.invalidate()
-		}
-	}()
 }
 
 // chosen is what the folder chooser answered: a folder, or that there is no
@@ -657,8 +630,7 @@ func (u *UI) addProject(path string) {
 	if st, err := os.Stat(abs); err != nil || !st.IsDir() {
 		return
 	}
-	u.adding.SetText("")
-	u.addingTo = nil
+	u.closeAdding()
 	if p := u.projectAt(abs); p != nil {
 		// A folder is one project's: one of a server's with the same path
 		// is not this one, and this one is not added beside it.
