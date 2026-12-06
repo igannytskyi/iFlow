@@ -205,7 +205,10 @@ func (r *Run) offer(ctx context.Context, doc meta.Landing, commit string) {
 		return
 	}
 	note := "offered for review as " + o.URL
-	if o.Stacked {
+	switch {
+	case o.First:
+		note = "pushed as the first of " + o.URL + ": origin held no such branch yet, so there was nothing to review it against"
+	case o.Stacked:
 		note += ", on what landed before it and is not merged yet: it could not be laid on origin's branch alone"
 	}
 	_ = r.record("landing", r.id("SPEC"), note)

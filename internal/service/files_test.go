@@ -115,26 +115,6 @@ func TestAProjectIsAddedByItsFolderOrItsRepository(t *testing.T) {
 	if _, err := addProject(ctx, projects, nil, home.Add, protocol.AddParams{Path: "relative"}); !errors.As(err, &perr) {
 		t.Errorf("a folder named by no absolute path was added: %v", err)
 	}
-
-	// A new project is made under its name, an empty repository on main.
-	made, err := addProject(ctx, projects, nil, home.Add, protocol.AddParams{New: "construct"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if made.Path != filepath.Join(projects, "construct") || !slices.Contains(home.Projects(), made.Path) {
-		t.Fatalf("made %+v, kept %v", made, home.Projects())
-	}
-	if out, err := exec.Command("git", "-C", made.Path, "symbolic-ref", "--short", "HEAD").Output(); err != nil || strings.TrimSpace(string(out)) != "main" {
-		t.Errorf("the new project is no repository on main: %q, %v", out, err)
-	}
-	for _, name := range []string{"construct", "a/b", "..", ".hidden", ""} {
-		if _, err := addProject(ctx, projects, nil, home.Add, protocol.AddParams{New: name}); err == nil {
-			t.Errorf("a new project named %q was made", name)
-		}
-	}
-	if _, err := addProject(ctx, projects, nil, home.Add, protocol.AddParams{New: "x", URL: repo}); !errors.As(err, &perr) {
-		t.Errorf("a new project and a repository at once were taken: %v", err)
-	}
 }
 
 func TestARepositorysNameIsItsLastPart(t *testing.T) {

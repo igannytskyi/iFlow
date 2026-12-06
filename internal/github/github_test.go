@@ -218,3 +218,41 @@ func TestTheRepositoriesTheTokenReachesAreListed(t *testing.T) {
 		t.Errorf("listed %+v", got)
 	}
 }
+
+// A repository just made on GitHub holds no branch: there is nothing to
+// bring the checkout up to, and the first landing becomes its branch.
+func TestAnEmptyOriginTakesTheFirstLandingAsItsBranch(t *testing.T) {
+	c, _, _, asked := fixture(t)
+	bare, repo := t.TempDir(), t.TempDir()
+	git(t, bare, "init", "--quiet", "--bare", "--initial-branch=main")
+	git(t, repo, "init", "--quiet", "--initial-branch=main")
+	const origin = "https://github.com/acme/new.git"
+	git(t, repo, "remote", "add", "origin", origin)
+	git(t, repo, "config", "url."+bare+".insteadOf", origin)
+	ctx := context.Background()
+
+	if moved, err := c.Sync(ctx, repo); err != nil || moved {
+		t.Fatalf("an empty origin: moved %v, %v", moved, err)
+	}
+	write(t, repo, "a.txt", "one\n")
+	commit, err := c.Commit(ctx, repo, "first", "why", []string{"a.txt"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o, err := c.Offer(ctx, Change{Repo: repo, Commit: commit, Branch: "iflow/a", Title: "first", Body: "why"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !o.First || o.URL != "https://github.com/acme/new/tree/main" {
+		t.Fatalf("offered %+v", o)
+	}
+	if got := git(t, bare, "rev-parse", "main"); got != commit {
+		t.Fatalf("origin's main is %s, not the commit %s", got, commit)
+	}
+	if len(*asked) != 0 {
+		t.Fatalf("a pull request was asked for: %v", *asked)
+	}
+	if moved, err := c.Sync(ctx, repo); err != nil || moved {
+		t.Fatalf("after the first landing: moved %v, %v", moved, err)
+	}
+}
