@@ -39,6 +39,10 @@ type Task struct {
 	// seconds where the whole check takes minutes — and while it fails it
 	// is what the check says; Check runs only once it passes.
 	First []string
+	// CheckTime, where given, bounds one run of Check in place of the
+	// bounds' CheckTime: the whole suite of an estate takes longer than a
+	// build or the change's own tests.
+	CheckTime time.Duration
 	// Judge, where given, decides whether the check's outcome is acceptable
 	// in place of its exit status, and says why not: tests written before
 	// their code fail to build, and only some of those failures are theirs.

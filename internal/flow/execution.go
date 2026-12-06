@@ -340,6 +340,7 @@ func (r *Run) byAgent(ctx context.Context, i int, ws string, on []onto, scope []
 		// afterwards, by failing against the estate as it stands.
 	case i == len(r.units)-1:
 		task.Check = resolve(ws, prof.suite) // the last unit completes the change
+		task.CheckTime = r.cfg.Bounds.Agent.Filled().SuiteTime.D()
 		// The change's own tests run first: seconds, where the whole suite
 		// takes minutes, and most of what fails fails there.
 		if names := r.newTestNames(prof); len(names) > 0 {

@@ -154,6 +154,11 @@ func (r *Run) byTests() []string {
 
 func (r *Run) plan(ctx context.Context) error {
 	r.set(2, Working)
+	if prof, _ := detect(r.repo); prof.probe != nil {
+		if why := r.environment(ctx, prof); why != "" {
+			return r.fail(2, "the estate's tools cannot be run where the framework runs them — the environment's to mend, not a model's: %s", why)
+		}
+	}
 	var all []string
 	for i := range r.spec.Criteria {
 		all = append(all, r.id("CR", i+1))
@@ -360,6 +365,15 @@ func (r *Run) planned(ctx context.Context, byTests []string, feedback string, fr
 			return nil, nil, "the specification's scope is too narrow for the change", nil
 		}
 		units, problem := r.unitsOf(p)
+		r.mu.Lock()
+		fault := r.envFault
+		r.envFault = nil
+		r.mu.Unlock()
+		if fault != nil {
+			// No planner can mend what a tool could not do: it is not sent
+			// back, and the change stops saying whose it is.
+			return nil, nil, fault.Error(), nil
+		}
 		if problem == "" {
 			problem = r.breaches(units)
 		}
@@ -421,6 +435,9 @@ func (r *Run) derived() drafting {
 		Objective: strings.TrimSpace(d.Statement + " " + d.Document.Summary), Tasks: tasks,
 		Constraints: points{"touch only " + strings.Join(d.Scope, ", ")}, EdgeCases: d.Document.EdgeCases, DoneWhen: crit}
 	units, problem := r.unitsOf(planDraft{Units: tickets{t}})
+	r.mu.Lock()
+	r.envFault = nil // said in problem, which stops the change: nothing is sent back here
+	r.mu.Unlock()
 	if problem != "" {
 		return drafting{planner: "the short route's one unit could not be derived: " + problem}
 	}

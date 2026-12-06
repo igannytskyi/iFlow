@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/igannytskyi/iflow/internal/agent/harness"
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/github"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
@@ -77,7 +78,7 @@ func (r *Run) land(ctx context.Context) error {
 	}
 	var entered []string
 	for i, u := range r.units {
-		files, err := copyInto(r.cands[u.id], r.repo)
+		files, err := harness.Overlay(r.cands[u.id], r.repo)
 		if err != nil {
 			return r.fail(6, "%s could not be entered: %v", u.id, err)
 		}
@@ -217,27 +218,4 @@ func (r *Run) offer(ctx context.Context, doc meta.Landing, commit string) error 
 	_ = r.record("landing", r.id("SPEC"), note)
 	r.say(6, r.id("SPEC"), "%s", note)
 	return nil
-}
-
-// copyInto copies every file under from into to, and answers with the
-// files it copied, relative to both, with forward slashes.
-func copyInto(from, to string) ([]string, error) {
-	var copied []string
-	err := filepath.WalkDir(from, func(p string, d os.DirEntry, err error) error {
-		if err != nil || d.IsDir() || d.Name() == "CHANGES" {
-			return err
-		}
-		rel, _ := filepath.Rel(from, p)
-		copied = append(copied, filepath.ToSlash(rel))
-		b, err := os.ReadFile(p)
-		if err != nil {
-			return err
-		}
-		dst := filepath.Join(to, rel)
-		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-			return err
-		}
-		return os.WriteFile(dst, b, 0o644)
-	})
-	return copied, err
 }

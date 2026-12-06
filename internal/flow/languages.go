@@ -74,13 +74,17 @@ type language struct {
 	// file of it, the first installed taken: each the command that starts
 	// it speaking on its standard streams.
 	servers [][]string
+	// probe asks the language's own tool its version: run where the
+	// framework and the agents run the estate's commands, it says whether
+	// the tool runs there at all, before anything is spent on a model.
+	probe []string
 }
 
 // languages is every language the framework knows, in the order an
 // estate's marks are tried.
 var languages = []language{
 	{
-		name: "go test", marks: []string{"go.mod"}, exts: []string{".go"},
+		name: "go test", probe: []string{"go", "version"}, marks: []string{"go.mod"}, exts: []string{".go"},
 		suite: []string{"go", "test", "-count=1", "./..."},
 		only: func(n []string) []string {
 			return []string{"go", "test", "-count=1", "-run", "^(" + strings.Join(n, "|") + ")$", "./..."}
@@ -99,7 +103,7 @@ var languages = []language{
 		noneRan: regexp.MustCompile(`\[no tests to run\]|\[no test files\]`),
 	},
 	{
-		name: "pytest", marks: []string{"pyproject.toml", "pytest.ini", "setup.py"}, exts: []string{".py"},
+		name: "pytest", probe: []string{"python3", "--version"}, marks: []string{"pyproject.toml", "pytest.ini", "setup.py"}, exts: []string{".py"},
 		declare: map[string]declarer{".py": pyDeclare},
 		suite:   []string{"python3", "-m", "pytest", "-q"},
 		only: func(n []string) []string {
@@ -120,7 +124,7 @@ var languages = []language{
 		noneRan: regexp.MustCompile(`(?m)^Ran 0 tests|no tests ran`),
 	},
 	{
-		name: "node --test", marks: []string{"package.json"}, exts: []string{".js", ".cjs", ".mjs", ".ts", ".tsx", ".jsx"},
+		name: "node --test", probe: []string{"node", "--version"}, marks: []string{"package.json"}, exts: []string{".js", ".cjs", ".mjs", ".ts", ".tsx", ".jsx"},
 		declare: map[string]declarer{".js": jsDeclare, ".cjs": jsDeclare, ".mjs": jsDeclare},
 		suite:   []string{"node", "--test"},
 		only: func(n []string) []string {
@@ -151,13 +155,13 @@ var languages = []language{
 		noneRan: regexp.MustCompile(`(?m)^\S*\s*tests 0\s*$`),
 	},
 	{
-		name: "cargo test", marks: []string{"Cargo.toml"}, exts: []string{".rs"},
+		name: "cargo test", probe: []string{"cargo", "--version"}, marks: []string{"Cargo.toml"}, exts: []string{".rs"},
 		suite:   []string{"cargo", "test"},
 		servers: [][]string{{"rust-analyzer"}},
 		noneRan: regexp.MustCompile(`(?m)^running 0 tests`),
 	},
 	{
-		name: "gradle test", marks: []string{"build.gradle", "build.gradle.kts", "pom.xml"}, exts: []string{".java", ".kt", ".kts"},
+		name: "gradle test", probe: []string{"gradle", "--version"}, marks: []string{"build.gradle", "build.gradle.kts", "pom.xml"}, exts: []string{".java", ".kt", ".kts"},
 		noneRan: regexp.MustCompile(`No tests found`),
 	},
 }
