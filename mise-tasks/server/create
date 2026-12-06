@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+#MISE tools={doctl="latest", jq="latest"}
+#MISE description="Make the server: the droplet (paid: asked first), its first boot, and the DNS record of IFLOW_DOMAIN; then set it up"
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+# shellcheck source=deploy/lib.sh
+source deploy/lib.sh
+digitalocean
+
+IP=$(server_ip)
+if [ -n "$IP" ]; then
+	echo "the droplet $IFLOW_DROPLET is there already, at $IP"
+else
+	# This machine's key for the server, made once, and given to DigitalOcean.
+	if [ ! -f "$SSH_KEY" ]; then
+		ssh-keygen -q -t ed25519 -N "" -C "iflow@$(hostname -s)" -f "$SSH_KEY"
+	fi
+	fp=$(ssh-keygen -E md5 -lf "$SSH_KEY.pub" | awk '{ sub(/^MD5:/, "", $2); print $2 }')
+	if ! doctl compute ssh-key list --format FingerPrint --no-header | grep -qx "$fp"; then
+		doctl compute ssh-key import "iflow-$(hostname -s)" --public-key-file "$SSH_KEY.pub" >/dev/null
+	fi
+
+	price=$(doctl compute size list --format Slug,PriceMonthly --no-header | awk -v s="$IFLOW_SIZE" '$1 == s { print $2 }')
+	echo "a droplet $IFLOW_DROPLET: $IFLOW_SIZE in $IFLOW_REGION, $IFLOW_IMAGE — \$${price:-?} a month, billed by the hour until it is destroyed (mise run server:destroy)"
+	read -r -p "make it? [y/N] " yes
+	if [ "$yes" != y ] && [ "$yes" != Y ]; then
+		echo "nothing made"
+		exit 1
+	fi
+
+	IP=$(doctl compute droplet create "$IFLOW_DROPLET" --image "$IFLOW_IMAGE" --size "$IFLOW_SIZE" \
+		--region "$IFLOW_REGION" --ssh-keys "$fp" --tag-names iflow --enable-monitoring \
+		--user-data-file deploy/cloud-init.yaml --wait --format PublicIPv4 --no-header)
+	echo "the droplet is up at $IP"
+fi
+
+# The DNS record: DNS only, not through Cloudflare's proxy — the service's
+# TLS is Caddy's, with a certificate of its own.
+zone=$(cloudflare GET "/zones?name=$IFLOW_ZONE" | jq -r '.result[0].id // empty')
+if [ -z "$zone" ]; then
+	echo "Cloudflare has no zone $IFLOW_ZONE this token sees" >&2
+	exit 1
+fi
+record=$(jq -nc --arg n "$IFLOW_DOMAIN" --arg ip "$IP" '{type: "A", name: $n, content: $ip, ttl: 60, proxied: false}')
+id=$(cloudflare GET "/zones/$zone/dns_records?type=A&name=$IFLOW_DOMAIN" | jq -r '.result[0].id // empty')
+if [ -n "$id" ]; then
+	cloudflare PUT "/zones/$zone/dns_records/$id" "$record" >/dev/null
+else
+	cloudflare POST "/zones/$zone/dns_records" "$record" >/dev/null
+fi
+echo "$IFLOW_DOMAIN → $IP"
+
+exec "$(dirname "$0")/setup"

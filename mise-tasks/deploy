@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+#MISE tools={doctl="latest", jq="latest"}
+#MISE description="Put this checkout's commit, pushed, on the server: built there, the service restarted with its runs carried on"
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# shellcheck source=deploy/lib.sh
+source deploy/lib.sh
+digitalocean
+
+IP=$(server_ip)
+if [ -z "$IP" ]; then
+	echo "there is no droplet $IFLOW_DROPLET: mise run server:create" >&2
+	exit 1
+fi
+commit=$(pushed)
+echo "building $commit on $IFLOW_DOMAIN"
+build_there "$commit"
+install_units
+"$(dirname "$0")/build"
+./bin/iflow remote status

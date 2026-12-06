@@ -27,3 +27,7 @@ docs/backlog.md
 
 # The programs built from it, beside it: go build -o bin/ ./cmd/...
 /bin/
+
+# This person's own settings for mise: the server's domain, region and size
+# (mise run server:create). Never a secret: those are in the keychain.
+mise.local.toml

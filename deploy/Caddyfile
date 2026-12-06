@@ -1,0 +1,12 @@
+# Caddy holds the certificate of DOMAIN — gets it from Let's Encrypt and
+# renews it — speaks TLS 1.3 with the post-quantum hybrid key exchange
+# (X25519MLKEM768, Go's default), and passes the protocol's WebSocket to the
+# service on 127.0.0.1. Nothing else is answered.
+DOMAIN {
+	handle /rpc {
+		reverse_proxy 127.0.0.1:7433
+	}
+	handle {
+		respond 404
+	}
+}

@@ -1,0 +1,26 @@
+# The iFlow service on a server: it carries the runs of every screen, its
+# own on 127.0.0.1 behind Caddy, which holds the certificate. Stopped, it
+# keeps its runs, and the next one carries them on.
+[Unit]
+Description=iFlow service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=iflow
+Group=iflow
+WorkingDirectory=/home/iflow
+Environment=IFLOW_LISTEN=127.0.0.1:7433
+Environment=IFLOW_TOKEN_FILE=/etc/iflow/token
+# The providers' keys, written by mise run server:setup from the Mac's
+# keychain: root's, readable by iflow alone.
+EnvironmentFile=/etc/iflow/keys.env
+# The tools a project's mise.toml pins, for the commands its runs carry.
+Environment=PATH=/home/iflow/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin
+ExecStart=/home/iflow/iflow/bin/iflow service run
+Restart=on-failure
+# A stop waits a minute at most for the runs to end, kept.
+TimeoutStopSec=90
+
+[Install]
+WantedBy=multi-user.target

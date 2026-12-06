@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+#MISE tools={doctl="latest", jq="latest"}
+#MISE description="Destroy the server — the droplet, with its projects and runs, and the DNS record — once its name is typed"
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+# shellcheck source=deploy/lib.sh
+source deploy/lib.sh
+digitalocean
+
+IP=$(server_ip)
+if [ -n "$IP" ]; then
+	echo "the droplet $IFLOW_DROPLET at $IP is destroyed with everything on it: its projects, their changes not pushed, its runs."
+	read -r -p "type its name to destroy it: " name
+	if [ "$name" != "$IFLOW_DROPLET" ]; then
+		echo "nothing destroyed"
+		exit 1
+	fi
+	doctl compute droplet delete -f "$IFLOW_DROPLET"
+	ssh-keygen -q -R "$IP" 2>/dev/null || true
+	echo "the droplet is destroyed"
+else
+	echo "there is no droplet $IFLOW_DROPLET"
+fi
+
+zone=$(cloudflare GET "/zones?name=$IFLOW_ZONE" | jq -r '.result[0].id // empty')
+id=""
+if [ -n "$zone" ]; then
+	id=$(cloudflare GET "/zones/$zone/dns_records?type=A&name=$IFLOW_DOMAIN" | jq -r '.result[0].id // empty')
+fi
+if [ -n "$id" ]; then
+	cloudflare DELETE "/zones/$zone/dns_records/$id" >/dev/null
+	echo "the record $IFLOW_DOMAIN is gone"
+fi
+
+if [ -x bin/iflow ]; then
+	./bin/iflow remote remove
+fi
