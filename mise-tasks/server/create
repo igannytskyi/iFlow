@@ -35,9 +35,9 @@ else
 
 	price=$(doctl compute size list --format Slug,PriceMonthly --no-header | awk -v s="$IFLOW_SIZE" '$1 == s { print $2 }')
 	echo "a droplet $IFLOW_DROPLET: $IFLOW_SIZE in $IFLOW_REGION, $IFLOW_IMAGE — \$${price:-?} a month, billed by the hour until it is destroyed (mise run server:destroy)"
-	read -r -p "make it? [y/N] " yes
+	ask "make it? [y/N] " yes
 	if [ "$yes" != y ] && [ "$yes" != Y ]; then
-		echo "nothing made"
+		echo "nothing made: the answer was \"$yes\", not y"
 		exit 1
 	fi
 

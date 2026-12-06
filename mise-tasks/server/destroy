@@ -12,7 +12,7 @@ digitalocean
 IP=$(server_ip)
 if [ -n "$IP" ]; then
 	echo "the droplet $IFLOW_DROPLET at $IP is destroyed with everything on it: its projects, their changes not pushed, its runs."
-	read -r -p "type its name to destroy it: " name
+	ask "type its name to destroy it: " name
 	if [ "$name" != "$IFLOW_DROPLET" ]; then
 		echo "nothing destroyed"
 		exit 1

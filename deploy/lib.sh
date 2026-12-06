@@ -31,6 +31,18 @@ need_secret() {
 	printf %s "$v"
 }
 
+# ask prints $1 and reads the person's answer into the variable named $2.
+# Keys pressed before the question was put are dropped first: typed while
+# a slow step ran, they would otherwise start the answer, and a "y" would
+# read as "yy".
+ask() {
+	local _
+	if [ -t 0 ]; then
+		while read -r -s -t 0.05 -n 1024 _; do :; done
+	fi
+	read -r -p "$1" "$2"
+}
+
 # digitalocean readies doctl, its token in the environment, never on a
 # command line.
 digitalocean() {
