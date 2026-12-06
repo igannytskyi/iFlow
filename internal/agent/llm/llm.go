@@ -171,9 +171,10 @@ type OpenAI struct {
 	// Price is what a million tokens cost, for a server that does not say
 	// what an answer cost; zero where it is free or says so itself.
 	Price Price
-	// MaxTokens bounds an answer, thinking included; the bounds' when
-	// zero. A server's own default is often far less, and an answer cut
-	// there ends in the middle of its JSON.
+	// MaxTokens bounds what an answer says, its thinking apart, which the
+	// bounds' ThinkTokens holds; the bounds' MaxTokens when zero. A
+	// server's own default is often far less, and an answer cut there ends
+	// in the middle of its JSON.
 	MaxTokens int
 	Client    *http.Client
 	// Bounds are how often a request is sent again, how long it is waited
@@ -323,7 +324,7 @@ func (o OpenAI) Chat(ctx context.Context, msgs []Message, tools []Tool) (Message
 }
 
 // chat sends a conversation and returns the model's turn. A turn whose
-// thinking took the whole of MaxTokens, leaving not a word of answer, is
+// thinking took the whole of its room, leaving not a word of answer, is
 // asked once more of the same model not thinking: asked the same way, it
 // would think to the same end, and every caller would wait minutes for
 // nothing. Not "low": DeepSeek through OpenRouter thinks as long at low as
@@ -406,7 +407,14 @@ func (o OpenAI) body(msgs []Message, tools []Tool, format map[string]any, stream
 	if suffix := routes[o.Route]; suffix != "" && o.openRouter() && !strings.Contains(o.Model, ":") {
 		name += suffix
 	}
-	req := map[string]any{"model": name, "messages": msgs, "max_tokens": cmp.Or(o.MaxTokens, o.Bounds.Filled().MaxTokens)}
+	// What the answer says keeps all of its room: a model that thinks is
+	// given room for its thinking besides, and held to it.
+	b := o.Bounds.Filled()
+	room, think := cmp.Or(o.MaxTokens, b.MaxTokens), 0
+	if o.Effort != NoThinking {
+		think = b.ThinkTokens
+	}
+	req := map[string]any{"model": name, "messages": msgs, "max_tokens": room + think}
 	if format != nil {
 		req["response_format"] = format
 	}
@@ -427,6 +435,7 @@ func (o OpenAI) body(msgs []Message, tools []Tool, format map[string]any, stream
 		req["usage"] = map[string]any{"include": true}
 		switch o.Effort {
 		case "":
+			req["reasoning"] = map[string]any{"max_tokens": think}
 		case NoThinking:
 			req["reasoning"] = map[string]any{"enabled": false}
 		default:

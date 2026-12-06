@@ -201,10 +201,16 @@ type Models struct {
 	// is sent again; Backoff, the longest wait between two.
 	Retries int      `json:"retries,omitempty"`
 	Backoff Duration `json:"backoff,omitzero"`
-	// Timeout bounds one request; MaxTokens, one answer, where the role
-	// does not say.
-	Timeout   Duration `json:"timeout,omitzero"`
-	MaxTokens int      `json:"max_tokens,omitempty"`
+	// Timeout bounds one request; MaxTokens, what one answer says, where
+	// the role does not say; ThinkTokens, what a reasoning model may think
+	// before it, apart. The two were one bound, and a model that thinks
+	// long thought most of it away: asked for a file of 350 lines, DeepSeek
+	// V4.1 Flash thought 25 thousand tokens of 32 and the file was cut
+	// (12-06). Thinking is held to its own share, and the answer keeps all
+	// of MaxTokens.
+	Timeout     Duration `json:"timeout,omitzero"`
+	MaxTokens   int      `json:"max_tokens,omitempty"`
+	ThinkTokens int      `json:"think_tokens,omitempty"`
 	// PricesFresh is how long the prices read from OpenRouter are trusted;
 	// PricesTime, how long they are waited for.
 	PricesFresh Duration `json:"prices_fresh,omitzero"`
@@ -222,6 +228,7 @@ func (m Models) Filled() Models {
 		Backoff:     or(m.Backoff, d.Backoff),
 		Timeout:     or(m.Timeout, d.Timeout),
 		MaxTokens:   or(m.MaxTokens, d.MaxTokens),
+		ThinkTokens: or(m.ThinkTokens, d.ThinkTokens),
 		PricesFresh: or(m.PricesFresh, d.PricesFresh),
 		PricesTime:  or(m.PricesTime, d.PricesTime),
 		KeyHeld:     or(m.KeyHeld, d.KeyHeld),
@@ -296,7 +303,7 @@ func Default() Set {
 			StopLooked: Duration(time.Second)},
 		Models: Models{
 			Retries: 5, Backoff: Duration(time.Minute),
-			Timeout: Duration(10 * time.Minute), MaxTokens: 32_000,
+			Timeout: Duration(10 * time.Minute), MaxTokens: 32_000, ThinkTokens: 32_000,
 			PricesFresh: Duration(10 * time.Minute), PricesTime: Duration(20 * time.Second),
 			KeyHeld: Duration(time.Minute),
 		},
