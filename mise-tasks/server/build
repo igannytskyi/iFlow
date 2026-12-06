@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+#MISE description="Build bin/iflow without the window (-tags nowindow), as the server runs it"
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+# The server has no screen: the window (Gio) is left out, and with it the
+# system's graphics libraries. The grammars (tree-sitter) still need cgo.
+go build -tags nowindow -o bin/ ./cmd/iflow

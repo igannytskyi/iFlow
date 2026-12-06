@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/igannytskyi/iflow/internal/screen/cli"
-	"github.com/igannytskyi/iflow/internal/screen/ui"
 )
 
 func main() {
@@ -27,7 +26,7 @@ func main() {
 		// A window needs the main thread on some platforms, so the program
 		// runs beside it and ends the process when it is done.
 		go func() { os.Exit(run(args)) }()
-		ui.Main()
+		windowMain()
 	}
 	os.Exit(run(args))
 }

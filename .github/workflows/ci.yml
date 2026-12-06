@@ -25,3 +25,24 @@ jobs:
         run: mise run test
       - name: Build
         run: mise run build
+
+  linux:
+    # The service runs on a Linux server, built without the window. Every
+    # test is run here as on the Mac — the window's too, so the system's
+    # graphics headers are put in for Gio — and then the server's build.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The window's system libraries (Gio)
+        run: >-
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends
+          gcc pkg-config libwayland-dev libx11-dev libx11-xcb-dev libxkbcommon-x11-dev
+          libgles2-mesa-dev libegl1-mesa-dev libffi-dev libxcursor-dev libvulkan-dev
+      - uses: jdx/mise-action@v2
+      - name: Format, vet, and test with the race detector
+        run: mise run test
+      - name: The server's build
+        run: mise run server:build
