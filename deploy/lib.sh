@@ -36,9 +36,13 @@ need_secret() {
 # a slow step ran, they would otherwise start the answer, and a "y" would
 # read as "yy".
 ask() {
-	local _
 	if [ -t 0 ]; then
-		while read -r -s -t 0.05 -n 1024 _; do :; done
+		local mode
+		mode=$(stty -g)
+		# Reads return at once, with what is waiting or with nothing.
+		stty -icanon min 0 time 0
+		cat >/dev/null
+		stty "$mode"
 	fi
 	read -r -p "$1" "$2"
 }
