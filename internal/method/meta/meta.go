@@ -412,6 +412,10 @@ type Landing struct {
 	// PullRequest is where what entered was offered for review, where its
 	// estate is kept on GitHub and the service holds a token for it.
 	PullRequest string `json:"pull_request,omitempty" doc:"the address of the pull request what entered was offered for review in, on the branch of the change's own"`
+	// Commit is the commit what entered was committed as, where its estate
+	// is kept on GitHub: what is offered for review, and offered again if
+	// it could not be.
+	Commit string `json:"commit,omitempty" doc:"the commit what entered was committed as, offered for review"`
 	// Notes are what the landing says in prose beside its tables.
 	Notes []Section `json:"notes,omitempty" doc:"what the document says in prose beside its tables, by heading"`
 }

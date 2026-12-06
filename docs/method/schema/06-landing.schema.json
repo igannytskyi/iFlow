@@ -3,6 +3,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
+    "commit": {
+      "description": "the commit what entered was committed as, offered for review",
+      "type": "string"
+    },
     "entries": {
       "description": "each unit entering the estate, in order",
       "items": {
