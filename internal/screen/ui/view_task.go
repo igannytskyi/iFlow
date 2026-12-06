@@ -105,7 +105,9 @@ func (u *UI) composer(p *project) W {
 			layout.Rigid(func(gtx C) D {
 				return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(10)}.Layout(gtx,
 					layout.Rigid(u.modes(p, key)),
-					layout.Flexed(1, box(u.p.Surface, u.p.Line, 8, 8, func(gtx C) D {
+					// The line written in is the ground's own, unbordered:
+					// what is read above it is what stands out.
+					layout.Flexed(1, box(u.p.Sunken, colorNRGBA{}, 8, 8, func(gtx C) D {
 						gtx.Constraints.Min.X = gtx.Constraints.Max.X
 						e := material.Editor(u.th, ed, hint)
 						e.TextSize = sizeBody

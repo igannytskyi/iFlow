@@ -630,7 +630,7 @@ func (u *UI) winBody(gtx C, p *project, s shown, ws *windows, w *window) D {
 		// run, or, while the task waits, to say what to change.
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Flexed(1, func(gtx C) D { return u.turns(gtx, p) }),
-			layout.Rigid(inset(8, 10, u.composer(p))))
+			layout.Rigid(inset(6, 8, u.composer(p))))
 	}
 	return D{}
 }
