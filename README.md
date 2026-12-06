@@ -55,6 +55,27 @@ Every other bound the work is held to is a setting too, under `"tuning"` in `mod
 }
 ```
 
+### On a server
+
+The service can run on a server, with the projects there, and the Mac's screens speaking to it. Every step is a mise task, run on the Mac; the site is named in `mise.local.toml`, which is not versioned:
+
+```toml
+[env]
+IFLOW_DOMAIN = "iflow.example.dev"   # a name in a zone on Cloudflare
+IFLOW_REGION = "fra1"                # DigitalOcean's; IFLOW_SIZE as well, s-2vcpu-4gb by default
+```
+
+```bash
+mise run server:keys      # once: opens the pages that make a DigitalOcean and a Cloudflare token, and keeps
+                          # each in the keychain (iflow.digitalocean, iflow.cloudflare)
+mise run server:create    # the droplet (its price asked first), its first boot, the DNS record; then server:setup
+mise run deploy           # this checkout's commit, pushed, built there; the service restarted, its runs carried on
+mise run server:log       # what the service and Caddy said
+mise run server:destroy   # the droplet and the record, once its name is typed
+```
+
+`server:setup` builds iFlow there (`mise run server:build`, without the window), makes the service's token, writes the providers' keys from the Mac's keychain into a file root owns and the service alone reads, installs the units, and gives the Mac the server (`iflow remote add`): every screen then speaks to it. On the server the service listens on 127.0.0.1 alone; Caddy, a process apart, holds the certificate — gets it from Let's Encrypt and renews it — speaks TLS 1.3 with the post-quantum hybrid key exchange, and passes the protocol's WebSocket on. The firewall lets in SSH and HTTPS and nothing else. A token is never an argument or a file in the repository: it goes from the keychain to where it is used on a standard input.
+
 ## Use
 
 ```bash

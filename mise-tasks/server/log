@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+#MISE tools={doctl="latest"}
+#MISE description="The last of what the server's service and Caddy said"
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+# shellcheck source=deploy/lib.sh
+source deploy/lib.sh
+digitalocean
+
+IP=$(server_ip)
+if [ -z "$IP" ]; then
+	echo "there is no droplet $IFLOW_DROPLET" >&2
+	exit 1
+fi
+on 'journalctl -u iflow -u caddy -n 60 --no-pager'

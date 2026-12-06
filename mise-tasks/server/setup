@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+#MISE tools={doctl="latest", jq="latest"}
+#MISE description="Set the server up (once, again when wanted): iFlow built there, its token, the providers' keys from the keychain, the units; then the Mac's screens speak to it"
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+# shellcheck source=deploy/lib.sh
+source deploy/lib.sh
+digitalocean
+
+IP=$(server_ip)
+if [ -z "$IP" ]; then
+	echo "there is no droplet $IFLOW_DROPLET: mise run server:create" >&2
+	exit 1
+fi
+
+echo "waiting for $IP to take SSH, and for its first boot to end"
+for _ in $(seq 60); do
+	on true 2>/dev/null && break
+	sleep 5
+done
+# Its status is not read: a warning of its own is no failure. What the
+# first boot was for is.
+on 'cloud-init status --wait >/dev/null || true'
+if ! on 'command -v caddy && command -v mise && id iflow' >/dev/null; then
+	echo "the first boot did not put Caddy, mise and the iflow user there: ssh in, and read /var/log/cloud-init-output.log" >&2
+	exit 1
+fi
+
+commit=$(pushed)
+echo "building $commit there"
+build_there "$commit"
+
+# The service's token, made there once; it leaves the server only on this
+# machine's standard input, into its keychain.
+on 'test -s /etc/iflow/token || { umask 027; openssl rand -hex 32 > /etc/iflow/token; chgrp iflow /etc/iflow/token; }'
+
+# The person's choice of models, and the keys of its providers, each from
+# the environment or the keychain, as iflow reads them here. The keys go
+# on standard input, never on a command line, into a file root writes and
+# iflow alone reads.
+models="$HOME/Library/Application Support/iflow/models.json"
+if [ -f "$models" ]; then
+	on 'install -d -o iflow -g iflow -m 0700 /home/iflow/.config/iflow &&
+		cat > /home/iflow/.config/iflow/models.json &&
+		chown iflow:iflow /home/iflow/.config/iflow/models.json &&
+		chmod 0600 /home/iflow/.config/iflow/models.json' <"$models"
+	providers=$(jq -r '.providers[] | select(.key_env != null) | [.key_env, (.keychain // "")] | @tsv' "$models")
+else
+	providers=""
+fi
+keys="" names=()
+while IFS=$'\t' read -r env item; do
+	[ -n "$env" ] || continue
+	value=${!env:-}
+	[ -n "$value" ] || [ -z "$item" ] || value=$(secret "$item")
+	if [ -n "$value" ]; then
+		keys+="$env=$value"$'\n'
+		names+=("$env")
+	fi
+done <<<"$providers"
+printf %s "$keys" |
+	on 'umask 027; cat > /etc/iflow/keys.env.new && chgrp iflow /etc/iflow/keys.env.new && mv /etc/iflow/keys.env.new /etc/iflow/keys.env'
+unset keys value
+echo "the providers' keys there: ${names[*]:-none}"
+
+install_units
+
+# This machine's screens speak to it, once Caddy has its certificate.
+"$(dirname "$0")/../build"
+echo "waiting for https://$IFLOW_DOMAIN to answer with its certificate"
+for _ in $(seq 30); do
+	if on 'cat /etc/iflow/token' | ./bin/iflow remote add "wss://$IFLOW_DOMAIN" 2>/dev/null; then
+		exit 0
+	fi
+	sleep 10
+done
+echo "wss://$IFLOW_DOMAIN did not answer: mise run server:log" >&2
+exit 1
