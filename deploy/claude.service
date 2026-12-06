@@ -1,0 +1,22 @@
+# Claude Code on the server, for the person's phone: claude remote-control
+# in a tmux session (ssh in and tmux attach -t claude to see it), started
+# again whenever it ends. Put in place by mise run server:claude.
+[Unit]
+Description=Claude Code, remote control
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=forking
+User=root
+WorkingDirectory=/root/iFlow
+Environment=HOME=/root
+# Claude itself, and the tools the checkout's mise.toml pins.
+Environment=PATH=/root/.local/bin:/root/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/tmux new-session -d -s claude -c /root/iFlow /root/.local/bin/claude remote-control --name iFlow
+ExecStop=/usr/bin/tmux kill-session -t claude
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
