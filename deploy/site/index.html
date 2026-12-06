@@ -8,23 +8,20 @@
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a0c12'/%3E%3Cpath d='M5 21c6 0 6-10 11-10s5 10 11 10' fill='none' stroke='%237fe3ff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/style.css">
-<script src="/flow.js" defer></script>
+<script src="/loom.js" defer></script>
 </head>
 <body>
 <header class="hero">
-  <canvas id="flow" aria-hidden="true"></canvas>
+  <canvas id="loom" aria-hidden="true"></canvas>
   <div class="words">
     <h1>iFlow</h1>
     <p class="lead">You say what <em>done</em> means.<br>Agents carry the change there.<br>A gate checks every step.</p>
-    <p class="hint">Click anywhere to hand it an intent.</p>
+    <p class="hint">Each change is woven: its criteria are the weft, the units of its plan the warp. Click to hand it the next intent.</p>
   </div>
   <div class="tally" aria-live="off">
     <span><b id="landed">0</b> landed</span>
-    <span><b id="held">0</b> held for you</span>
-    <span><b id="back">0</b> sent back</span>
-    <span><b id="spent">$0.00</b> spent</span>
+    <span><b id="back">0</b> sent back and woven again</span>
   </div>
-  <p class="said" id="said" aria-hidden="true"></p>
 </header>
 
 <main>

@@ -25,11 +25,11 @@ body {
   height: 100vh;
   min-height: 560px;
   overflow: hidden;
-  cursor: crosshair;
+  cursor: pointer;
   background: radial-gradient(120% 80% at 70% 50%, #0e1422 0%, var(--ink) 70%);
 }
 
-#flow { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#loom { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
 .words {
   position: absolute;
@@ -81,22 +81,7 @@ h1 {
 
 .tally b { color: var(--text); font-weight: 600; }
 .tally #landed { color: var(--ok); }
-.tally #held { color: var(--held); }
 .tally #back { color: var(--back); }
-
-.said {
-  position: absolute;
-  margin: 0;
-  font-size: 13px;
-  color: var(--text);
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-  transform: translate(14px, -50%);
-  transition: opacity .9s ease;
-}
-
-.said.on { opacity: .85; transition: opacity .15s ease; }
 
 main {
   max-width: 1080px;
@@ -173,5 +158,5 @@ footer {
 }
 
 @media (max-width: 720px) {
-  .tally { left: 20px; right: auto; top: auto; bottom: 64px; flex-wrap: wrap; gap: .4rem 1rem; }
+  .tally { left: 20px; right: auto; top: 22px; flex-wrap: wrap; gap: .4rem 1rem; }
 }
