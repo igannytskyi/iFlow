@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -11,6 +10,7 @@ import (
 	"gioui.org/unit"
 
 	"github.com/igannytskyi/iflow/internal/markdown"
+	"github.com/igannytskyi/iflow/internal/method/artifact"
 )
 
 // docs is everything the window shows from disk, read once and kept until
@@ -20,6 +20,7 @@ import (
 // project read again, a run's step, a check's answer — and only then is
 // what the next frame asks for read again.
 type docs struct {
+	from  artifact.Files // where the files are read from
 	gen   atomic.Uint64
 	files map[string]docEntry
 	globs map[string]globEntry
@@ -41,8 +42,8 @@ type memoEntry struct {
 	value any
 }
 
-func newDocs() *docs {
-	return &docs{files: map[string]docEntry{}, globs: map[string]globEntry{}, memo: map[string]memoEntry{}}
+func newDocs(f artifact.Files) *docs {
+	return &docs{from: f, files: map[string]docEntry{}, globs: map[string]globEntry{}, memo: map[string]memoEntry{}}
 }
 
 // bump says something on disk may have changed; safe from any goroutine.
@@ -55,7 +56,7 @@ func (d *docs) read(path string) []string {
 		return e.lines
 	}
 	var lines []string
-	if b, err := os.ReadFile(path); err == nil {
+	if b, err := d.from.ReadFile(path); err == nil {
 		lines = strings.Split(string(b), "\n")
 		if lines == nil {
 			lines = []string{}
@@ -74,7 +75,7 @@ func (d *docs) glob(pattern string) []string {
 	if e, ok := d.globs[pattern]; ok && e.gen == g {
 		return e.matches
 	}
-	m, _ := filepath.Glob(pattern)
+	m, _ := artifact.Glob(d.from, pattern)
 	slices.Sort(m)
 	d.globs[pattern] = globEntry{g, m}
 	return m

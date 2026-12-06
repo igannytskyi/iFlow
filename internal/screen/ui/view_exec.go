@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -118,6 +119,13 @@ func (u *UI) diffOf(p *project, c *workspace.Change, unit string) []W {
 		return []W{u.text(sizeSmall, u.p.Faint, unit+" has no candidate yet: what it changed is shown once it has one.")}
 	}
 	files := memo(u.docs, "diff|"+c.Change.Dir+"|"+cand, func() []protocol.FileDiff {
+		if u.remote() {
+			if u.client == nil {
+				return nil
+			}
+			d, _ := u.client.Diff(u.ctx, c.Change.Dir, cand)
+			return d
+		}
 		d, _ := service.CandidateDiff(c.Change.Dir, cand)
 		return d
 	})
@@ -215,6 +223,13 @@ func (u *UI) diffOfAll(p *project, c *workspace.Change) []W {
 	}
 	key := "diffall|" + c.Change.Dir + "|" + strings.Join(ids, ",") + "|" + state
 	r := memo(u.docs, key, func() changeDiffRead {
+		if u.remote() {
+			if u.client == nil {
+				return changeDiffRead{err: errors.New(u.serviceErr)}
+			}
+			f, err := u.client.ChangeDiff(u.ctx, c.Change.Dir)
+			return changeDiffRead{files: f, err: err}
+		}
 		f, err := service.ChangeDiff(c.Change.Dir)
 		return changeDiffRead{files: f, err: err}
 	})

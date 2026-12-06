@@ -12,6 +12,7 @@ import (
 
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/screen/home"
+	"github.com/igannytskyi/iflow/internal/screen/workspace"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
@@ -126,5 +127,62 @@ func TestARepositorysNameIsItsLastPart(t *testing.T) {
 	}
 	if _, err := repoName("https://github.com/"); err == nil {
 		t.Error("a URL naming no repository was taken")
+	}
+}
+
+// A screen elsewhere keeps a copy of a project's changes through the
+// service, reads from it what a screen here reads from the disk, and sees
+// what moves there.
+func TestACopyOfAProjectsChangesIsKeptThroughTheService(t *testing.T) {
+	c, _, _ := serve(t)
+	ctx := context.Background()
+	project := exampleProject(t)
+	kept := &workspace.Kept{Project: project, Within: artifact.Copy{From: "/", To: t.TempDir()}}
+	if moved, err := kept.Sync(ctx, c); err != nil || !moved {
+		t.Fatalf("the first sync moved %v: %v", moved, err)
+	}
+	here, err := workspace.Open(nil, filepath.Join(project, "changes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	there, err := workspace.OpenFrom(kept.Within, nil, filepath.Join(project, "changes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(there.Changes) != len(here.Changes) || len(here.Changes) == 0 {
+		t.Fatalf("the copy holds %d changes, the disk %d", len(there.Changes), len(here.Changes))
+	}
+	for i := range here.Changes {
+		h, c := here.Changes[i], there.Changes[i]
+		if c.Change.Dir != h.Change.Dir || len(c.Items) != len(h.Items) {
+			t.Errorf("%s is not in the copy as it is on the disk", h.Name())
+		}
+		hs, _ := os.Stat(h.Change.Dir)
+		cs, _ := kept.Within.Stat(c.Change.Dir)
+		if hs == nil || cs == nil || !cs.ModTime().Equal(hs.ModTime()) {
+			t.Errorf("%s's folder has not the time it has where it is", h.Name())
+		}
+	}
+	if moved, err := kept.Sync(ctx, c); err != nil || moved {
+		t.Fatalf("a sync with nothing moved moved %v: %v", moved, err)
+	}
+
+	// A file moved there is moved in the copy; a change gone there is gone.
+	decisions := filepath.Join(project, "changes", artifact.DecisionsFile)
+	if err := os.WriteFile(decisions, []byte("- kept\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gone := here.Changes[0].Change.Dir
+	if err := os.RemoveAll(gone); err != nil {
+		t.Fatal(err)
+	}
+	if moved, err := kept.Sync(ctx, c); err != nil || !moved {
+		t.Fatalf("the sync after a move moved %v: %v", moved, err)
+	}
+	if b, err := kept.Within.ReadFile(decisions); err != nil || string(b) != "- kept\n" {
+		t.Errorf("the copy holds %q of the decisions: %v", b, err)
+	}
+	if _, err := kept.Within.Stat(gone); err == nil {
+		t.Error("a change gone where it is is in the copy still")
 	}
 }

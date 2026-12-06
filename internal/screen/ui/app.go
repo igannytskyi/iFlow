@@ -24,6 +24,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 	"github.com/igannytskyi/iflow/internal/method"
+	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/screen/notify"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
 	"github.com/igannytskyi/iflow/internal/service"
@@ -45,6 +46,16 @@ type UI struct {
 	// serviceErr why there is none, where there is none.
 	client     *service.Client
 	serviceErr string
+	// svc is client, for what reads it beside the window.
+	svc atomic.Pointer[service.Client]
+	// files is where the window reads the projects' changes: the disk, or,
+	// where the service is on another machine, the copies kept of them
+	// (copies the folder they are kept in).
+	files  artifact.Files
+	copies string
+	// added is what the service answered when a project was added to it.
+	added   chan added
+	addFail string
 	// runOf is the project each run the window started belongs to, so that
 	// what the service tells of a run reaches its project: told from the
 	// client's goroutine, it is guarded.
@@ -113,11 +124,19 @@ type Options struct {
 	// whenever one the window watches moves; nil leaves the window able to
 	// show but not to run.
 	Connect func(changed func(run string)) (*service.Client, error)
+	// Copies, where set, is the folder the window keeps its copies of the
+	// projects' changes in: the service is on another machine, and its
+	// projects are its own, added there.
+	Copies string
 }
 
 func newUI(ctx context.Context, o Options, s *settings) *UI {
 	u := &UI{model: o.Model, settings: s, ctx: ctx, parallel: max(o.Parallel, 1),
-		clicks: clicks{}, lists: lists{}, docs: newDocs(), splits: map[string]*split{}}
+		clicks: clicks{}, lists: lists{}, splits: map[string]*split{}, files: artifact.Disk, copies: o.Copies}
+	if o.Copies != "" {
+		u.files = u.copyWithin()
+	}
+	u.docs = newDocs(u.files)
 	u.adding.SingleLine, u.adding.Submit = true, true
 	u.post = func(ctx context.Context, title, body, _ string) error {
 		ctx, cancel := context.WithTimeout(ctx, u.bounds().Screen.Notice.D())
@@ -133,6 +152,7 @@ func newUI(ctx context.Context, o Options, s *settings) *UI {
 			u.serviceErr = err.Error()
 		} else {
 			u.client, u.serviceErr = c, ""
+			u.svc.Store(c)
 		}
 	}
 	u.found, u.redialed = make(chan []carried, 1), make(chan *service.Client, 1)
@@ -140,8 +160,12 @@ func newUI(ctx context.Context, o Options, s *settings) *UI {
 		u.askChoice()
 		go u.overhear(u.client, o.Connect)
 	}
-	u.chosen = make(chan chosen, 1)
+	u.chosen, u.added = make(chan chosen, 1), make(chan added, 1)
 	u.setTheme(s.Dark)
+	if u.remote() {
+		u.openRemote(s)
+		return u
+	}
 	named := o.Projects
 	if len(named) == 0 && len(s.Projects) == 0 {
 		named = o.Examples
@@ -212,6 +236,7 @@ func (u *UI) intake() (running bool) {
 	default:
 	}
 	u.takeCarried()
+	u.takeAdded()
 	for _, p := range u.projects {
 		if p.stale.Swap(false) {
 			u.reload(p)
@@ -409,7 +434,11 @@ func (u *UI) sidebar(gtx C) D {
 		}
 		if s, ok := e.(widget.SubmitEvent); ok {
 			u.acted = true
-			u.addProject(s.Text)
+			if u.remote() {
+				u.addRemote(s.Text)
+			} else {
+				u.addProject(s.Text)
+			}
 		}
 	}
 	plus, prefs := u.clicks.of("project/add"), u.clicks.of("settings")
@@ -463,9 +492,16 @@ func (u *UI) sidebar(gtx C) D {
 			}
 			return inset(4, pad, box(u.p.Bg, u.p.Accent, 6, 8, func(gtx C) D {
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
-				ed := material.Editor(u.th, &u.adding, "path to a project, then Enter")
+				hint := "path to a project, then Enter"
+				if u.remote() {
+					hint = "a folder on the server, or a repository's URL, then Enter"
+				}
+				ed := material.Editor(u.th, &u.adding, hint)
 				ed.TextSize = sizeSmall
-				return ed.Layout(gtx)
+				if u.addFail == "" {
+					return ed.Layout(gtx)
+				}
+				return column(4, ed.Layout, u.text(sizeSmall, u.p.Fail, u.addFail))(gtx)
 			}))(gtx)
 		}),
 		layout.Flexed(1, func(gtx C) D {
@@ -484,6 +520,11 @@ func (u *UI) sidebar(gtx C) D {
 func (u *UI) choose() {
 	if u.typing {
 		u.typing = false
+		return
+	}
+	if u.remote() {
+		// The folders are the server's: there is no chooser of them here.
+		u.typing, u.addFail = true, ""
 		return
 	}
 	go func() {

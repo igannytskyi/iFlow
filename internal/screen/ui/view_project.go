@@ -87,7 +87,7 @@ func (u *UI) projectView(gtx C, p *project) D {
 	body = append(body, u.hairline, u.label("Foundations: what holds for every task, not for one"))
 	var cards []func(int) W
 	e := p.estate.Load()
-	for _, f := range memo(u.docs, "foundations|"+p.path, func() []foundation { return foundationsOf(p, e) }) {
+	for _, f := range memo(u.docs, "foundations|"+p.path, func() []foundation { return foundationsOf(u.files, p, e) }) {
 		cards = append(cards, u.openable(p, f.n, u.foundationCard(f)))
 	}
 	body = append(body, u.grid(280, 10, cards))

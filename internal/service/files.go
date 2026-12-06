@@ -59,8 +59,13 @@ func projectFiles(p protocol.FilesParams) (protocol.ProjectFiles, error) {
 			if parts := strings.Split(rel, "/"); len(parts) == 2 && slices.Contains(uncopied, parts[1]) {
 				return fs.SkipDir
 			}
-			if len(strings.Split(rel, "/")) == 1 && rel != "." && artifact.Running(at) {
-				out.Running = append(out.Running, at)
+			if len(strings.Split(rel, "/")) == 1 && rel != "." {
+				if info, err := d.Info(); err == nil {
+					out.Files = append(out.Files, protocol.FileStamp{Path: rel, Modified: info.ModTime().UTC(), Dir: true})
+				}
+				if artifact.Running(at) {
+					out.Running = append(out.Running, at)
+				}
 			}
 			return nil
 		}
@@ -76,7 +81,7 @@ func projectFiles(p protocol.FilesParams) (protocol.ProjectFiles, error) {
 	}
 	h := sha256.New()
 	for _, f := range out.Files {
-		fmt.Fprintf(h, "%s\x00%d\x00%d\n", f.Path, f.Size, f.Modified.UnixNano())
+		fmt.Fprintf(h, "%s\x00%d\x00%d\x00%t\n", f.Path, f.Size, f.Modified.UnixNano(), f.Dir)
 	}
 	for _, r := range out.Running {
 		fmt.Fprintf(h, "running\x00%s\n", r)

@@ -32,6 +32,9 @@ const (
 // about it. Each has its own run, which goes on while another is looked at.
 type project struct {
 	path, name string
+	// kept is the copy of the project's changes the window reads, where
+	// the service is on another machine; nil where they are on this one.
+	kept *workspace.Kept
 	// visiting says the project is on view only for a run the service
 	// carries in it — the bench's copy of an estate — not kept among the
 	// person's projects.
@@ -166,12 +169,12 @@ type loaded struct {
 }
 
 func (u *UI) read(p *project) *loaded {
-	ws, err := workspace.Open(u.model, filepath.Join(p.path, "changes"))
+	ws, err := workspace.OpenFrom(u.files, u.model, filepath.Join(p.path, "changes"))
 	if err != nil {
 		ws, _ = workspace.Open(u.model)
 	}
-	led, _ := ledger.Read(p.path)
-	return &loaded{ws, newestFirst(ws.Changes), led}
+	led, _ := ledger.ReadFrom(u.files, p.path)
+	return &loaded{ws, newestFirst(u.files, ws.Changes), led}
 }
 
 // watch looks at a project's changes whenever the system says something
@@ -182,6 +185,10 @@ func (u *UI) read(p *project) *loaded {
 // the frame to read without touching the disk.
 func (u *UI) watch(p *project) {
 	if p.watched.Swap(true) {
+		return
+	}
+	if p.kept != nil {
+		u.watchRemote(p)
 		return
 	}
 	changes := filepath.Join(p.path, "changes")
@@ -266,8 +273,19 @@ func (u *UI) verify(p *project) {
 	}()
 }
 
+// files is where the project's changes are read: its copy, or the disk.
+func (p *project) files() artifact.Files {
+	if p.kept != nil {
+		return p.kept.Within
+	}
+	return artifact.Disk
+}
+
 // at says whether a live process is carrying the change in dir now.
 func (p *project) at(dir string) bool {
+	if p.kept != nil {
+		return p.kept.Running(dir)
+	}
 	m := p.atWork.Load()
 	return m != nil && (*m)[dir]
 }
@@ -355,8 +373,8 @@ func (p *project) refresh(v service.State) {
 	}
 	following := p.area == current(v, p.seen)
 	p.seen = len(v.Steps)
-	if c, err := artifact.Load(v.Dir); err == nil {
-		p.live = workspace.Build(c)
+	if c, err := artifact.LoadFrom(p.files(), v.Dir); err == nil {
+		p.live = workspace.BuildFrom(p.files(), c)
 		if p.item != nil {
 			if it := p.live.Item(p.item.ID); it != nil && it.Kind == p.item.Kind {
 				p.item = it
@@ -384,10 +402,10 @@ func current(v service.State, _ int) int {
 }
 
 // newestFirst orders changes by when their folders last changed.
-func newestFirst(cs []*workspace.Change) []*workspace.Change {
+func newestFirst(f artifact.Files, cs []*workspace.Change) []*workspace.Change {
 	at := make(map[*workspace.Change]time.Time, len(cs))
 	for _, c := range cs {
-		if st, err := os.Stat(c.Change.Dir); err == nil {
+		if st, err := f.Stat(c.Change.Dir); err == nil {
 			at[c] = st.ModTime()
 		}
 	}
