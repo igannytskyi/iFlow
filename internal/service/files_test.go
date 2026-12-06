@@ -86,7 +86,7 @@ func TestAProjectIsAddedByItsFolderOrItsRepository(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(os.Getenv("HOME"), ".config"))
 	ctx := context.Background()
 	folder := exampleProject(t)
-	if _, err := addProject(ctx, "", home.Add, protocol.AddParams{Path: folder}); err != nil {
+	if _, err := addProject(ctx, "", nil, home.Add, protocol.AddParams{Path: folder}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -95,7 +95,7 @@ func TestAProjectIsAddedByItsFolderOrItsRepository(t *testing.T) {
 		t.Fatalf("%v: %s", err, out)
 	}
 	projects := filepath.Join(t.TempDir(), "projects")
-	p, err := addProject(ctx, projects, home.Add, protocol.AddParams{URL: repo})
+	p, err := addProject(ctx, projects, nil, home.Add, protocol.AddParams{URL: repo})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestAProjectIsAddedByItsFolderOrItsRepository(t *testing.T) {
 		t.Fatalf("a project forgotten is kept still: %v", err)
 	}
 	var perr *protocol.Error
-	if _, err := addProject(ctx, projects, home.Add, protocol.AddParams{Path: "relative"}); !errors.As(err, &perr) {
+	if _, err := addProject(ctx, projects, nil, home.Add, protocol.AddParams{Path: "relative"}); !errors.As(err, &perr) {
 		t.Errorf("a folder named by no absolute path was added: %v", err)
 	}
 }

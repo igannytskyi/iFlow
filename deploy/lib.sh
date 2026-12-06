@@ -16,6 +16,7 @@ SSH_KEY=$HOME/.ssh/iflow_ed25519
 # The keychain items the tasks read; mise run server:keys puts them there.
 KC_DIGITALOCEAN=iflow.digitalocean
 KC_CLOUDFLARE=iflow.cloudflare
+KC_GITHUB=iflow.github
 
 # secret is what the keychain keeps under $1, or nothing.
 secret() { security find-generic-password -s "$1" -w 2>/dev/null || true; }
@@ -63,6 +64,15 @@ cloudflare() {
 	printf 'header = "Authorization: Bearer %s"\n' "$token" |
 		curl -fsS -K - -X "$1" -H "Content-Type: application/json" \
 			${3:+--data "$3"} "https://api.cloudflare.com/client/v4$2"
+}
+
+# github calls GitHub's API: $1 the path. The token goes to curl on its
+# standard input, as Cloudflare's does.
+github() {
+	local token
+	token=$(need_secret "$KC_GITHUB")
+	printf 'header = "Authorization: Bearer %s"\n' "$token" |
+		curl -fsS -K - -H "Accept: application/vnd.github+json" "https://api.github.com$1"
 }
 
 # server_ip is the droplet's address, or nothing where there is none.

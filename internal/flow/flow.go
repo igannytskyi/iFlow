@@ -24,6 +24,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/agent/harness"
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/estate"
+	"github.com/igannytskyi/iflow/internal/github"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/method/meta"
@@ -88,6 +89,11 @@ type Config struct {
 	// comments together — rather than the short form: what changes and how
 	// it is judged, the design left to the plan.
 	FullSpec bool
+	// GitHub, where given, offers what a landing entered for review: it is
+	// committed on a branch of the change's own, pushed, and opened as a
+	// pull request into the branch the estate is on, where the estate's
+	// origin is on GitHub. Nil leaves what entered in the estate alone.
+	GitHub *github.Client
 }
 
 func (c Config) reviewer() llm.Model { return orModel(c.Reviewer, c.Model) }

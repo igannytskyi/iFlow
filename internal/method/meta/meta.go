@@ -406,6 +406,9 @@ type Landing struct {
 	Name      string      `json:"name" doc:"the change's folder name, its slug"`
 	Entries   []Entry     `json:"entries" doc:"each unit entering the estate, in order"`
 	Unplanned []Unplanned `json:"unplanned_state,omitempty" doc:"states no plan foresaw, and how each was resolved"`
+	// PullRequest is where what entered was offered for review, where its
+	// estate is kept on GitHub and the service holds a token for it.
+	PullRequest string `json:"pull_request,omitempty" doc:"the address of the pull request what entered was offered for review in, on the branch of the change's own"`
 	// Notes are what the landing says in prose beside its tables.
 	Notes []Section `json:"notes,omitempty" doc:"what the document says in prose beside its tables, by heading"`
 }

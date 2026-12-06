@@ -80,9 +80,9 @@ type UI struct {
 	// the keyboard, as it opens.
 	addingTo  *site
 	focusPath bool
-	chosen   chan chosen // what the system's folder chooser answered
-	tabs     []tab       // the tasks open, in the order they were opened
-	badge    int         // what the Dock badge says: how many tasks wait for the person
+	chosen    chan chosen // what the system's folder chooser answered
+	tabs      []tab       // the tasks open, in the order they were opened
+	badge     int         // what the Dock badge says: how many tasks wait for the person
 
 	clicks clicks
 	// acted is set when anything a person did this frame changed what is to

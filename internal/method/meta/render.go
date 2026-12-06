@@ -288,7 +288,11 @@ func (d Landing) Markdown() string {
 	if len(un) == 0 {
 		un = [][]string{{"no", "", ""}}
 	}
-	return "# Landing — " + d.Name + "\n\n" +
+	offered := ""
+	if d.PullRequest != "" {
+		offered = "Offered for review in " + d.PullRequest + "\n\n"
+	}
+	return "# Landing — " + d.Name + "\n\n" + offered +
 		table([]string{"Order", "Unit", "Verdict state", "Evidence still valid", "Entered at", "Invalidated by this entry", "Re-established before next"}, en) +
 		"\n## Unplanned state\n\n" + table([]string{"Occurred", "Area of effect halted", "Resolved by"}, un) + sections(d.Notes)
 }

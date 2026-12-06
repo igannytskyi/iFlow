@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/igannytskyi/iflow/internal/agent/llm"
+	"github.com/igannytskyi/iflow/internal/github"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/method/meta"
@@ -60,15 +61,19 @@ func (r *Run) land(ctx context.Context) error {
 		r.say(6, r.id("SPEC"), "the estate moved under it (%s); merged with what moved it, the whole suite passes on the estate as it is now", strings.Join(moved, "; "))
 		_ = r.record("landing", r.id("SPEC"), "merged onto the estate as it is now: "+strings.Join(moved, "; ")+"; the whole suite passed on the merged ground")
 	}
+	var entered []string
 	for i, u := range r.units {
-		if err := copyInto(r.cands[u.id], r.repo); err != nil {
+		files, err := copyInto(r.cands[u.id], r.repo)
+		if err != nil {
 			return r.fail(6, "%s could not be entered: %v", u.id, err)
 		}
+		entered = append(entered, files...)
 		for rel, b := range merged {
 			if inScope(rel, u.scope) || slices.Contains(r.codeScope(), rel) {
 				if err := os.WriteFile(filepath.Join(r.repo, filepath.FromSlash(rel)), b, 0o644); err != nil {
 					return r.fail(6, "%s could not be entered merged: %v", rel, err)
 				}
+				entered = append(entered, rel)
 			}
 		}
 		doc.Entries = append(doc.Entries, meta.Entry{Order: i + 1, Unit: u.id, VerdictState: "settled",
@@ -120,16 +125,60 @@ func (r *Run) land(ctx context.Context) error {
 	if rep, err := r.check(ctx, 6); err != nil || !rep.Passed() {
 		return r.fail(6, "the landing does not pass the gate")
 	}
+	r.offer(ctx, doc, entered)
 	r.set(6, Done)
 	return nil
 }
 
-func copyInto(from, to string) error {
-	return filepath.WalkDir(from, func(p string, d os.DirEntry, err error) error {
+// offer commits what the landing entered on a branch of the change's own,
+// pushes it and opens a pull request of it, where the run was given a
+// GitHub token, and writes the pull request's address into the landing.
+// What entered stays entered whether or not it can be offered: a failure
+// here is said and recorded, and the landing stands.
+func (r *Run) offer(ctx context.Context, doc meta.Landing, entered []string) {
+	if r.cfg.GitHub == nil {
+		return
+	}
+	slices.Sort(entered)
+	entered = slices.Compact(entered)
+	var units []string
+	for _, e := range doc.Entries {
+		units = append(units, e.Unit)
+	}
+	title := r.slug
+	if line, _, _ := strings.Cut(strings.TrimSpace(r.statement), "\n"); line != "" {
+		title = line
+	}
+	body := strings.TrimSpace(r.statement) + "\n\n" +
+		"Carried through iFlow as " + r.slug + ": " + strings.Join(units, ", ") + " entered, each on evidence its gate accepted. " +
+		"The change's record is changes/" + r.slug + " where the service keeps the project."
+	began := time.Now()
+	at, err := r.cfg.GitHub.Offer(ctx, github.Change{Repo: r.repo, Branch: "iflow/" + r.slug, Title: title, Body: body, Files: entered})
+	r.cost(artifact.Cost{Area: 6, What: "what entered, offered as a pull request", Actor: "git"}, llm.Usage{}, time.Since(began))
+	if err != nil {
+		r.say(6, r.id("SPEC"), "what entered could not be offered as a pull request: %v", err)
+		_ = r.record("landing", r.id("SPEC"), "not offered for review: "+err.Error())
+		return
+	}
+	doc.PullRequest = at
+	if err := artifact.Save(r.dir, artifact.Landing, doc); err != nil {
+		r.say(6, r.id("SPEC"), "offered as %s, but the landing could not say so: %v", at, err)
+		return
+	}
+	_ = r.record("landing", r.id("SPEC"), "offered for review as "+at)
+	r.say(6, r.id("SPEC"), "offered for review as %s", at)
+}
+
+// copyInto copies every file under from into to, and answers with the
+// files it copied, relative to both, with forward slashes.
+func copyInto(from, to string) ([]string, error) {
+	var copied []string
+	err := filepath.WalkDir(from, func(p string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() || d.Name() == "CHANGES" {
 			return err
 		}
 		rel, _ := filepath.Rel(from, p)
+		copied = append(copied, filepath.ToSlash(rel))
 		b, err := os.ReadFile(p)
 		if err != nil {
 			return err
@@ -140,4 +189,5 @@ func copyInto(from, to string) error {
 		}
 		return os.WriteFile(dst, b, 0o644)
 	})
+	return copied, err
 }
