@@ -29,7 +29,7 @@ body {
   background: radial-gradient(120% 80% at 70% 50%, #0e1422 0%, var(--ink) 70%);
 }
 
-#loom { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
 .words {
   position: absolute;
@@ -80,8 +80,33 @@ h1 {
 }
 
 .tally b { color: var(--text); font-weight: 600; }
-.tally #landed { color: var(--ok); }
-.tally #back { color: var(--back); }
+.tally .landed { color: var(--ok); }
+.tally .held { color: var(--held); }
+.tally .back { color: var(--back); }
+
+.views {
+  display: inline-flex;
+  margin-top: 1.1rem;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: rgba(13, 17, 25, 0.8);
+  pointer-events: auto;
+}
+
+.views button {
+  font: inherit;
+  font-size: 13px;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  padding: 4px 12px;
+  cursor: pointer;
+}
+
+.views button[aria-pressed="true"] { color: var(--text); background: #1a2030; }
+.views button:focus-visible { outline: 1px solid var(--flow); }
 
 main {
   max-width: 1080px;

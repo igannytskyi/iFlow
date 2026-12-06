@@ -15,7 +15,9 @@ DOMAIN {
 			Strict-Transport-Security "max-age=31536000"
 			X-Content-Type-Options nosniff
 			Referrer-Policy no-referrer
-			Cache-Control "public, max-age=3600"
+			# Asked again every time, and answered "not modified" while it is not:
+			# a page and its script never come from two deploys.
+			Cache-Control "no-cache"
 		}
 		file_server
 	}
