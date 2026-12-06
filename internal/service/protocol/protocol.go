@@ -56,6 +56,7 @@ const (
 	Read       = "project.read"   // ReadParams → []FileData
 	Add        = "project.add"    // AddParams → Project: a folder on the service's machine, or a repository cloned there
 	Forget     = "project.forget" // ProjectRef → nothing: no longer among the person's projects; its folder stays
+	Repos      = "github.repos"   // nothing → []Repository: what the service's GitHub token reaches, to add as a project
 	ChangeDiff = "change.diff"    // ChangeRef → []FileDiff: what the change did, whole
 	Edit       = "change.edit"    // EditParams → nothing: the change described, edited by its person before acceptance
 )
@@ -653,6 +654,20 @@ type FileData struct {
 type AddParams struct {
 	Path string `json:"path,omitempty"`
 	URL  string `json:"url,omitempty"`
+}
+
+// Repository is a repository on GitHub the service's token reaches, which
+// the service clones as a project when it is added by its URL.
+type Repository struct {
+	// Name is owner/name; URL where it is cloned from.
+	Name        string `json:"name"`
+	URL         string `json:"url"`
+	Private     bool   `json:"private,omitempty"`
+	Description string `json:"description,omitempty"`
+	// Path is the folder it is cloned into; Added says it is among the
+	// person's projects there already.
+	Path  string `json:"path"`
+	Added bool   `json:"added,omitempty"`
 }
 
 // EditParams is the change described, as its person wrote it.

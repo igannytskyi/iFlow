@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/igannytskyi/iflow/internal/github"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/screen/home"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
@@ -184,5 +187,29 @@ func TestACopyOfAProjectsChangesIsKeptThroughTheService(t *testing.T) {
 	}
 	if _, err := kept.Within.Stat(gone); err == nil {
 		t.Error("a change gone where it is is in the copy still")
+	}
+}
+
+// The repositories a token reaches are offered each with the folder it is
+// cloned into, and marked where that is among the person's projects; a
+// service with no token says what would give it one.
+func TestTheRepositoriesTheTokenReachesAreOffered(t *testing.T) {
+	if _, err := repositories(context.Background(), nil, "/p", nil); err == nil || !strings.Contains(err.Error(), "server:keys") {
+		t.Errorf("a service with no token answered %v", err)
+	}
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`[{"full_name": "acme/tool", "clone_url": "https://github.com/acme/tool.git"}, {"full_name": "acme/other", "clone_url": "https://github.com/acme/other.git", "private": true}]`))
+	}))
+	defer api.Close()
+	got, err := repositories(context.Background(), &github.Client{Token: "t", API: api.URL}, "/p", func() []string { return []string{"/p/tool"} })
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []protocol.Repository{
+		{Name: "acme/tool", URL: "https://github.com/acme/tool.git", Path: "/p/tool", Added: true},
+		{Name: "acme/other", URL: "https://github.com/acme/other.git", Path: "/p/other", Private: true},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("offered %+v", got)
 	}
 }

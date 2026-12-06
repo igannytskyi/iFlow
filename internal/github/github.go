@@ -285,6 +285,36 @@ func (c *Client) user(ctx context.Context) (account, error) {
 	return a, nil
 }
 
+// Repo is a repository the token reaches.
+type Repo struct {
+	// Name is the owner's and the repository's, owner/name.
+	Name string `json:"full_name"`
+	// URL is where it is cloned from, over HTTPS.
+	URL         string `json:"clone_url"`
+	Private     bool   `json:"private"`
+	Description string `json:"description"`
+}
+
+// pageSize is the most repositories GitHub answers with at once.
+const pageSize = 100
+
+// Repositories is every repository the token reaches, the one pushed to
+// last first.
+func (c *Client) Repositories(ctx context.Context) ([]Repo, error) {
+	var all []Repo
+	for page := 1; ; page++ {
+		var some []Repo
+		q := url.Values{"per_page": {fmt.Sprint(pageSize)}, "page": {fmt.Sprint(page)}, "sort": {"pushed"}}
+		if err := c.call(ctx, http.MethodGet, "/user/repos?"+q.Encode(), nil, &some); err != nil {
+			return nil, fmt.Errorf("GitHub does not say which repositories the token reaches: %w", err)
+		}
+		all = append(all, some...)
+		if len(some) < pageSize {
+			return all, nil
+		}
+	}
+}
+
 // pull opens the pull request of the change's branch into base, or finds
 // the one open already, and answers with its address.
 func (c *Client) pull(ctx context.Context, owner, name string, ch Change, base string) (string, error) {

@@ -10,6 +10,7 @@ import (
 	"gioui.org/op"
 
 	"github.com/igannytskyi/iflow/internal/method/gate"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // A shortcut pressed on the keyboard reaches the dispatcher through the
@@ -48,7 +49,7 @@ func TestShortcutsArriveThroughTheRouter(t *testing.T) {
 func TestEscapeClosesThePathField(t *testing.T) {
 	greeting := filepath.Join(gate.Home(), "examples", "greeting")
 	k := &keyboard{t: t, u: testUI(t, nil, greeting)}
-	k.u.addingTo, k.u.focusPath = k.u.sites[0], true
+	k.u.addingTo, k.u.addMode, k.u.focusPath = k.u.sites[0], addFolder, true
 	k.u.preferring = true
 	k.frame()
 	k.typed("/somewhere")
@@ -64,5 +65,21 @@ func TestEscapeClosesThePathField(t *testing.T) {
 	}
 	if !k.u.preferring {
 		t.Error("Escape closed the settings too, not the path field alone")
+	}
+}
+
+// A server's repositories are found by any part of their name, whatever
+// its case.
+func TestRepositoriesAreFoundByWhatIsTyped(t *testing.T) {
+	list := []protocol.Repository{{Name: "igannytskyi/PyCert"}, {Name: "igannytskyi/iFlow"}, {Name: "acme/tool"}}
+	got := reposMatching(list, " flow")
+	if len(got) != 1 || got[0].Name != "igannytskyi/iFlow" {
+		t.Errorf("found %v", got)
+	}
+	if got := reposMatching(list, "IGANNYTSKYI"); len(got) != 2 {
+		t.Errorf("found %v", got)
+	}
+	if got := reposMatching(list, ""); len(got) != 3 {
+		t.Errorf("nothing typed found %v", got)
 	}
 }

@@ -164,6 +164,32 @@ func addProject(ctx context.Context, projects string, gh *github.Client, keep fu
 	return protocol.Project{Path: dir, Name: filepath.Base(dir)}, nil
 }
 
+// repositories is what gh's token reaches, each with the folder in
+// projects it is cloned into and whether that is among mine already.
+func repositories(ctx context.Context, gh *github.Client, projects string, mine func() []string) ([]protocol.Repository, error) {
+	if gh == nil {
+		return nil, errors.New("this service holds no GitHub token: mise run server:keys, then mise run server:setup")
+	}
+	rs, err := gh.Repositories(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var have []string
+	if mine != nil {
+		have = mine()
+	}
+	out := make([]protocol.Repository, 0, len(rs))
+	for _, r := range rs {
+		p := protocol.Repository{Name: r.Name, URL: r.URL, Private: r.Private, Description: r.Description}
+		if name, err := repoName(r.URL); err == nil && projects != "" {
+			p.Path = filepath.Join(projects, name)
+			p.Added = slices.Contains(have, p.Path)
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
 // repoName is the name a repository's URL gives the folder it is cloned
 // into: its last part, without .git.
 func repoName(raw string) (string, error) {

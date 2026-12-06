@@ -438,6 +438,8 @@ func (s *Service) Handle(ctx context.Context, c *protocol.Conn, method string, p
 			return nil, err
 		}
 		return addProject(ctx, s.projectsDir, s.github, s.keep, p)
+	case protocol.Repos:
+		return repositories(ctx, s.github, s.projectsDir, s.projects)
 	case protocol.Forget:
 		var p protocol.ProjectRef
 		if err := protocol.Decode(params, &p); err != nil {

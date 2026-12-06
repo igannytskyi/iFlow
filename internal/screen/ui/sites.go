@@ -42,6 +42,14 @@ type site struct {
 	// addFail why the last could not be.
 	added   chan added
 	addFail string
+	// repoList is what the service said of the repositories its GitHub
+	// token reaches, nil until asked; asking is set while it is asked, and
+	// reposFound brings the answer to the frame. cloning is the URL of the
+	// repository being added, "" while none is.
+	repoList   *repos
+	asking     bool
+	reposFound chan repos
+	cloning    string
 	// carriedWith is what a run started now would be carried with, as the
 	// service last said; modelsNote what went wrong saving or asking for
 	// it, if anything. Both are told from beside the window.
@@ -50,7 +58,7 @@ type site struct {
 }
 
 func newSite(s Service) *site {
-	t := &site{Service: s, redialed: make(chan *service.Client, 1), found: make(chan []carried, 1), added: make(chan added, 1)}
+	t := &site{Service: s, redialed: make(chan *service.Client, 1), found: make(chan []carried, 1), added: make(chan added, 1), reposFound: make(chan repos, 1)}
 	t.why.Store(new("no service is configured"))
 	return t
 }
