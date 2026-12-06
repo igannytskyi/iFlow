@@ -119,7 +119,7 @@ func (app *App) Bench(ctx context.Context, args []string) int {
 				}
 			}
 		default:
-			fmt.Fprintln(app.Out, "usage: iflow bench [--suite file] [--only a,b] [--set review=1,attempts=1,repeat=once,spec=full] [--label name] [--parallel n] [--replay <tapes>] [--keep]")
+			fmt.Fprintln(app.Out, "usage: iflow bench [--suite file] [--only a,b] [--set review=1,attempts=1,pack=32000,repeat=once,spec=full] [--label name] [--parallel n] [--replay <tapes>] [--keep]")
 			return Misused
 		}
 	}
@@ -294,6 +294,8 @@ func varyOf(set map[string]string) (protocol.RunVary, error) {
 			v.Review, err = number()
 		case "attempts":
 			v.Attempts, err = number()
+		case "pack":
+			v.Pack, err = number()
 		case "division":
 			if val != "units" && val != "whole" {
 				err = fmt.Errorf("division=%s: units, or whole — one tests unit and one code unit", val)
@@ -310,7 +312,7 @@ func varyOf(set map[string]string) (protocol.RunVary, error) {
 			}
 			v.Repeat = val
 		default:
-			err = fmt.Errorf("--set %s: not something the bench varies (review, attempts, repeat, division, spec, author, reviewer, planner, executor, stronger)", k)
+			err = fmt.Errorf("--set %s: not something the bench varies (review, attempts, pack, repeat, division, spec, author, reviewer, planner, executor, stronger)", k)
 		}
 		if err != nil {
 			return v, err

@@ -227,8 +227,11 @@ func vary(cfg *flow.Config, v protocol.RunVary) error {
 			}
 		}
 	}
-	if v.Review < 0 || v.Attempts < 0 {
-		return fmt.Errorf("review %d, attempts %d: a number, one or more", v.Review, v.Attempts)
+	if v.Review < 0 || v.Attempts < 0 || v.Pack < 0 {
+		return fmt.Errorf("review %d, attempts %d, pack %d: a number, one or more", v.Review, v.Attempts, v.Pack)
+	}
+	if v.Pack > 0 {
+		cfg.Bounds.Flow.PackTokens = v.Pack
 	}
 	if v.Review > 0 {
 		cfg.ReviewRounds = v.Review

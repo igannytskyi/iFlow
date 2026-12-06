@@ -10,12 +10,13 @@ import (
 )
 
 // A run is carried with what its start varies, unlike the settings: the
-// executor's two rungs each on its own model, its review and its division;
+// executor's two rungs each on its own model, its review, what one agent
+// is handed and its division;
 // a recorded run's answers go to its tape, and the tape is closed with it.
 func TestARunIsCarriedWithWhatItVaries(t *testing.T) {
 	cfg := flow.Config{Executor: harness.Ladder{First: harness.Oneshot{Attempts: 2}, Then: harness.Oneshot{}}}
 	tape := filepath.Join(t.TempDir(), "run.jsonl")
-	got, closer, err := varied(cfg, protocol.RunVary{Executor: "claude-code:haiku", Review: 2, Division: "whole", Record: tape})
+	got, closer, err := varied(cfg, protocol.RunVary{Executor: "claude-code:haiku", Review: 2, Pack: 32_000, Division: "whole", Record: tape})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,8 +32,8 @@ func TestARunIsCarriedWithWhatItVaries(t *testing.T) {
 	if first.Attempts != 2 || first.Model == nil || first.Model.Name() != "claude-code/haiku" {
 		t.Errorf("the first rung is %+v", l.First)
 	}
-	if got.ReviewRounds != 2 || !got.Whole {
-		t.Errorf("review %d, whole %v", got.ReviewRounds, got.Whole)
+	if got.ReviewRounds != 2 || !got.Whole || got.Bounds.Flow.PackTokens != 32_000 {
+		t.Errorf("review %d, whole %v, pack %d; want 2, true, 32000", got.ReviewRounds, got.Whole, got.Bounds.Flow.PackTokens)
 	}
 	if _, _, err := varied(cfg, protocol.RunVary{Division: "halves"}); err == nil {
 		t.Error("a division that is none was taken")
