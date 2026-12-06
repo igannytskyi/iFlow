@@ -24,8 +24,29 @@ import (
 // other change's, a file removed or created under it, or a suite that
 // fails on the merged ground. Moved names what moved, for the record.
 func (r *Run) rebased(ctx context.Context) (merged map[string][]byte, moved []string, why string) {
+	merged, moved, conflicts := r.drift()
+	switch {
+	case len(conflicts) > 0:
+		return nil, moved, strings.Join(conflicts, "; ")
+	case len(merged) == 0:
+		return nil, moved, ""
+	}
+	prof, ok := detect(r.repo)
+	if !ok || len(prof.suite) == 0 {
+		return nil, moved, "the estate moved under it and no test runner can say whether the merged change holds"
+	}
+	if failed := r.holds(ctx, prof, merged); failed != "" {
+		return nil, moved, "merged with what moved it, the change fails the suite: " + failed
+	}
+	return merged, moved, ""
+}
+
+// drift is how the estate moved under the candidates since admission: each
+// file of the scope a candidate holds that moved, merged three ways with
+// the change's edits where they are apart, and named among the conflicts
+// where they overlap, or where it was removed or created under it.
+func (r *Run) drift() (merged map[string][]byte, moved, conflicts []string) {
 	merged = map[string][]byte{}
-	var conflicts []string
 	for _, u := range r.units {
 		if u.isTests() {
 			continue // the change's own files; no baseline holds them
@@ -72,20 +93,7 @@ func (r *Run) rebased(ctx context.Context) (merged map[string][]byte, moved []st
 			return nil
 		})
 	}
-	switch {
-	case len(conflicts) > 0:
-		return nil, moved, strings.Join(conflicts, "; ")
-	case len(merged) == 0:
-		return nil, moved, ""
-	}
-	prof, ok := detect(r.repo)
-	if !ok || len(prof.suite) == 0 {
-		return nil, moved, "the estate moved under it and no test runner can say whether the merged change holds"
-	}
-	if failed := r.holds(ctx, prof, merged); failed != "" {
-		return nil, moved, "merged with what moved it, the change fails the suite: " + failed
-	}
-	return merged, moved, ""
+	return merged, moved, conflicts
 }
 
 // holds runs the whole suite on the estate as it is now with every
