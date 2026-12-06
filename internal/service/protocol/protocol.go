@@ -54,7 +54,7 @@ const (
 	// What a screen elsewhere reads of a project, which it keeps a copy of.
 	Files      = "project.files"  // FilesParams → ProjectFiles: its changes' files, unless as they were
 	Read       = "project.read"   // ReadParams → []FileData
-	Add        = "project.add"    // AddParams → Project: a folder on the service's machine, a repository cloned there, or a new one made there
+	Add        = "project.add"    // AddParams → Project: a folder on the service's machine, or a repository cloned there
 	Forget     = "project.forget" // ProjectRef → nothing: no longer among the person's projects; its folder stays
 	Repos      = "github.repos"   // nothing → []Repository: what the service's GitHub token reaches, to add as a project
 	ChangeDiff = "change.diff"    // ChangeRef → []FileDiff: what the change did, whole
@@ -650,12 +650,10 @@ type FileData struct {
 }
 
 // AddParams is a project to carry runs on: a folder on the service's
-// machine, a repository's URL, cloned into the service's projects, or the
-// name of a new project, made there as an empty repository. One of them.
+// machine, or a repository's URL, cloned into the service's projects.
 type AddParams struct {
 	Path string `json:"path,omitempty"`
 	URL  string `json:"url,omitempty"`
-	New  string `json:"new,omitempty"`
 }
 
 // Repository is a repository on GitHub the service's token reaches, which

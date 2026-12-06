@@ -90,10 +90,14 @@ func (c *Client) Reaches(ctx context.Context, repo string) bool {
 // origin took already, through their pull requests, fall away. It says
 // whether the branch moved. A checkout holding changes not committed, or
 // commits that cannot be laid on origin's, is left as it was, and the
-// error says why.
+// error says why. An origin that holds no such branch yet, as a
+// repository just made on GitHub, has nothing to bring it up to.
 func (c *Client) Sync(ctx context.Context, repo string) (moved bool, err error) {
 	base, err := c.branch(ctx, repo)
 	if err != nil {
+		return false, err
+	}
+	if held, err := c.holds(ctx, repo, base); err != nil || !held {
 		return false, err
 	}
 	if _, err := c.output(ctx, repo, "fetch", "--quiet", "origin", base); err != nil {
@@ -151,6 +155,11 @@ type Offered struct {
 	// alone, and was pushed with the commits made here before it that
 	// origin does not hold yet: its pull request holds theirs too.
 	Stacked bool
+	// First is set where origin held no such branch yet, as a repository
+	// just made on GitHub: the commit, with those before it, became that
+	// branch, there being nothing to review it against, and URL is the
+	// branch's address.
+	First bool
 }
 
 // Offer lays the change's commit, alone, on the branch its repository is
@@ -158,7 +167,8 @@ type Offered struct {
 // checkout nor another change's offer is touched — pushes that to the
 // change's branch, and opens a pull request of it into origin's branch, or
 // finds the one open already. A change of each intent so reaches review
-// apart from every other, whichever of them is merged first.
+// apart from every other, whichever of them is merged first. Into an
+// origin that holds no such branch yet the commit is pushed as that branch.
 func (c *Client) Offer(ctx context.Context, ch Change) (Offered, error) {
 	origin, err := c.output(ctx, ch.Repo, "config", "--get", "remote.origin.url")
 	if err != nil {
@@ -175,6 +185,18 @@ func (c *Client) Offer(ctx context.Context, ch Change) (Offered, error) {
 	me, err := c.user(ctx)
 	if err != nil {
 		return Offered{}, err
+	}
+	held, err := c.holds(ctx, ch.Repo, base)
+	if err != nil {
+		return Offered{}, err
+	}
+	if !held {
+		// Not forced: should the branch have appeared meanwhile, it is not
+		// overwritten.
+		if _, err := c.output(ctx, ch.Repo, "push", "--quiet", "origin", ch.Commit+":refs/heads/"+base); err != nil {
+			return Offered{}, fmt.Errorf("origin holds no %s, and it could not be pushed as it: %w", base, err)
+		}
+		return Offered{URL: "https://github.com/" + owner + "/" + name + "/tree/" + base, First: true}, nil
 	}
 	if _, err := c.output(ctx, ch.Repo, "fetch", "--quiet", "origin", base); err != nil {
 		return Offered{}, fmt.Errorf("origin's %s could not be fetched: %w", base, err)
@@ -214,6 +236,25 @@ func (c *Client) branch(ctx context.Context, repo string) (string, error) {
 		return "", errors.New("the repository is on no branch")
 	}
 	return b, nil
+}
+
+// holds says whether origin holds the branch base.
+func (c *Client) holds(ctx context.Context, repo, base string) (bool, error) {
+	var errb bytes.Buffer
+	cmd := c.Git(ctx, repo, "ls-remote", "--quiet", "--exit-code", "--heads", "origin", "refs/heads/"+base)
+	cmd.Stderr = &errb
+	err := cmd.Run()
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.As(err, &exit) && exit.ExitCode() == 2: // --exit-code: no such ref
+		return false, nil
+	case strings.TrimSpace(errb.String()) != "":
+		return false, fmt.Errorf("origin could not be reached: %s", strings.TrimSpace(errb.String()))
+	default:
+		return false, fmt.Errorf("origin could not be reached: %w", err)
+	}
 }
 
 // output is what git, run as Git runs it, writes, trimmed; or what it says

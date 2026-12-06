@@ -578,7 +578,7 @@ func (u *UI) siteRow(t *site) W {
 }
 
 // pathField is where a repository's URL is typed, which the service t
-// clones, the name of a new project it makes, or a folder of this
+// clones, or a folder of its machine's: one of the server's, or of this
 // machine's where no folder chooser can be called.
 func (u *UI) pathField(t *site) W {
 	return inset(4, pad, func(gtx C) D {
@@ -587,11 +587,8 @@ func (u *UI) pathField(t *site) W {
 			gtx.Execute(key.FocusCmd{Tag: &u.adding})
 		}
 		hint := "a project's folder"
-		switch u.addMode {
-		case addURL:
+		if u.addMode == addURL {
 			hint = "a repository's URL: https://… or git@…"
-		case addNew:
-			hint = "the new project's name"
 		}
 		field := box(u.p.Bg, u.p.Accent, 6, 8, func(gtx C) D {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X

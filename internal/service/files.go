@@ -119,38 +119,13 @@ func readFiles(p protocol.ReadParams) ([]protocol.FileData, error) {
 }
 
 // addProject keeps a project among the person's, by keep: a folder here,
-// a repository cloned into the projects folder, under its name, with gh's
-// token where it is given, or a new one made there, an empty repository.
+// or a repository cloned into the projects folder, under its name, with
+// gh's token where it is given.
 func addProject(ctx context.Context, projects string, gh *github.Client, keep func(string) error, p protocol.AddParams) (protocol.Project, error) {
 	dir := p.Path
-	given := 0
-	for _, v := range []string{p.Path, p.URL, p.New} {
-		if v != "" {
-			given++
-		}
-	}
 	switch {
-	case given > 1:
-		return protocol.Project{}, &protocol.Error{Code: protocol.InvalidParams, Message: "a project is a folder, a repository or a new one, one of them"}
-	case p.New != "":
-		name := strings.TrimSpace(p.New)
-		if name == "" || name != filepath.Base(name) || !filepath.IsLocal(name) || strings.HasPrefix(name, ".") {
-			return protocol.Project{}, &protocol.Error{Code: protocol.InvalidParams, Message: fmt.Sprintf("%q is no name for a project: a name is one folder's, with no slash", p.New)}
-		}
-		if projects == "" {
-			return protocol.Project{}, errors.New("the service has no folder to make projects in")
-		}
-		dir = filepath.Join(projects, name)
-		if _, err := os.Stat(dir); err == nil {
-			return protocol.Project{}, &protocol.Error{Code: protocol.InvalidParams, Message: dir + " is there already: a new project is made where nothing is"}
-		}
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return protocol.Project{}, err
-		}
-		if out, err := exec.CommandContext(ctx, "git", "init", "--quiet", "--initial-branch=main", dir).CombinedOutput(); err != nil {
-			_ = os.Remove(dir)
-			return protocol.Project{}, fmt.Errorf("%s could not be made a repository: %s", dir, strings.TrimSpace(string(out)))
-		}
+	case p.URL != "" && p.Path != "":
+		return protocol.Project{}, &protocol.Error{Code: protocol.InvalidParams, Message: "a project is a folder or a repository, not both"}
 	case p.URL != "":
 		name, err := repoName(p.URL)
 		if err != nil {
