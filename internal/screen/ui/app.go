@@ -76,8 +76,10 @@ type UI struct {
 
 	adding widget.Editor // a project's path, typed when no folder chooser can be called
 	// addingTo is the service the path field adds a project to, nil while
-	// the field is not shown.
-	addingTo *site
+	// the field is not shown; focusPath asks the frame to give the field
+	// the keyboard, as it opens.
+	addingTo  *site
+	focusPath bool
 	chosen   chan chosen // what the system's folder chooser answered
 	tabs     []tab       // the tasks open, in the order they were opened
 	badge    int         // what the Dock badge says: how many tasks wait for the person
@@ -360,6 +362,11 @@ func (u *UI) shortcut(e key.Event) bool {
 			u.commands.open = false
 			return true
 		}
+		if u.addingTo != nil {
+			u.addingTo = nil
+			u.adding.SetText("")
+			return true
+		}
 		if u.cur == nil {
 			return false
 		}
@@ -468,7 +475,7 @@ func (u *UI) sidebar(gtx C) D {
 	select {
 	case c := <-u.chosen:
 		if c.unavailable {
-			u.addingTo = u.local()
+			u.addingTo, u.focusPath = u.local(), true
 		} else {
 			u.addProject(c.path)
 		}
@@ -583,19 +590,27 @@ func (u *UI) siteRow(t *site) W {
 // folder of this machine's where no folder chooser can be called, or one
 // of the server's, or a repository's URL, which the server clones.
 func (u *UI) pathField(t *site) W {
-	return inset(4, pad, box(u.p.Bg, u.p.Accent, 6, 8, func(gtx C) D {
-		gtx.Constraints.Min.X = gtx.Constraints.Max.X
-		hint := "path to a project, then Enter"
+	return inset(4, pad, func(gtx C) D {
+		if u.focusPath {
+			u.focusPath = false
+			gtx.Execute(key.FocusCmd{Tag: &u.adding})
+		}
+		hint := "a project's folder"
 		if t.remote() {
-			hint = "a folder on " + t.Name + ", or a repository's URL, then Enter"
+			hint = "a folder there, or a repository's URL"
 		}
-		ed := material.Editor(u.th, &u.adding, hint)
-		ed.TextSize = sizeSmall
-		if t.addFail == "" {
+		field := box(u.p.Bg, u.p.Accent, 6, 8, func(gtx C) D {
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			ed := material.Editor(u.th, &u.adding, hint)
+			ed.TextSize = sizeSmall
 			return ed.Layout(gtx)
+		})
+		parts := []W{field, inset(0, 2, u.text(sizeSmall, u.p.Faint, "Enter adds it · Esc or + again closes"))}
+		if t.addFail != "" {
+			parts = append(parts, u.text(sizeSmall, u.p.Fail, t.addFail))
 		}
-		return column(4, ed.Layout, u.text(sizeSmall, u.p.Fail, t.addFail))(gtx)
-	}))
+		return column(4, parts...)(gtx)
+	})
 }
 
 // choose asks the system for a folder to add to this machine's service;
@@ -607,7 +622,7 @@ func (u *UI) choose(t *site) {
 		return
 	}
 	if t.remote() {
-		u.addingTo, t.addFail = t, ""
+		u.addingTo, t.addFail, u.focusPath = t, "", true
 		return
 	}
 	go func() {

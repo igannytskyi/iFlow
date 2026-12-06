@@ -42,3 +42,27 @@ func TestShortcutsArriveThroughTheRouter(t *testing.T) {
 		t.Error("Escape did not close the settings")
 	}
 }
+
+// The field a project's path is typed in closes on Escape, before anything
+// else Escape would close, and keeps nothing typed.
+func TestEscapeClosesThePathField(t *testing.T) {
+	greeting := filepath.Join(gate.Home(), "examples", "greeting")
+	k := &keyboard{t: t, u: testUI(t, nil, greeting)}
+	k.u.addingTo, k.u.focusPath = k.u.sites[0], true
+	k.u.preferring = true
+	k.frame()
+	k.typed("/somewhere")
+	if got := k.u.adding.Text(); got != "/somewhere" {
+		t.Fatalf("the path field, opened, holds %q: it did not take the keyboard", got)
+	}
+	k.press(key.NameEscape, 0)
+	if k.u.addingTo != nil {
+		t.Fatal("Escape left the path field open")
+	}
+	if k.u.adding.Text() != "" {
+		t.Errorf("the path field keeps %q after it closed", k.u.adding.Text())
+	}
+	if !k.u.preferring {
+		t.Error("Escape closed the settings too, not the path field alone")
+	}
+}
