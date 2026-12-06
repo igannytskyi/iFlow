@@ -53,7 +53,7 @@ func trace(p protocol.TraceParams) ([]protocol.Event, error) {
 	if filepath.Base(p.Candidate) != p.Candidate || p.Candidate == "" {
 		return nil, &protocol.Error{Code: protocol.InvalidParams, Message: "a candidate is named by its id alone"}
 	}
-	events, err := harness.ReadTrace(filepath.Join(p.Dir, "candidates", p.Candidate, harness.TraceFile))
+	events, err := harness.ReadTrace(filepath.Join(p.Dir, artifact.CandidatesDir, p.Candidate, harness.TraceFile))
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil, nil
@@ -83,7 +83,7 @@ func diff(p protocol.TraceParams) ([]protocol.FileDiff, error) {
 	if filepath.Base(p.Candidate) != p.Candidate || p.Candidate == "" {
 		return nil, &protocol.Error{Code: protocol.InvalidParams, Message: "a candidate is named by its id alone"}
 	}
-	files := filepath.Join(p.Dir, "candidates", p.Candidate, "files")
+	files := filepath.Join(p.Dir, artifact.CandidatesDir, p.Candidate, "files")
 	var out []protocol.FileDiff
 	err := filepath.WalkDir(files, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || d.Name() == "CHANGES" {
@@ -134,7 +134,7 @@ func ChangeDiff(dir string) ([]protocol.FileDiff, error) {
 	if !st.IsDir() {
 		return nil, &protocol.Error{Code: protocol.InvalidParams, Message: dir + " is no change folder"}
 	}
-	entries, err := os.ReadDir(filepath.Join(dir, "candidates"))
+	entries, err := os.ReadDir(filepath.Join(dir, artifact.CandidatesDir))
 	if err != nil {
 		return nil, err
 	}
@@ -159,7 +159,7 @@ func ChangeDiff(dir string) ([]protocol.FileDiff, error) {
 		if !entry.IsDir() {
 			continue
 		}
-		base := filepath.Join(dir, "candidates", entry.Name())
+		base := filepath.Join(dir, artifact.CandidatesDir, entry.Name())
 		files := filepath.Join(base, "files")
 		listing := filepath.Join(base, "CHANGES")
 		b, err := os.ReadFile(listing)

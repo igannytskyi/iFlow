@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -137,7 +138,8 @@ func (app *App) Serve(ctx context.Context) int {
 	// kept for the next, not cut off with the process's context.
 	life := context.WithoutCancel(ctx)
 	svc := service.New(life, service.Config{Maker: service.FlowMaker{Config: app.flowConfigLogged}, Gate: app.Gate, Estate: app.Estate.(*estate.Local), Person: person(),
-		Projects: home.Projects, Model: func() llm.Model { cfg, _ := app.flowConfigLogged(); return cfg.Model }, KeepFile: service.KeepFile(socket)})
+		Projects: home.Projects, Model: func() llm.Model { cfg, _ := app.flowConfigLogged(); return cfg.Model }, KeepFile: service.KeepFile(socket),
+		ProjectsDir: projectsDir(), Keep: home.Add, Forget: home.Forget})
 	stopped := make(chan struct{})
 	defer close(stopped)
 	go func() {
@@ -177,4 +179,17 @@ func readToken(file string) (string, error) {
 		return "", fmt.Errorf("the token: %w", err)
 	}
 	return strings.TrimSpace(string(b)), nil
+}
+
+// projectsDir is where the service clones a repository a screen adds:
+// IFLOW_PROJECTS where it is set, else projects in the person's home.
+func projectsDir() string {
+	if d := os.Getenv("IFLOW_PROJECTS"); d != "" {
+		return d
+	}
+	h, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(h, "projects")
 }

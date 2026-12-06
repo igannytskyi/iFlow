@@ -58,9 +58,9 @@ Imports run downward only, in this order. The table is read by [`layout_test.go`
 | Level | Packages | What it knows |
 |---|---|---|
 | 1 bounds | `tuning` | What a person may tune, as data |
-| 2 tools | `iflow` `atomicfile` `keychain` `fswatch` `lsp` `markdown` `sandbox` `testrun` `textdiff` `estate/reader` `agent/llm` `method/meta` `method/adopt` `screen/home` `screen/icon` `screen/notify` | Nothing of the method |
+| 2 tools | `iflow` `atomicfile` `keychain` `fswatch` `lsp` `markdown` `sandbox` `testrun` `textdiff` `estate/reader` `agent/llm` `method/meta` `method/adopt` `screen/icon` `screen/notify` | Nothing of the method |
 | 3 documents | `method/artifact` `service/protocol` | The documents of a change, the messages of a screen |
-| 4 what is known | `method` `method/ledger` `estate` `agent/harness` `agent/models` | The method as data, the system, who works in it, the person's settings |
+| 4 what is known | `method` `method/ledger` `estate` `agent/harness` `agent/models` `screen/home` | The method as data, the system, who works in it, the person's settings and projects |
 | 5 judgement | `method/gate` `estate/measure` | What a change's evidence decides |
 | 6 carrying | `flow` `agent/chat` `screen/workspace` | One task through the areas |
 | 7 the service | `service` | Every run, for every screen; where settings become what a run is carried out with |

@@ -311,3 +311,44 @@ func (c *Client) EstateFacts(ctx context.Context, project string) (protocol.Esta
 	err := c.conn.Call(ctx, protocol.Estate, protocol.ProjectRef{Project: project}, &f)
 	return f, err
 }
+
+// Files is the files of a project's changes as they stand, unless they
+// stand as known says.
+func (c *Client) Files(ctx context.Context, project, known string) (protocol.ProjectFiles, error) {
+	var out protocol.ProjectFiles
+	err := c.conn.Call(ctx, protocol.Files, protocol.FilesParams{Project: project, Known: known}, &out)
+	return out, err
+}
+
+// ReadFiles is the content of files of a project's changes, by their paths
+// under its changes folder.
+func (c *Client) ReadFiles(ctx context.Context, project string, paths []string) ([]protocol.FileData, error) {
+	var out []protocol.FileData
+	err := c.conn.Call(ctx, protocol.Read, protocol.ReadParams{Project: project, Paths: paths}, &out)
+	return out, err
+}
+
+// AddProject keeps a project among the person's, on the service's machine:
+// a folder there, or a repository cloned there.
+func (c *Client) AddProject(ctx context.Context, p protocol.AddParams) (protocol.Project, error) {
+	var out protocol.Project
+	err := c.conn.Call(ctx, protocol.Add, p, &out)
+	return out, err
+}
+
+// ForgetProject takes a project from the person's; its folder stays.
+func (c *Client) ForgetProject(ctx context.Context, project string) error {
+	return c.conn.Call(ctx, protocol.Forget, protocol.ProjectRef{Project: project}, nil)
+}
+
+// ChangeDiff is what the change in dir did, whole.
+func (c *Client) ChangeDiff(ctx context.Context, dir string) ([]protocol.FileDiff, error) {
+	var out []protocol.FileDiff
+	err := c.conn.Call(ctx, protocol.ChangeDiff, protocol.ChangeRef{Dir: dir}, &out)
+	return out, err
+}
+
+// EditChange keeps the change described as its person wrote it.
+func (c *Client) EditChange(ctx context.Context, dir, text string) error {
+	return c.conn.Call(ctx, protocol.Edit, protocol.EditParams{Dir: dir, Text: text}, nil)
+}

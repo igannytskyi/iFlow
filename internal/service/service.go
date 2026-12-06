@@ -69,6 +69,12 @@ type Config struct {
 	// KeepFile is where a service asked to shut down keeping its runs
 	// leaves them, and where the next one finds them to carry on.
 	KeepFile string
+	// ProjectsDir is where a repository a screen adds is cloned; "" leaves
+	// the service able to add folders alone.
+	ProjectsDir string
+	// Keep keeps a project among the person's, and Forget takes it away;
+	// nil leaves the service unable to.
+	Keep, Forget func(project string) error
 }
 
 // Service is the runs being carried, and who watches each, and the
@@ -83,8 +89,11 @@ type Service struct {
 	estate   *estate.Local
 	talk     talk
 
-	since    time.Time
-	keepFile string
+	since       time.Time
+	keepFile    string
+	projectsDir string
+	keep        func(string) error
+	forget      func(string) error
 	// ended is closed, once, when the service is to stop listening:
 	// asked to shut down, or one way in failing. It is made with the
 	// service, so that it may be ended before it serves.
@@ -101,7 +110,7 @@ type Service struct {
 // New is a service made with cfg. Its runs end when ctx does.
 func New(ctx context.Context, cfg Config) *Service {
 	s := &Service{maker: cfg.Maker, person: cfg.Person, projects: cfg.Projects, model: cfg.Model, gate: cfg.Gate, estate: cfg.Estate, ctx: ctx, runs: map[string]*entry{},
-		since: time.Now(), keepFile: cfg.KeepFile, ended: make(chan struct{})}
+		since: time.Now(), keepFile: cfg.KeepFile, projectsDir: cfg.ProjectsDir, keep: cfg.Keep, forget: cfg.Forget, ended: make(chan struct{})}
 	s.talk.bounds = func() tuning.Set {
 		if s.maker == nil {
 			return tuning.Set{}
@@ -406,6 +415,45 @@ func (s *Service) Handle(ctx context.Context, c *protocol.Conn, method string, p
 		}
 		e.cancel()
 		return nil, nil
+	case protocol.Files:
+		var p protocol.FilesParams
+		if err := protocol.Decode(params, &p); err != nil {
+			return nil, err
+		}
+		return projectFiles(p)
+	case protocol.Read:
+		var p protocol.ReadParams
+		if err := protocol.Decode(params, &p); err != nil {
+			return nil, err
+		}
+		return readFiles(p)
+	case protocol.Add:
+		var p protocol.AddParams
+		if err := protocol.Decode(params, &p); err != nil {
+			return nil, err
+		}
+		return addProject(ctx, s.projectsDir, s.keep, p)
+	case protocol.Forget:
+		var p protocol.ProjectRef
+		if err := protocol.Decode(params, &p); err != nil {
+			return nil, err
+		}
+		if s.forget == nil {
+			return nil, errors.New("the service keeps no projects")
+		}
+		return nil, s.forget(p.Project)
+	case protocol.ChangeDiff:
+		var p protocol.ChangeRef
+		if err := protocol.Decode(params, &p); err != nil {
+			return nil, err
+		}
+		return ChangeDiff(p.Dir)
+	case protocol.Edit:
+		var p protocol.EditParams
+		if err := protocol.Decode(params, &p); err != nil {
+			return nil, err
+		}
+		return nil, editChange(p)
 	case protocol.Watch:
 		var p protocol.RunRef
 		if err := protocol.Decode(params, &p); err != nil {

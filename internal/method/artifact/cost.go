@@ -2,6 +2,7 @@ package artifact
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -63,17 +64,19 @@ func AppendCost(dir string, c Cost) error {
 }
 
 // Costs reads a change's records; a change with none has none.
-func Costs(dir string) ([]Cost, error) {
-	f, err := os.Open(filepath.Join(dir, CostFile))
+func Costs(dir string) ([]Cost, error) { return CostsFrom(Disk, dir) }
+
+// CostsFrom reads a change's records from f.
+func CostsFrom(f Files, dir string) ([]Cost, error) {
+	b, err := f.ReadFile(filepath.Join(dir, CostFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
 	var out []Cost
-	sc := bufio.NewScanner(f)
+	sc := bufio.NewScanner(bytes.NewReader(b))
 	for sc.Scan() {
 		var c Cost
 		if err := json.Unmarshal(sc.Bytes(), &c); err != nil {

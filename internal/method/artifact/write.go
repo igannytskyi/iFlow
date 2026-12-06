@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/igannytskyi/iflow/internal/atomicfile"
 	"github.com/igannytskyi/iflow/internal/method/meta"
 )
 
@@ -140,6 +142,17 @@ func (d SpecDoc) Markdown() string {
 // specification: the document a person reads and changes, while
 // 01-specification.md is the method's record of how the change is judged.
 const ChangeFile = "change.md"
+
+// EditChange keeps the change described as its person wrote it before
+// accepting it, and records that they did: what they write becomes what
+// the agents build from.
+func EditChange(dir, name, text string, at time.Time) error {
+	if err := atomicfile.Write(filepath.Join(dir, ChangeFile), []byte(text), 0o644); err != nil {
+		return err
+	}
+	return Record{Name: name, Dir: dir}.Append(Crossing{At: at.Format("2006-01-02"),
+		Stage: "specification", Object: ChangeFile, Note: "the change described, edited by its person before acceptance"})
+}
 
 // ChangeDoc is the change described.
 type ChangeDoc struct {

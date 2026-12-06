@@ -63,8 +63,11 @@ func Save(dir string, s Stage, d Document) error {
 
 // LoadJSON reads a stage document into d. It reports false when the stage
 // has no JSON, which is a change written before the model, to be migrated.
-func LoadJSON(dir string, s Stage, d any) (bool, error) {
-	b, err := os.ReadFile(JSONFile(dir, s))
+func LoadJSON(dir string, s Stage, d any) (bool, error) { return LoadJSONFrom(Disk, dir, s, d) }
+
+// LoadJSONFrom reads a stage document from f into d.
+func LoadJSONFrom(f Files, dir string, s Stage, d any) (bool, error) {
+	b, err := f.ReadFile(JSONFile(dir, s))
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
@@ -90,17 +93,19 @@ const RecordFile = "record.jsonl"
 var records sync.Mutex
 
 // ReadRecord is every crossing of a change's record, in order.
-func ReadRecord(dir string) ([]meta.Crossing, error) {
-	f, err := os.Open(filepath.Join(dir, RecordFile))
+func ReadRecord(dir string) ([]meta.Crossing, error) { return ReadRecordFrom(Disk, dir) }
+
+// ReadRecordFrom is every crossing of a change's record, read from f.
+func ReadRecordFrom(f Files, dir string) ([]meta.Crossing, error) {
+	b, err := f.ReadFile(filepath.Join(dir, RecordFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
 	var out []meta.Crossing
-	sc := bufio.NewScanner(f)
+	sc := bufio.NewScanner(bytes.NewReader(b))
 	sc.Buffer(make([]byte, 0, 64<<10), 4<<20)
 	for n := 1; sc.Scan(); n++ {
 		line := bytes.TrimSpace(sc.Bytes())
