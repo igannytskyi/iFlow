@@ -1,8 +1,10 @@
 #cloud-config
 # The server's first boot: the service's own user, the system's packages,
 # Caddy (the front that holds the certificate), mise, and a firewall open to
-# SSH and HTTPS alone. What is iFlow's — its checkout, its build, its units —
+# SSH and HTTPS alone. What is iFlow's (its checkout, its build, its units)
 # mise run server:setup puts there, and mise run deploy keeps current.
+# ASCII alone: doctl sends the file's other characters re-encoded, and
+# cloud-init then drops the whole of it.
 
 package_update: true
 package_upgrade: true
@@ -37,7 +39,7 @@ runcmd:
   # Where the service's token and keys are kept: root writes, iflow reads.
   - install -d -m 0750 -o root -g iflow /etc/iflow
   - install -d -m 0755 -o iflow -g iflow /home/iflow/projects
-  # SSH, and HTTPS (80 for the certificate's challenge) — nothing else.
+  # SSH, and HTTPS (80 for the certificate's challenge); nothing else.
   - ufw default deny incoming
   - ufw allow OpenSSH
   - ufw allow 80/tcp

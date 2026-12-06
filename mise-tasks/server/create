@@ -22,6 +22,11 @@ else
 		doctl compute ssh-key import "iflow-$(hostname -s)" --public-key-file "$SSH_KEY.pub" >/dev/null
 	fi
 
+	if [ "$(LC_ALL=C tr -d '\000-\177' <deploy/cloud-init.yaml | wc -c)" -ne 0 ]; then
+		echo "deploy/cloud-init.yaml has characters other than ASCII: doctl would garble them, and the first boot would skip the file" >&2
+		exit 1
+	fi
+
 	# A region offers only some sizes, and the list changes: asked before the price.
 	regions=$(doctl compute region list -o json)
 	if ! jq -e --arg r "$IFLOW_REGION" --arg s "$IFLOW_SIZE" \

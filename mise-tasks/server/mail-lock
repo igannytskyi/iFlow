@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+#MISE tools={jq="latest"}
+#MISE description="Tell the mail of the world that IFLOW_ZONE sends none: SPF, DMARC and DKIM records that make a forged sender fail"
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+# shellcheck source=deploy/lib.sh
+source deploy/lib.sh
+
+zone=$(cloudflare GET "/zones?name=$IFLOW_ZONE" | jq -r '.result[0].id // empty')
+if [ -z "$zone" ]; then
+	echo "Cloudflare has no zone $IFLOW_ZONE this token sees" >&2
+	exit 1
+fi
+
+# txt makes the zone's TXT record at $1 whose text starts with $2 say $3:
+# the one there is changed, or one is added.
+txt() {
+	local name=$1 kind=$2 text=$3 id record
+	id=$(cloudflare GET "/zones/$zone/dns_records?type=TXT&name=$(jq -rn --arg n "$name" '$n | @uri')" |
+		jq -r --arg k "$kind" '[.result[] | select(.content | ltrimstr("\"") | startswith($k))][0].id // empty')
+	record=$(jq -nc --arg n "$name" --arg t "\"$text\"" '{type: "TXT", name: $n, content: $t, ttl: 3600}')
+	if [ -n "$id" ]; then
+		cloudflare PUT "/zones/$zone/dns_records/$id" "$record" >/dev/null
+	else
+		cloudflare POST "/zones/$zone/dns_records" "$record" >/dev/null
+	fi
+	echo "$name TXT $text"
+}
+
+# No server sends the zone's mail;
+txt "$IFLOW_ZONE" "v=spf1" "v=spf1 -all"
+# no key signs it;
+txt "*._domainkey.$IFLOW_ZONE" "v=DKIM1" "v=DKIM1; p="
+# and a message that claims it anyway is refused.
+txt "_dmarc.$IFLOW_ZONE" "v=DMARC1" "v=DMARC1; p=reject; sp=reject; adkim=s; aspf=s"
