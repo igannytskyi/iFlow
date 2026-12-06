@@ -54,8 +54,10 @@ func (u *UI) commandList() []command {
 	}
 	out = append(out,
 		command{"Settings", "", func() { u.preferring = true }},
-		command{"Add a project", "", u.choose},
 	)
+	for _, t := range u.sites {
+		out = append(out, command{"Add a project", t.Name, func() { u.choose(t) }})
+	}
 	if u.activity {
 		out = append(out, command{"View projects", "sidebar", func() { u.activity = false }})
 	} else {

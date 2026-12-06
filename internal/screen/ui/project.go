@@ -32,6 +32,8 @@ const (
 // about it. Each has its own run, which goes on while another is looked at.
 type project struct {
 	path, name string
+	// site is the service the project is at, which carries its runs.
+	site *site
 	// kept is the copy of the project's changes the window reads, where
 	// the service is on another machine; nil where they are on this one.
 	kept *workspace.Kept
@@ -141,8 +143,11 @@ func (p *project) closeTop() bool {
 	return false
 }
 
-func newProject(path string) *project {
-	p := &project{path: path, name: filepath.Base(path), area: 1, open: map[string]bool{}}
+func newProject(t *site, path string) *project {
+	p := &project{path: path, name: filepath.Base(path), site: t, area: 1, open: map[string]bool{}}
+	if t.remote() {
+		p.kept = &workspace.Kept{Project: path, Within: t.copy()}
+	}
 	p.task.Submit = true
 	p.ground.SingleLine = false
 	return p
@@ -169,12 +174,13 @@ type loaded struct {
 }
 
 func (u *UI) read(p *project) *loaded {
-	ws, err := workspace.OpenFrom(u.files, u.model, filepath.Join(p.path, "changes"))
+	f := p.files()
+	ws, err := workspace.OpenFrom(f, u.model, filepath.Join(p.path, "changes"))
 	if err != nil {
 		ws, _ = workspace.Open(u.model)
 	}
-	led, _ := ledger.ReadFrom(u.files, p.path)
-	return &loaded{ws, newestFirst(u.files, ws.Changes), led}
+	led, _ := ledger.ReadFrom(f, p.path)
+	return &loaded{ws, newestFirst(f, ws.Changes), led}
 }
 
 // watch looks at a project's changes whenever the system says something
@@ -249,10 +255,10 @@ func (u *UI) watch(p *project) {
 func (u *UI) verify(p *project) {
 	// A failure said stays said: the arbiters are not run again on every
 	// reading of the project.
-	if u.client == nil || p.arbiters.Load() != nil || !p.verifying.CompareAndSwap(false, true) {
+	svc, path := p.site.client(), p.path
+	if svc == nil || p.arbiters.Load() != nil || !p.verifying.CompareAndSwap(false, true) {
 		return
 	}
-	svc, path := u.client, p.path
 	go func() {
 		defer p.verifying.Store(false)
 		st, err := svc.Framework(u.ctx, path)
@@ -298,7 +304,7 @@ func (u *UI) take(p *project, l *loaded) {
 	p.ws, p.order, p.led = l.ws, l.order, l.led
 	u.docs.bump()
 	go func() {
-		p.estate.Store(u.readEstate(p.path))
+		p.estate.Store(u.readEstate(p))
 		u.invalidate()
 	}()
 	// Each pass counts for itself: one begun before this reading, and not
@@ -306,7 +312,14 @@ func (u *UI) take(p *project, l *loaded) {
 	checked := new(atomic.Int64)
 	p.checked.Store(checked)
 	ws := l.ws
-	go ws.Check(u.ctx, u.check, u.parallel, func(*workspace.Change) {
+	check := func(ctx context.Context, dir string) (protocol.Report, error) {
+		svc, err := p.site.service()
+		if err != nil {
+			return protocol.Report{}, err
+		}
+		return svc.Check(ctx, dir)
+	}
+	go ws.Check(u.ctx, check, u.parallel, func(*workspace.Change) {
 		checked.Add(1)
 		u.invalidate()
 	})
@@ -353,13 +366,13 @@ func (p *project) state() string {
 // start has the service carry a task along the path, and shows its run.
 func (u *UI) start(p *project, statement string) {
 	statement = strings.TrimSpace(statement)
-	if statement == "" || u.client == nil || p.running() {
+	if statement == "" || p.site.client() == nil || p.running() {
 		return
 	}
 	settles := p.settles
 	p.settles = nil
-	if err := u.begin(p, 1, func(ctx context.Context) (string, error) {
-		return u.client.Start(ctx, protocol.StartParams{Project: p.path, Statement: statement, Settles: settles})
+	if err := u.begin(p, 1, func(ctx context.Context, svc *service.Client) (string, error) {
+		return svc.Start(ctx, protocol.StartParams{Project: p.path, Statement: statement, Settles: settles})
 	}); err != nil {
 		p.failed.Store(new(err.Error()))
 	}
@@ -525,7 +538,7 @@ func (p *project) show(sel string, c *workspace.Change) {
 // and why — appended to its record, never deleting anything — and reads
 // the project again.
 func (u *UI) close(p *project, c *workspace.Change, why string) error {
-	svc, err := u.service()
+	svc, err := p.site.service()
 	if err != nil {
 		return err
 	}

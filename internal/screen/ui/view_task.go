@@ -77,8 +77,9 @@ func (u *UI) composer(p *project) W {
 		hint := "What should change in " + p.name + "? Enter runs it."
 		label := "Run"
 		switch {
-		case u.client == nil:
-			hint = errNoService(u.serviceErr).Error()
+		case p.site.client() == nil:
+			_, err := p.site.service()
+			hint = err.Error()
 		case p.failed.Load() != nil && !chatting && !busy:
 			hint = *p.failed.Load()
 		case answering && p.run != nil && p.run.View().Areas[5] == protocol.Waiting:
@@ -257,7 +258,7 @@ func (u *UI) taskControls(gtx C, p *project, s shown) []W {
 				return
 			}
 			if c != nil {
-				svc, err := u.service()
+				svc, err := p.site.service()
 				if err == nil {
 					err = svc.Halt(u.ctx, c.Change.Dir)
 				}

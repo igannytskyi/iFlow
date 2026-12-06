@@ -75,7 +75,8 @@ func chatRef(p *project, key string) protocol.ChatRef {
 // first time, the service is asked to tell the window how it stands and
 // as it moves.
 func (u *UI) chatOf(p *project, key string) protocol.ChatState {
-	if u.client == nil {
+	svc := p.site.client()
+	if svc == nil {
 		return protocol.ChatState{}
 	}
 	ref := chatRef(p, key)
@@ -84,10 +85,9 @@ func (u *UI) chatOf(p *project, key string) protocol.ChatState {
 			p.talk.watched = map[string]bool{}
 		}
 		p.talk.watched[key] = true
-		svc := u.client
 		go func() { _ = svc.Talk(u.ctx, ref) }()
 	}
-	s, _ := u.client.Chat(ref)
+	s, _ := svc.Chat(ref)
 	return s
 }
 
@@ -243,7 +243,7 @@ func (u *UI) modes(p *project, key string) W {
 // ask puts what was typed to the model, about what is on view: the
 // service asks, and tells the window the answer as it is written.
 func (u *UI) ask(p *project, key, text string) {
-	svc, err := u.service()
+	svc, err := p.site.service()
 	if err != nil {
 		return
 	}

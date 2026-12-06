@@ -236,15 +236,17 @@ func (u *UI) tracesOf(c *workspace.Change) map[string][]protocol.Event {
 
 func (u *UI) readTraces(c *workspace.Change) map[string][]protocol.Event {
 	out := map[string][]protocol.Event{}
-	if u.client == nil {
+	t := u.routes.site(c.Change.Dir)
+	if t == nil || t.client() == nil {
 		return out
 	}
+	svc := t.client()
 	for _, it := range c.Items {
 		if it.Kind != "Candidate" {
 			continue
 		}
 		candidate := filepath.Base(filepath.FromSlash(strings.TrimSuffix(it.Field("Stored at"), "/")))
-		if events, err := u.client.Trace(u.ctx, c.Change.Dir, candidate); err == nil {
+		if events, err := svc.Trace(u.ctx, c.Change.Dir, candidate); err == nil {
 			out[it.Field("Unit")] = events
 		}
 	}

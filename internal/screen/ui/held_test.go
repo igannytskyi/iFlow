@@ -203,7 +203,7 @@ func TestARunStartedElsewhereIsShown(t *testing.T) {
 	if err := os.MkdirAll(elsewhere, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	id, err := u.client.Start(context.Background(), protocol.StartParams{Project: elsewhere, Statement: "make it possible to shout"})
+	id, err := u.here().client().Start(context.Background(), protocol.StartParams{Project: elsewhere, Statement: "make it possible to shout"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +224,7 @@ func TestARunStartedElsewhereIsShown(t *testing.T) {
 		t.Errorf("the run's project is not on view at the run: %q", p.selected)
 	}
 	u.runsMu.Lock()
-	held := u.runOf[id] == p
+	held := u.runOf[runRef{u.here(), id}] == p
 	u.runsMu.Unlock()
 	if !held {
 		t.Error("the run is not held as the project's: what it moves would not be told")
@@ -246,7 +246,7 @@ func TestTheWindowFollowsTheServiceThatReplacedIt(t *testing.T) {
 	}
 	u, socket := testUIServed(t, &cfg, exampleDir(t))
 	ctx := context.Background()
-	old := u.client
+	old := u.here().client()
 	if _, err := old.Shutdown(ctx, true); err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +262,7 @@ func TestTheWindowFollowsTheServiceThatReplacedIt(t *testing.T) {
 	go func() {
 		_ = service.New(sctx, service.Config{Maker: service.FlowMaker{Config: func() (flow.Config, string) { return cfg, "" }}, Gate: cfg.Gate, Estate: cfg.Estate, Person: "a test"}).Serve(sctx, l)
 	}()
-	waitFor(t, "the window to speak to the new service", func() bool { draw(u); return u.client != old })
+	waitFor(t, "the window to speak to the new service", func() bool { draw(u); return u.here().client() != old })
 
 	next, err := service.Dial(ctx, socket, "another screen", nil)
 	if err != nil {
