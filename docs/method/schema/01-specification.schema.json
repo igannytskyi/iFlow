@@ -157,6 +157,14 @@
       "description": "what the document says besides its fields, for one written before the model held it",
       "type": "string"
     },
+    "route": {
+      "description": "the way the change is carried: full, or short for a small change",
+      "enum": [
+        "full",
+        "short"
+      ],
+      "type": "string"
+    },
     "schema": {
       "description": "the version of the data model this was written in",
       "minimum": 0,

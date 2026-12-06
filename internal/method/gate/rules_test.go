@@ -190,6 +190,9 @@ func TestEachRuleIsNamedWhenBroken(t *testing.T) {
 		{"R24", func(t *testing.T, _, dir string) {
 			alter(t, dir, artifact.Plan, func(d *meta.Plan) { d.Units[0].Criteria = d.Units[0].Criteria[:1] })
 		}},
+		{"R25", func(t *testing.T, _, dir string) {
+			alter(t, dir, artifact.Specification, func(d *spec) { d.Route, d.Scope.Included = meta.ShortRoute, append(d.Scope.Included, "src/") })
+		}},
 		{"R19", func(t *testing.T, _, dir string) {
 			alter(t, dir, artifact.Specification, func(d *spec) { d.Criteria[0].Criterion = "src/a.go returns one" })
 		}},

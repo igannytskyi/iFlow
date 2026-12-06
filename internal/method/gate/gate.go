@@ -222,4 +222,5 @@ var registry = []check{
 	{"verified before entry", 6, []string{"R22"}, verifiedBeforeEntry},
 	{"what was handed is kept", 9, []string{"R23"}, handedKept},
 	{"plan invariants", 2, []string{"R24"}, planInvariants},
+	{"short route", 1, []string{"R25"}, shortRoute},
 }

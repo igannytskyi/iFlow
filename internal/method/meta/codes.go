@@ -53,6 +53,10 @@ type Provenance string
 // Confidence is how far a derivation can be trusted.
 type Confidence string
 
+// Route is the way a change is carried: the full one, or the short one a
+// small change may take.
+type Route string
+
 // UnitKind is what a unit of work writes: the contract every other unit
 // builds on, the tests that judge the change, or its code.
 type UnitKind string
@@ -66,6 +70,7 @@ type DeclKind string
 var Codes = map[string][]string{
 	"IntentStatus":     {"open", "satisfied", "withdrawn"},
 	"Class":            {"C1P", "C1T", "C2", "C3", "C4", "C5"},
+	"Route":            {"full", "short"},
 	"PlanNeed":         {"required", "not-required"},
 	"Procedure":        {"machine", "human"},
 	"EvidenceKind":     {"test-run", "static-analysis", "runtime-observation", "human-affirmation", "transformation-proof"},
@@ -92,6 +97,9 @@ const (
 	Open      IntentStatus = "open"
 	Satisfied IntentStatus = "satisfied"
 	Withdrawn IntentStatus = "withdrawn"
+
+	FullRoute  Route = "full"
+	ShortRoute Route = "short"
 
 	Required    PlanNeed = "required"
 	NotRequired PlanNeed = "not-required"

@@ -72,6 +72,9 @@ type drafting struct {
 // blocking, reviewRounds times at most. It keeps nothing but the costs,
 // the reviews and the record of what was said.
 func (r *Run) drafting(ctx context.Context, byTests []string, feedback string) drafting {
+	if r.spec.Route == string(meta.ShortRoute) {
+		return r.derived()
+	}
 	var p drafting
 	var drafted, from *planDraft
 	for round := 1; ; round++ {
@@ -85,7 +88,7 @@ func (r *Run) drafting(ctx context.Context, byTests []string, feedback string) d
 		}
 		spec := r.specText()
 		text := planText(p.units, p.approach)
-		v, err := r.reviewed(ctx, 2, "plan", planReviewSystem, "# The specification\n\n"+spec+"\n# The plan\n\n"+text+
+		v, err := r.reviewed(ctx, r.cfg.reviewer(), 2, "plan", planReviewSystem, "# The specification\n\n"+spec+"\n# The plan\n\n"+text+
 			"\n# What exists where the change works — every definition by its first line\n\n"+r.signatures(), round)
 		if err != nil {
 			r.say(2, "", "the review could not be had: %v", err)
@@ -216,8 +219,12 @@ func (r *Run) plan(ctx context.Context) error {
 	}
 	// doc is the plan described, for plan.md; record, below, is the plan's
 	// record in the data model.
+	intermediate := "yes — the tests alone fail and nothing ships on them; each code unit leaves the estate building"
+	if planner == shortPlanner {
+		intermediate = "yes — one unit, which leaves the estate building"
+	}
 	doc := artifact.PlanDoc{Name: r.slug, Spec: r.id("SPEC"), Phases: "1",
-		Intermediate: "yes — the tests alone fail and nothing ships on them; each code unit leaves the estate building",
+		Intermediate: intermediate,
 		Residue:      "none — remove the new tests and what the code units added",
 		Coverage: fmt.Sprintf("The units cover all %d criteria. The estate reached %d file(s) from the scope, %d of them firmly.",
 			len(all), totalReach, totalFirm),
@@ -390,4 +397,39 @@ func (r *Run) planOutsideScope(p planDraft) []string {
 		}
 	}
 	return out
+}
+
+// shortPlanner is who planned a change on the short route.
+const shortPlanner = "derived from the specification: the short route"
+
+// derived is the plan of a change on the short route, which no planner
+// divides: one code unit, its scope the specification's, serving every
+// criterion (meta.ShortPlanBreaches), its ticket the specification's own
+// words. Its review says why there was nothing to review apart from the
+// specification, and is kept as every review is.
+func (r *Run) derived() drafting {
+	d := r.spec
+	var crit []string
+	for i, c := range d.Criteria {
+		crit = append(crit, fmt.Sprintf("%s %s — when %s, then %s", r.id("CR", i+1), c.Criterion, c.When, c.Then))
+	}
+	tasks := points(d.Document.Requirements)
+	if len(tasks) == 0 {
+		tasks = crit // a specification resumed keeps its criteria, not its document
+	}
+	t := ticket{Title: d.Name, Kind: string(meta.CodeUnit), Scope: d.Scope, Criteria: r.criterionIDs(),
+		Objective: strings.TrimSpace(d.Statement + " " + d.Document.Summary), Tasks: tasks,
+		Constraints: points{"touch only " + strings.Join(d.Scope, ", ")}, EdgeCases: d.Document.EdgeCases, DoneWhen: crit}
+	units, problem := r.unitsOf(planDraft{Units: tickets{t}})
+	if problem != "" {
+		return drafting{planner: "the short route's one unit could not be derived: " + problem}
+	}
+	why := "There was nothing to review apart from the specification: on the short route the plan is derived from it — one code unit, its scope the specification's, serving every criterion — and divides nothing a reviewer could find wrong. The specification was reviewed; the verdict on what the unit makes is assurance's, independent of it."
+	if dir := filepath.Join(r.dir, "reviews"); os.MkdirAll(dir, 0o755) == nil {
+		kept, _ := filepath.Glob(filepath.Join(dir, "plan-*.md"))
+		_ = os.WriteFile(filepath.Join(dir, fmt.Sprintf("plan-%d.md", len(kept)+1)), []byte("# Review of the plan\n\nBy: "+shortPlanner+"\n\n"+why+"\n"), 0o644)
+	}
+	_ = r.record("review", r.id("SPEC"), "the plan derived on the short route: nothing divided, so nothing to review apart from the specification")
+	approach := []artifact.Part{{Title: "How", Text: "The short route: one agent carries the change whole, from the specification's own words."}}
+	return drafting{units: units, approach: approach, planner: shortPlanner}
 }

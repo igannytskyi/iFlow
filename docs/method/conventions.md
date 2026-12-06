@@ -32,6 +32,15 @@ The `<nnn>` of a unit, grant, candidate, verdict and evidence is always the inte
 
 A class is carried by the **work unit**. A specification carries only a default. An equivalence claim resting on testimony makes the class `C1T`, never `C1P`.
 
+## Route
+
+The way a change is carried. Both routes keep every area and every document; the short one spares a small change what it does not need. A specification written before routes is on the full route.
+
+| Code | Meaning |
+|---|---|
+| `full` | The plan divided by a planner and reviewed; tests written first where the criteria need new ones |
+| `short` | A small change: its criteria decided by the person or by the tests already there, at most three files named one by one. Its plan is one code unit derived from the specification, its reviews are its author's, and its verdict stays independent ([rules.md](rules.md) R25) |
+
 ## Provenance
 
 | Code | Meaning |
