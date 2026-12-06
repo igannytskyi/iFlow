@@ -47,8 +47,9 @@ func PlanBreaches(p Plan, s Specification) []Breach {
 		return slices.ContainsFunc(u.Provides, func(pr Provision) bool { return pr.Kind == Described })
 	})
 
-	// P1: at most one contract, first; then the tests; then the code.
-	rank := map[UnitKind]int{ContractUnit: 0, TestsUnit: 1, CodeUnit: 2}
+	// P1: at most one contract, first; then the tests; then the code — or
+	// one change unit, which writes the tests and the code together, alone.
+	rank := map[UnitKind]int{ContractUnit: 0, TestsUnit: 1, CodeUnit: 2, ChangeUnit: 2}
 	contracts, codes := 0, 0
 	for i, u := range p.Units {
 		if r, ok := rank[u.Kind]; ok && i > 0 {
@@ -59,7 +60,7 @@ func PlanBreaches(p Plan, s Specification) []Breach {
 		switch u.Kind {
 		case ContractUnit:
 			contracts++
-		case CodeUnit:
+		case CodeUnit, ChangeUnit:
 			codes++
 		}
 	}
@@ -69,12 +70,15 @@ func PlanBreaches(p Plan, s Specification) []Breach {
 	if codes == 0 {
 		add("P1", "", "has no code unit")
 	}
+	if slices.ContainsFunc(p.Units, func(u WorkUnit) bool { return u.Kind == ChangeUnit }) && len(p.Units) > 1 {
+		add("P1", "", "has a change unit and %d other unit(s); a change unit carries the change alone", len(p.Units)-1)
+	}
 
 	var provided []Provision // every name the code units provide, in order
 	for _, u := range p.Units {
 		// P2: every unit names its kind, a scope and what it is to do.
 		if !Allowed("UnitKind", string(u.Kind)) {
-			add("P2", u.ID, "is of kind %q, which is none of contract, tests, code", u.Kind)
+			add("P2", u.ID, "is of kind %q, which is none of contract, tests, code, change", u.Kind)
 		}
 		if len(u.Scope) == 0 {
 			add("P2", u.ID, "has no scope: a unit writes files — a criterion the existing tests judge is served by the code units, not by a unit of its own")
@@ -92,6 +96,11 @@ func PlanBreaches(p Plan, s Specification) []Breach {
 			allowed = s.NewTests
 		case CodeUnit:
 			allowed, excluded = s.Scope.Included, s.Scope.Excluded
+		case ChangeUnit:
+			// The new tests are its to write even where the scope excludes
+			// them from code.
+			allowed = append(slices.Clone(s.Scope.Included), s.NewTests...)
+			excluded = slices.DeleteFunc(slices.Clone(s.Scope.Excluded), func(f string) bool { return slices.Contains(s.NewTests, f) })
 		case ContractUnit:
 			for _, pr := range u.Provides {
 				allowed = append(allowed, pr.File)
@@ -141,11 +150,12 @@ func PlanBreaches(p Plan, s Specification) []Breach {
 		provided = append(provided, u.Provides...)
 	}
 
-	// P4: every new test file is written by exactly one tests unit.
+	// P4: every new test file is written by exactly one tests unit, or by
+	// the change unit.
 	for _, t := range s.NewTests {
 		n := 0
 		for _, u := range p.Units {
-			if u.Kind == TestsUnit && slices.Contains(u.Scope, t) {
+			if (u.Kind == TestsUnit || u.Kind == ChangeUnit) && slices.Contains(u.Scope, t) {
 				n++
 			}
 		}
@@ -155,7 +165,9 @@ func PlanBreaches(p Plan, s Specification) []Breach {
 	}
 	// P5: every criterion is made true by some code unit.
 	for _, c := range s.Criteria {
-		if !slices.ContainsFunc(p.Units, func(u WorkUnit) bool { return u.Kind == CodeUnit && slices.Contains(u.Criteria, c.ID) }) {
+		if !slices.ContainsFunc(p.Units, func(u WorkUnit) bool {
+			return (u.Kind == CodeUnit || u.Kind == ChangeUnit) && slices.Contains(u.Criteria, c.ID)
+		}) {
 			add("P5", "", "no code unit serves %s — the code unit that makes it true names it in its criteria; a tests unit naming it judges it, and makes nothing true", c.ID)
 		}
 	}
@@ -193,7 +205,7 @@ func PlanBreaches(p Plan, s Specification) []Breach {
 	// new tests they are for.
 	for _, u := range p.Units {
 		for _, f := range u.Scope {
-			if u.Kind == TestsUnit && slices.Contains(s.NewTests, f) {
+			if (u.Kind == TestsUnit || u.Kind == ChangeUnit) && slices.Contains(s.NewTests, f) {
 				continue
 			}
 			if slices.ContainsFunc(s.Arbiters, func(a Arbiter) bool { return a.Path == f }) || slices.Contains(s.SuiteTests, f) {

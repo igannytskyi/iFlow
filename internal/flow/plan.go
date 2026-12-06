@@ -1,6 +1,7 @@
 package flow
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -74,6 +75,11 @@ type drafting struct {
 func (r *Run) drafting(ctx context.Context, byTests []string, feedback string) drafting {
 	if r.spec.Route == string(meta.ShortRoute) {
 		return r.derived()
+	}
+	if r.cfg.One && !r.cfg.Whole && len(r.spec.NewTests) > 0 {
+		if lines, fits := r.fitsOne(); fits {
+			return r.derivedChange(lines)
+		}
 	}
 	var p drafting
 	var drafted, from *planDraft
@@ -225,7 +231,7 @@ func (r *Run) plan(ctx context.Context) error {
 	// doc is the plan described, for plan.md; record, below, is the plan's
 	// record in the data model.
 	intermediate := "yes — the tests alone fail and nothing ships on them; each code unit leaves the estate building"
-	if planner == shortPlanner {
+	if planner == shortPlanner || planner == oneAgent {
 		intermediate = "yes — one unit, which leaves the estate building"
 	}
 	doc := artifact.PlanDoc{Name: r.slug, Spec: r.id("SPEC"), Phases: "1",
@@ -415,6 +421,63 @@ func (r *Run) planOutsideScope(p planDraft) []string {
 
 // shortPlanner is who planned a change on the short route.
 const shortPlanner = "derived from the specification: the short route"
+
+// oneAgent is who plans a change one agent carries: nobody — its one unit
+// is derived from the specification.
+const oneAgent = "derived from the specification: one agent writes the tests and the code"
+
+// fitsOne says how many lines the files the change may touch hold, and
+// whether one agent can carry it whole: a folder of the scope counts every
+// file under it, a file not there yet nothing.
+func (r *Run) fitsOne() (int, bool) {
+	lines := 0
+	for _, f := range append(slices.Clone(r.spec.Scope), r.spec.NewTests...) {
+		_ = filepath.WalkDir(filepath.Join(r.repo, filepath.FromSlash(strings.TrimSuffix(f, "/"))), func(p string, d os.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return nil // what is not there yet weighs nothing
+			}
+			if b, err := os.ReadFile(p); err == nil {
+				lines += bytes.Count(b, []byte("\n"))
+			}
+			return nil
+		})
+	}
+	return lines, lines <= r.cfg.Bounds.Flow.Filled().OneLines
+}
+
+// derivedChange is the plan of a change one agent carries: one change unit,
+// its scope the specification's with its new tests, serving every
+// criterion; the agent writes the tests and the code together. Nothing is
+// divided, so there is nothing for a reviewer of plans to find wrong; what
+// the agent makes, tests among them, is judged by assurance.
+func (r *Run) derivedChange(lines int) drafting {
+	d := r.spec
+	var crit []string
+	for i, c := range d.Criteria {
+		crit = append(crit, fmt.Sprintf("%s %s — when %s, then %s", r.id("CR", i+1), c.Criterion, c.When, c.Then))
+	}
+	tasks := points(d.Document.Requirements)
+	if len(tasks) == 0 {
+		tasks = crit
+	}
+	scope := slices.Clone(d.Scope)
+	for _, t := range d.NewTests {
+		if !slices.Contains(scope, t) {
+			scope = append(scope, t)
+		}
+	}
+	u := unit{title: d.Name, class: d.Class, kind: meta.ChangeUnit, scope: scope, criteria: r.criterionIDs(),
+		brief: ticket{Objective: strings.TrimSpace(d.Statement + " " + d.Document.Summary), Tasks: tasks,
+			Constraints: points{"touch only " + strings.Join(scope, ", ")}, EdgeCases: d.Document.EdgeCases, DoneWhen: crit}.brief()}
+	why := fmt.Sprintf("There was nothing to review apart from the specification: the change fits one agent — the files it may touch hold %d lines, of %d one agent carries — so its plan is derived from the specification, one change unit whose agent writes the new tests and the code together, serving every criterion. Nothing is divided that a reviewer could find wrong; the verdict on what the unit makes, its tests among it, is assurance's, independent of it.", lines, r.cfg.Bounds.Flow.Filled().OneLines)
+	if dir := filepath.Join(r.dir, "reviews"); os.MkdirAll(dir, 0o755) == nil {
+		kept, _ := filepath.Glob(filepath.Join(dir, "plan-*.md"))
+		_ = os.WriteFile(filepath.Join(dir, fmt.Sprintf("plan-%d.md", len(kept)+1)), []byte("# Review of the plan\n\nBy: "+oneAgent+"\n\n"+why+"\n"), 0o644)
+	}
+	_ = r.record("review", r.id("SPEC"), "the plan derived for one agent: nothing divided, so nothing to review apart from the specification")
+	approach := []artifact.Part{{Title: "How", Text: "One agent carries the change whole, from the specification's own words: it writes the tests that decide the criteria and the code that passes them."}}
+	return drafting{units: r.number([]unit{u}), approach: approach, planner: oneAgent}
+}
 
 // derived is the plan of a change on the short route, which no planner
 // divides: one code unit, its scope the specification's, serving every

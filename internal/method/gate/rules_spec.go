@@ -137,7 +137,9 @@ func candidatesStored(r *run) {
 }
 
 // arbiterChangesSeparate — R8: only a unit that is preparatory for another
-// may touch the arbiter.
+// may touch the arbiter; a change unit, which writes the change's new tests
+// with its code, may touch those and no other — a reviewer who wrote
+// neither holds them to the criteria in assurance.
 func arbiterChangesSeparate(r *run) {
 	if !r.has(a.Execution) || !r.has(a.Specification) {
 		return
@@ -146,16 +148,22 @@ func arbiterChangesSeparate(r *run) {
 	if len(judges) == 0 {
 		return
 	}
-	preparatory := map[string]bool{}
+	preparatory, change := map[string]bool{}, map[string]bool{}
 	if r.c.Meta.Plan != nil {
 		for _, u := range r.c.Meta.Plan.Units {
 			if len(u.PreparatoryFor) > 0 {
 				preparatory[u.ID] = true
 			}
+			if u.Kind == meta.ChangeUnit {
+				change[u.ID] = true
+			}
 		}
 	}
+	newTests := r.c.Meta.Specification.NewTests
 	for _, ca := range r.c.Meta.Execution.Candidates {
-		i := slices.IndexFunc(judges, func(p string) bool { return strings.Contains(ca.Artefacts, p) })
+		i := slices.IndexFunc(judges, func(p string) bool {
+			return strings.Contains(ca.Artefacts, p) && !(change[ca.Unit] && slices.Contains(newTests, p))
+		})
 		if i >= 0 && !preparatory[ca.Unit] {
 			r.fail("R8", "%s touches the arbiter (%s) and is nobody's preparatory work", or(ca.Unit), judges[i])
 		}

@@ -161,7 +161,8 @@
             "enum": [
               "contract",
               "tests",
-              "code"
+              "code",
+              "change"
             ],
             "type": "string"
           },

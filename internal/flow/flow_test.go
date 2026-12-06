@@ -46,7 +46,7 @@ func (s stubModel) Ask(_ context.Context, system, prompt string) (string, llm.Us
 			return `{"verdict":"insufficient","findings":[{"severity":"blocking","where":"Edge cases","finding":"an empty name is not covered","suggestion":"say what shouting nothing gives"},{"severity":"major","where":"Risks","finding":"the risks are thin","suggestion":""}],"questions_for_the_person":["should shouting add an exclamation mark?"]}`, llm.Usage{Model: "stub"}, nil
 		}
 		return `{"verdict":"sufficient","findings":[{"severity":"minor","where":"Risks","finding":"thin","suggestion":""}],"questions_for_the_person":[]}`, llm.Usage{Model: "stub"}, nil
-	case planReviewSystem:
+	case planReviewSystem, testsReviewSystem:
 		return `{"verdict":"sufficient","findings":[],"questions_for_the_person":[]}`, llm.Usage{Model: "stub"}, nil
 	}
 	return s.answer, llm.Usage{Model: "stub", Input: 100, Output: 50}, nil
@@ -1265,11 +1265,11 @@ func TestAMendStoppedIsResumedWithThePersonsWords(t *testing.T) {
 	add("admission", "admitted")
 	add("execution", mendNote+"the border is missing")
 	add("stopped", "stopped in area 4")
-	if got := mendOf(dir); got != "the border is missing" {
+	if got, _ := mendOf(dir); got != "the border is missing" {
 		t.Errorf("resumed with %q", got)
 	}
 	add("admission", "admitted again")
-	if got := mendOf(dir); got != "" {
+	if got, _ := mendOf(dir); got != "" {
 		t.Errorf("an admitted mend is resumed with again: %q", got)
 	}
 }

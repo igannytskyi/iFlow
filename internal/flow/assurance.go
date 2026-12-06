@@ -16,9 +16,16 @@ import (
 
 // refused is a finished change the person read and did not affirm: its
 // units are carried again with what the person said.
-type refused struct{ why string }
+// refused is a finished change not affirmed: by the person, where by is
+// empty, or by the reviewer of the tests a change unit wrote with its code.
+type refused struct{ why, by string }
 
-func (e *refused) Error() string { return "the person did not affirm the change: " + e.why }
+func (e *refused) Error() string {
+	if e.by != "" {
+		return e.by + " found the tests wrong: " + e.why
+	}
+	return "the person did not affirm the change: " + e.why
+}
 
 // assure is area 5: evidence gathered in a copy of the estate holding every
 // candidate, by what judges the change, and a verdict on every criterion.
@@ -44,8 +51,9 @@ func (r *Run) assure(ctx context.Context) error {
 	// every one of them passed, as the runner's report says: one failing
 	// test fails its own criterion, and no other.
 	critHolds := map[string]bool{}
+	var testsWrong string // what the reviewer of a change unit's tests found
 	for i, prep := range r.units {
-		if !prep.isTests() {
+		if !prep.isTests() && !prep.isChange() {
 			continue
 		}
 		ca := r.id("CA", i+1)
@@ -65,17 +73,37 @@ func (r *Run) assure(ctx context.Context) error {
 			r.keepReport(ev, run.Raw)
 		}
 		how := "written by " + prep.id + " and failed against the unchanged estate before the change existed — candidates/" + ca + "/failing-before.txt"
+		independence, sound := meta.ByPrecommitment, true
+		if prep.isChange() {
+			// Written by the agent that wrote the code, they stand apart from
+			// it only once someone who wrote neither holds them to the
+			// criteria: without that, they support no verdict (R3).
+			how = "written by " + prep.id + " with the code, and failed against the estate as it stood without it — candidates/" + ca + "/failing-before.txt"
+			v, err := r.reviewTests(ctx, prep, ws)
+			switch {
+			case err != nil:
+				independence, sound = meta.NotIndependent, false
+				how += "; held to the criteria by nobody who did not write them: the reviewer could not be had (" + err.Error() + ")"
+			case !v.sufficient():
+				independence, sound = meta.NotIndependent, false
+				how += "; " + testsReviewer + " found them wrong"
+				testsWrong = v.blocking()
+			default:
+				independence = meta.ByExecutor
+				how += "; held to the criteria by " + testsReviewer + " who found nothing that stops them"
+			}
+		}
 		if !run.Reported {
 			how += "; " + run.Why
 		}
 		doc.Evidence = append(doc.Evidence, meta.Evidence{ID: ev, Subject: meta.OfCandidate, Kind: meta.TestRun, Producer: shown(cmd),
-			Independence: meta.ByPrecommitment, How: how,
+			Independence: independence, How: how,
 			Repeatable: meta.Yes, ObtainedAt: today(), ValidUntil: "next change to " + strings.Join(r.spec.Scope, ", ")})
 		failed := run.failed(names)
 		for _, t := range r.ledgerOf(prep.id) {
 			byCriterion[t.Criterion] = ev
 			holds, seen := critHolds[t.Criterion]
-			critHolds[t.Criterion] = (holds || !seen) && !slices.Contains(failed, t.Test)
+			critHolds[t.Criterion] = sound && (holds || !seen) && !slices.Contains(failed, t.Test)
 		}
 		r.say(5, ev, "%s: %s %s", ev, shown(cmd), verdictWord(ok))
 	}
@@ -165,6 +193,9 @@ func (r *Run) assure(ctx context.Context) error {
 	if rep, err := r.check(ctx, 5); err != nil || !rep.Passed() {
 		return r.fail(5, "the assurance does not pass the gate")
 	}
+	if !allMet && testsWrong != "" && r.refusals < r.cfg.Bounds.Flow.Filled().Refusals {
+		return &refused{why: testsWrong, by: testsReviewer}
+	}
 	if !allMet && refusal != "" && r.refusals < r.cfg.Bounds.Flow.Filled().Refusals {
 		return &refused{why: refusal}
 	}
@@ -228,4 +259,46 @@ func (r *Run) keepReport(ev, raw string) {
 	if err := os.MkdirAll(dir, 0o755); err == nil {
 		_ = os.WriteFile(filepath.Join(dir, ev+".report"), []byte(raw), 0o644)
 	}
+}
+
+// testsReviewSystem is what the reviewer of a change unit's tests is told.
+const testsReviewSystem = `You review the tests of a change, written by the same agent that wrote its code, before the change lands. You wrote neither. Each test is said to judge one acceptance criterion; you hold each to the one it judges.
+
+A finding is blocking where a test:
+- judges nothing its criterion states, or less than it states: it would pass on a change that does not reach the criterion's goal;
+- asserts what the criterion leaves open — a helper's name, a private field, an internal order of calls, a message's exact wording the criterion does not fix — so that another correct implementation would fail it;
+- was fitted to the code rather than to the criterion: it asserts what the code happens to do, where the criterion says otherwise or says nothing.
+
+A test that judges its criterion through what a person or a caller of the estate uses, and asserts the outcome the criterion states, is sound however it is written. Style, naming and coverage beyond the criterion are not blocking.
+
+` + reviewForm
+
+// reviewTests has a reviewer who wrote neither hold the tests a change
+// unit wrote with its code to the criteria they judge, each beside its
+// criterion, the tests as they stand in ws.
+func (r *Run) reviewTests(ctx context.Context, u unit, ws string) (review, error) {
+	var b strings.Builder
+	b.WriteString("# The criteria the new tests judge\n\n")
+	for i, c := range r.spec.Criteria {
+		id := r.id("CR", i+1)
+		if slices.Contains(r.byTests(), id) {
+			fmt.Fprintf(&b, "- %s: %s — when %s, then %s\n", id, c.Criterion, c.When, c.Then)
+		}
+	}
+	b.WriteString("\n# Which test judges which criterion\n\n")
+	var files []string
+	for _, t := range r.ledgerOf(u.id) {
+		fmt.Fprintf(&b, "- %s, in %s: %s\n", t.Test, t.File, t.Criterion)
+		if !slices.Contains(files, t.File) {
+			files = append(files, t.File)
+		}
+	}
+	for _, f := range files {
+		src, err := os.ReadFile(filepath.Join(ws, filepath.FromSlash(f)))
+		if err != nil {
+			return review{}, fmt.Errorf("%s could not be read: %v", f, err)
+		}
+		b.WriteString("\n# " + f + "\n\n```\n" + string(src) + "\n```\n")
+	}
+	return r.reviewed(ctx, r.cfg.reviewer(), 5, "tests", testsReviewSystem, b.String(), 1)
 }

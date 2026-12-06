@@ -508,7 +508,7 @@ func (s *scheduler) keep(i int) error {
 	} else {
 		s.doc.Runs, s.doc.Candidates = append(s.doc.Runs, run), append(s.doc.Candidates, cand)
 	}
-	if u.isTests() {
+	if u.isTests() || u.isChange() {
 		s.doc.Tests = append(slices.DeleteFunc(s.doc.Tests, func(t meta.TestRecord) bool { return t.Unit == u.id }), c.tests...)
 	}
 	s.doc.Widened = slices.DeleteFunc(s.doc.Widened, func(w meta.Widening) bool { return w.Unit == u.id })

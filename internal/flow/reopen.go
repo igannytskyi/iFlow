@@ -212,13 +212,13 @@ func Resume(cfg Config, repo, dir string, changed func()) (*Run, error) {
 		// estate as it is now.
 		if _, _, conflicts := r.drift(); len(conflicts) > 0 {
 			r.from, r.cands, r.ledger = 3, map[string]string{}, nil
-			r.mend = mendOf(dir)
+			r.mend, r.mendBy = mendOf(dir)
 			r.redo = strings.Join(conflicts, "; ")
 		}
 	default:
 		r.from = 3
 		r.spec, r.units = draftOf(m.Intent, m.Specification, repo), units
-		r.mend = mendOf(dir)
+		r.mend, r.mendBy = mendOf(dir)
 	}
 	if r.from > 1 { // a specification put to the person again is kept where it is
 		if err := supersedeFrom(r.dir, r.from); err != nil {
@@ -238,18 +238,19 @@ func Resume(cfg Config, repo, dir string, changed func()) (*Run, error) {
 // mendOf is what the person said when they last did not affirm the change,
 // if it has not been admitted again since: a run stopped while carrying it
 // again is resumed with it.
-func mendOf(dir string) string {
+func mendOf(dir string) (why, by string) {
 	rec, _ := artifact.ReadRecord(dir)
-	var why string
 	for _, c := range rec {
 		switch {
 		case c.Stage == "admission":
-			why = ""
+			why, by = "", ""
 		case strings.HasPrefix(c.Note, mendNote):
-			why = strings.TrimPrefix(c.Note, mendNote)
+			why, by = strings.TrimPrefix(c.Note, mendNote), ""
+		case strings.HasPrefix(c.Note, testsNote):
+			why, by = strings.TrimPrefix(c.Note, testsNote), testsReviewer
 		}
 	}
-	return why
+	return why, by
 }
 
 // unitsOf is a plan's units as a run holds them, and whether the plan kept
