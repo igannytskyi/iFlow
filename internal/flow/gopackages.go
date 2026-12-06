@@ -1,6 +1,7 @@
 package flow
 
 import (
+	"context"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -66,4 +67,30 @@ func goPackagesOf(dir string, names []string) ([]string, bool) {
 	}
 	slices.Sort(out)
 	return out, true
+}
+
+// goAgain builds once the test binary of the package the tests named are
+// in, so that the runs after the first — a test that panics ends its run,
+// and the tests after it are run again — run it rather than build and link
+// it again each time: the same binary, in the package's folder, as go test
+// runs it. Tests in more than one package are built as the first run was.
+func goAgain(ctx context.Context, dir string, names []string) (func([]string) (string, []string), func(), bool) {
+	pkgs, ok := goPackagesOf(dir, names)
+	if !ok || len(pkgs) != 1 {
+		return nil, nil, false
+	}
+	tmp, err := os.MkdirTemp("", "iflow-test-*")
+	if err != nil {
+		return nil, nil, false
+	}
+	done := func() { _ = os.RemoveAll(tmp) }
+	bin := filepath.Join(tmp, "pkg.test")
+	if built, _, _ := runIn(ctx, dir, resolve(dir, []string{"go", "test", "-c", "-o", bin, pkgs[0]})); !built || !fileExists(bin) {
+		done()
+		return nil, nil, false
+	}
+	at := filepath.Join(dir, filepath.FromSlash(pkgs[0]))
+	return func(names []string) (string, []string) {
+		return at, []string{"go", "tool", "test2json", "-p", pkgs[0], bin, "-test.v=test2json", "-test.count=1", "-test.run", "^(" + strings.Join(names, "|") + ")$"}
+	}, done, true
 }

@@ -87,7 +87,7 @@ var languages = []language{
 		report: &report{cmd: func(n []string, _, dir string) []string {
 			pkgs, _ := goPackagesOf(dir, n)
 			return append([]string{"go", "test", "-json", "-count=1", "-run", "^(" + strings.Join(n, "|") + ")$"}, pkgs...)
-		}, read: testrun.ReadGo},
+		}, read: testrun.ReadGo, again: goAgain},
 		build: []string{"go", "build", "./..."}, vet: goVet, check: goBuild, format: gofmt, declares: goDeclares, declare: map[string]declarer{".go": goDeclare},
 		fault: regexp.MustCompile(`^\s*(?:# |vet: )?([\w./-]+\.go):\d+:\d+:`), missing: goMissing, libraries: goLibraries,
 		tests:   regexp.MustCompile(`(?m)^func ((?:Test|Fuzz)\w*)\(`), // what -run runs: tests, and fuzz tests on their seeds
