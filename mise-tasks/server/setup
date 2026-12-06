@@ -26,6 +26,11 @@ if ! on 'command -v caddy && command -v mise && id iflow' >/dev/null; then
 	exit 1
 fi
 
+# A project the server carries runs its tests there: one with a window of
+# Gio's builds against these (cgo, through pkg-config). Installed here, not
+# at the first boot alone, so that a droplet made before keeps up.
+on 'DEBIAN_FRONTEND=noninteractive apt-get install -y -q pkg-config libwayland-dev libx11-dev libx11-xcb-dev libxkbcommon-x11-dev libgles2-mesa-dev libegl1-mesa-dev libffi-dev libxcursor-dev libvulkan-dev >/dev/null'
+
 commit=$(pushed)
 echo "building $commit there"
 build_there "$commit"
