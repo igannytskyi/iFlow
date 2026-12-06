@@ -361,11 +361,18 @@ func TestClosingATask(t *testing.T) {
 		waitFor(t, "the estate", func() bool { return p.estate.Load() != nil })
 		waitFor(t, "the gate", func() bool { u.intake(); return p.checkedCount() == len(p.ws.Changes) })
 	})
+	// The first pass ends before the project is read again: the second,
+	// with every change settled, asks the gate nothing and is done at once,
+	// and would not wait for the first.
+	waitFor(t, "the first pass of the gate", func() bool { u.intake(); return p.checkedCount() == len(p.ws.Changes) })
 	c := p.order[len(p.order)-1]
 	before, _ := os.ReadDir(c.Change.Dir)
 	if err := u.close(p, c, "a later task does it"); err != nil {
 		t.Fatal(err)
 	}
+	// Read again, the project's estate is read again too, writing under it:
+	// the cleanup waits for that reading, not the first.
+	p.estate.Store(nil)
 	u.load(p)
 	for _, again := range p.order {
 		if again.Change.Dir != c.Change.Dir {
