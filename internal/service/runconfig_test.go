@@ -32,9 +32,16 @@ func TestARunIsCarriedWithWhatItVaries(t *testing.T) {
 	if first.Attempts != 2 || first.Model == nil || first.Model.Name() != "claude-code/haiku" {
 		t.Errorf("the first rung is %+v", l.First)
 	}
-	if got.ReviewRounds != 2 || !got.Whole || got.Bounds.Flow.PackTokens != 32_000 {
+	if got.ReviewRounds != 2 || !got.Whole || got.One || got.Bounds.Flow.PackTokens != 32_000 {
 		t.Errorf("review %d, whole %v, pack %d; want 2, true, 32000", got.ReviewRounds, got.Whole, got.Bounds.Flow.PackTokens)
 	}
+	// A run that asks for units is divided, though the person's runs are
+	// carried by one agent where it fits.
+	cfg.One = true
+	if got, _, err := varied(cfg, protocol.RunVary{Division: "units"}); err != nil || got.One || got.Whole {
+		t.Errorf("units: one %v, whole %v, %v", got.One, got.Whole, err)
+	}
+	cfg.One = false
 	if _, _, err := varied(cfg, protocol.RunVary{Division: "halves"}); err == nil {
 		t.Error("a division that is none was taken")
 	}
