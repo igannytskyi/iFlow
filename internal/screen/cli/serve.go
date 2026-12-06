@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"strings"
 	"time"
@@ -101,7 +102,10 @@ func lastLinesOf(s string, n int) string {
 
 // Serve carries runs for every screen that connects, until it is stopped:
 // iflow service run. The socket is IFLOW_SOCKET, or beside the iflow
-// configuration.
+// configuration. Where IFLOW_LISTEN names an address of this machine's own,
+// screens elsewhere are taken there too, over a WebSocket, with the token
+// in the file IFLOW_TOKEN_FILE names: a server's front (Caddy) holds the
+// certificate and passes them on.
 func (app *App) Serve(ctx context.Context) int {
 	socket := protocol.Socket()
 	l, err := service.Listen(ctx, socket)
@@ -112,11 +116,25 @@ func (app *App) Serve(ctx context.Context) int {
 	if err != nil {
 		return app.fatal(err)
 	}
+	ls, where := []net.Listener{l}, socket
+	if addr := os.Getenv("IFLOW_LISTEN"); addr != "" {
+		token, err := readToken(os.Getenv("IFLOW_TOKEN_FILE"))
+		if err != nil {
+			_ = l.Close()
+			return app.fatal(err)
+		}
+		wl, err := protocol.ListenWebSocket(ctx, addr, token)
+		if err != nil {
+			_ = l.Close()
+			return app.fatal(err)
+		}
+		ls, where = append(ls, wl), where+" and ws://"+addr+protocol.Path
+	}
 	id, at := service.Build()
 	fmt.Fprintf(app.Out, "%s carrying runs for the screens at %s, build %s of %s, process %d\n",
-		time.Now().Format(time.DateTime), socket, id, at.Format(time.DateTime), os.Getpid())
+		time.Now().Format(time.DateTime), where, id, at.Format(time.DateTime), os.Getpid())
 	err = service.New(ctx, service.Config{Maker: service.FlowMaker{Config: app.flowConfigLogged}, Gate: app.Gate, Estate: app.Estate.(*estate.Local), Person: person(),
-		Projects: home.Projects, Model: func() llm.Model { cfg, _ := app.flowConfigLogged(); return cfg.Model }, KeepFile: service.KeepFile(socket)}).Serve(ctx, l)
+		Projects: home.Projects, Model: func() llm.Model { cfg, _ := app.flowConfigLogged(); return cfg.Model }, KeepFile: service.KeepFile(socket)}).Serve(ctx, ls...)
 	fmt.Fprintf(app.Out, "%s the service ended\n", time.Now().Format(time.DateTime))
 	if err != nil {
 		return app.fatal(err)
@@ -132,4 +150,17 @@ func (app *App) flowConfigLogged() (flow.Config, string) {
 		fmt.Fprintln(app.Err, problems)
 	}
 	return cfg, problems
+}
+
+// readToken is the token kept in file, which must be set: a service taking
+// screens from elsewhere takes none without one.
+func readToken(file string) (string, error) {
+	if file == "" {
+		return "", errors.New("IFLOW_LISTEN is set without IFLOW_TOKEN_FILE: a service taking screens from elsewhere needs a token")
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return "", fmt.Errorf("the token: %w", err)
+	}
+	return strings.TrimSpace(string(b)), nil
 }

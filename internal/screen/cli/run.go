@@ -122,7 +122,7 @@ func (app *App) Resume(ctx context.Context, args []string) int {
 // goes on.
 func (app *App) carry(ctx context.Context, accept, ask bool, begin func(*service.Client) (string, error)) int {
 	moved := make(chan struct{}, 1)
-	c, err := service.Connect(ctx, app.bounds().Service, protocol.Socket(), "iflow run", func(string) {
+	c, err := service.Connect(ctx, app.bounds().Service, protocol.Address(), "iflow run", func(string) {
 		select {
 		case moved <- struct{}{}:
 		default:
@@ -217,7 +217,7 @@ func (app *App) Stop(ctx context.Context, args []string) int {
 		return Misused
 	}
 	dir := absolute(args[0])
-	if c, err := service.Dial(ctx, protocol.Socket(), "iflow stop", nil); err == nil {
+	if c, err := service.Dial(ctx, protocol.Address(), "iflow stop", nil); err == nil {
 		defer c.Close()
 		runs, err := c.Runs(ctx)
 		if err != nil {

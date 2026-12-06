@@ -4,5 +4,6 @@
   "layers": ["contract", "tests"],
   "tests": ["TestFeedPaintsStepsUnderTheCostLine", "TestFeedArrivesLiveWithoutReopening", "TestFeedShowsItsNothingSentenceWhenNoStepIsShown", "TestFeedShowsAStepOnceWhateverTheDelivery", "TestFeedKeepsTheNewestStepsUnderTheCostLine"],
   "failed": ["TestFeedPaintsStepsUnderTheCostLine", "TestFeedArrivesLiveWithoutReopening", "TestFeedShowsItsNothingSentenceWhenNoStepIsShown", "TestFeedShowsAStepOnceWhateverTheDelivery", "TestFeedKeepsTheNewestStepsUnderTheCostLine"],
-  "not_run": []
+  "not_run": [],
+  "os": "darwin"
 }

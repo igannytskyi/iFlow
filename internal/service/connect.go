@@ -17,7 +17,23 @@ import (
 // screen closes. A service running an older program than the screen's is
 // replaced first, its runs kept and carried on by the new one. How long
 // each is waited for, b says.
+//
+// A remote service (a ws:// or wss:// address) is spoken to as it is: a
+// screen neither starts one there nor replaces it — the server is deployed
+// to — and one speaking another version of the protocol is refused.
 func Connect(ctx context.Context, b tuning.Service, socket, client string, changed func(run string)) (*Client, error) {
+	if protocol.Remote(socket) {
+		c, err := Dial(ctx, socket, client, changed)
+		if err != nil {
+			return nil, err
+		}
+		if srv := c.Server(); srv.Version != protocol.Version {
+			_ = c.Close()
+			return nil, fmt.Errorf("the service at %s speaks version %d of the protocol, this program %d: build %s runs there; deploy this one (mise run deploy)",
+				socket, srv.Version, protocol.Version, srv.Build)
+		}
+		return c, nil
+	}
 	if c, err := Dial(ctx, socket, client, changed); err == nil {
 		if speaksTo(c.Server()) {
 			return c, nil

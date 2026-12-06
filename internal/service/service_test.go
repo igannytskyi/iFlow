@@ -454,3 +454,47 @@ func TestAFailedTaskSaysWhyInItsConversation(t *testing.T) {
 		t.Error("a task that did not fail was explained")
 	}
 }
+
+// A screen elsewhere carries a run through a service taking it over a
+// WebSocket, as one on the service's machine does over the socket, and
+// sees the same runs.
+func TestAScreenElsewhereCarriesARunOverAWebSocket(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	token := strings.Repeat("ab", 32)
+	socket := filepath.Join(shortTemp(t), "s.sock")
+	l, err := Listen(ctx, socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wl, err := protocol.ListenWebSocket(ctx, "127.0.0.1:0", token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = New(ctx, Config{Maker: fakeMaker{}, Person: "a test"}).Serve(ctx, l, wl) }()
+	t.Setenv("IFLOW_TOKEN", token)
+	addr := "ws://" + wl.Addr().String()
+	moved := make(chan string, 64)
+	c, err := Connect(ctx, tuning.Service{}, addr, "a test elsewhere", func(run string) { moved <- run })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	run, err := c.Start(ctx, protocol.StartParams{Project: "/estate", Statement: "shout"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	until(t, c, moved, run, func(s State) bool { return s.Question != "" })
+	if err := c.Accept(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	until(t, c, moved, run, func(s State) bool { return s.Finished })
+	here, err := Dial(ctx, socket, "a test here", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer here.Close()
+	if runs, err := here.Runs(ctx); err != nil || len(runs) != 1 || runs[0].Run != run {
+		t.Errorf("the screen on the service's machine does not see the run: %+v %v", runs, err)
+	}
+}
