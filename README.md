@@ -11,24 +11,105 @@ A framework for software development and maintenance carried out at scale by aut
 
 - **Goal.** To make the development and maintenance of software an activity carried out at any scale by autonomous agents: a person contributes the intent and the criteria of an acceptable result, is free not to take part in how it is achieved, and is able to verify it at will; and the volume of such work is limited only by the resources one is willing to spend on it.
 
+## How it differs from other systems
+
+- It is not a chatbot or a thin wrapper around one: it is a method with named artefacts, and every area after acceptance is judged at its boundary by a mechanical gate.
+- A person supplies intent and acceptance criteria, and may verify the result at will; taking part in how it is achieved is optional.
+- Each piece of work is one agent asked once — the author, a reviewer, the planner, a reviewer of the plan, and one executor per unit — rather than one free-running conversation.
+- Every run is carried by one service, so the window, the terminal, `iflow run` and a server see the same work, and a run goes on when its screen closes.
+- A change lives in its own folder with seven artefacts, an append-only record, its candidates, its evidence and what it cost; that folder is kept with the estate, not here.
+- On a server, each change lands alone as a pull request, `iflow/<change>`; merging it is the person's.
+
 ## Status
 
 Working, early. One Go program carries a task from a sentence to a landed change: agents state the criteria, a person accepts them, and every area after that runs by itself, judged at each boundary by a mechanical gate.
 
-## Install
+## Use
 
-- [mise](https://mise.jdx.dev) and a C compiler are needed for the language grammars and the window.
-- `mise.toml` pins the tools iFlow is built and checked with — Go, and the Node and Python the estates its tests carry are written in — and its tasks build, check and install it.
+With `iflow` on PATH, or run `./bin/iflow` once `bin/iflow` is built (see *Build, install and check from source*):
 
 ```bash
-mise install          # the tools, at the versions pinned
-mise run install      # builds bin/iflow, puts it in ~/Applications/iFlow.app if there is one, and replaces
-                      # the running service with this build, carrying its runs on
+iflow tui [project]                     # the path in a terminal: tasks, areas, the units as a graph, what each changed (d), the conversation beside them
+iflow desk <project>...                 # the same in a window
+iflow run [--accept|--ask] <project> <task>  # carry a task, printing each step
+iflow models [--try]                    # which model does each piece of work; --try asks each one
+iflow stop <change>                     # stop the run carrying a change, wherever it was started
+iflow resume [--accept|--ask] <change>  # carry a stopped change on from where it stopped
+iflow reopen [--accept|--ask] <change> <1|2> <what is to change>  # carry a change again in its own
+                                        # folder, from its specification (1) or its plan (2)
+iflow close <change> <why>              # close a change that will not be finished
+iflow settle <change> <n> <decision>    # close an escalation the change raised by your decision
+iflow service status                    # the service: which build, since when, how many runs
 ```
 
-- `mise run build` builds only; `mise run test` checks everything; `mise run replay` carries the recorded runs again.
-- Each task is a script in `mise-tasks/` that runs as well without mise (`./mise-tasks/install`), with Go 1.27 or later on the PATH.
-- Put `bin/` on your PATH, or run `./bin/iflow`.
+- Every run is carried by one service, whichever screen started it: the window, the terminal and `iflow run` see the same runs, and a run goes on when its screen closes.
+- The first screen opened starts the service; a screen of a later build replaces it, stopping its runs where they can be carried on and carrying them on in the new one — so a new build never needs the service killed by hand.
+- A service carrying the bench's runs, which are not carried on, is left as it is until they end; a build is its code, so the copy signed into the app bundle is the same build as `bin/iflow`.
+- `iflow service status`, `iflow service start`, `iflow service stop`, `iflow service restart`, and `iflow service log` do the same by hand.
+- The workbench shows each area as the task passes through it, every object it hands on, what the gate said at each boundary, what the agent did step by step, and what each step cost — model, tokens and money.
+
+### One run of a task
+
+- In the window, **+ New intent** under a project or Cmd/Ctrl+N starts one: type what should change and press Enter; the specification then waits for you to accept it or send it back.
+- In the terminal, `iflow tui [project]` carries the task by the same service.
+- As one command, `iflow run [--accept|--ask] <project> <task>` carries a task and prints each step.
+- A task at work can be stopped, wherever it was started; one that stopped is resumed from where it stopped — a specification not yet accepted is put to you again as it is, a plan made is carried on from admission, units all carried are judged and landed — or carried again with something changed, or closed.
+
+### The window
+
+- Each task opened is a tab across the window's top, naming it, its project and how it stands (turning while it works, `!` where it waits for you), and the Dock's badge counts the tasks waiting for you.
+- Under a tab the task is windows, as a terminal of panes lays its panes: the progress, a window of one line, its steps — each phase marked with how it stands — and under them, while the task waits for you, what it waits for.
+- Over the phase's window, listing what the phase produced by kind: the intent, the specification, the criteria, the plan, the units, the candidates, the verdicts.
+- The work's window shows what the phase's agents did: each step, each call with what it cost, what it was handed, the reviews, and in the execution each unit's agent beside its diff.
+- The costs show the money, the time and the calls, with what each phase took and cost, the tokens and what each agent cost and was handed, each opened by a click.
+- A click on an artifact opens it in a window of its own (the specification as its document, a unit as its ticket, a candidate as its diff); a click on a step shows that phase.
+- Every window is split, maximised or closed from its title, carried by its title to be laid beside, over or under another — the half it would take is shown before it is let go — and the boundaries between them are dragged.
+- The conversation is a window of the task's like the others, under the work: what was said, and under it the box you write in — to ask, to run an intent or, while the task waits for you, to say what to change.
+- ⌃Tab and ⌃⇧Tab move along the tabs; ⌘1…⌘9 choose a project, ⌘N a new intent.
+- *Activity*, beside *Projects* at the sidebar's top or ⌘., lists every task of every project by how much it needs you: waiting for you, stopped, landed, working, closed.
+- ⇧⌘P opens the commands: type a few words of a command, a project or a task, and Enter runs the one marked (↑ and ↓ move the mark).
+- The tabs are kept, and the window opens on them as they were left.
+
+### In the window
+
+- **+ New intent** under a project, or Cmd/Ctrl+N: type what should change, Enter starts it; the specification waits for you to accept it or send it back.
+- What waits for you is first in the sidebar, under *Waiting for you*, in every project; a click opens the task at the phase that asks.
+- Its question stands in a band over the task's progress with the answers that need no words — *Accept* and *Change it myself* — and while it waits the box at the foot is in **Change**: what you write is what you want changed, and Enter sends the task back with your words, for the author to write the specification again from them.
+- While a finished change waits for you to judge it, a click on a line of its diff — the whole change's, or a unit's — opens a box to write a note on that line; the notes stand under their lines, and go with the change, each with its file, line and text, when you send it back.
+- The box at the foot **asks** or **runs**. Asking talks with the model about what is on view: each task has its own conversation, handed that task's specification, plan and record, and the model may read the repository before it answers. *Make it an intent* turns an answer into a task.
+- A task's problems and escalations open from the chip under its heading. Each can be fixed in the task itself — carried again from its specification or from its plan, with what is to change — or by a new intent; an escalation can also be settled by a decision, kept with your others.
+- Cmd/Ctrl+1…9 choose a project; Cmd/Ctrl+. turns the sidebar to the Activity; Shift+Cmd/Ctrl+P opens the commands; Escape closes the commands, the open object, handover, foundation page, then the settings.
+- **Settings** at the bottom left: which model does each piece of work, and what each costs.
+
+### On a Mac
+
+- On a Mac the window can also live in an app bundle; after copying a new `iflow` into it, sign the bundle again (`codesign --force -s <identity> <bundle>`), or macOS starts the program without showing its window.
+- Its icon is drawn by `internal/screen/icon`: the window shows it in the Dock however it was started, `bin/iflow desk` too.
+- `go run ./cmd/iflow-icon icon.png` writes it out; the command's documentation says how to make the bundle's `Contents/Resources/iFlow.icns` from it, which `CFBundleIconFile` in `Info.plist` names.
+
+### Judging the work
+
+These commands judge the work:
+
+```bash
+iflow check <changes/slug>              # one change, against every rule
+iflow bench [--set review=1] [--label x] # the reference tasks (examples/bench.json), carried by
+                                        # the service — shown in the window and iflow tui —
+                                        # every question answered yes: what each came to and cost
+iflow check --status [dir]              # every change, at a glance
+iflow check --repeat <slug>             # run what claims to repeat, twice
+iflow check --escalations               # what the method still owes itself
+iflow check --arbiters                  # run every arbiter of the framework
+iflow check --mutate                    # break each rule, see who notices
+iflow check --unused                    # fields nobody reads, codes nobody checks
+iflow plan <changes/slug> [--draft]     # what the estate says about a specification
+iflow estate <question>                 # what a change reaches, what judges it, the code to change
+iflow baseline <project>... [--method]  # the present way of working, and the method beside it
+iflow measure <project>...              # what the estate model is worth
+iflow adopt openspec|speckit <folder>   # another method's change, read as intent and criteria
+iflow describe <change>...              # the whole specification of changes carried before it was whole
+iflow migrate [--dry] [changes...]      # every change written in the data model, as JSON
+```
 
 ## Models
 
@@ -71,27 +152,20 @@ security add-generic-password -s iflow.openrouter -a iflow -w
 }
 ```
 
-## Use
+## Build, install and check from source
+
+- [mise](https://mise.jdx.dev) and a C compiler are needed for the language grammars and the window.
+- `mise.toml` pins the tools iFlow is built and checked with — Go, and the Node and Python the estates its tests carry are written in — and its tasks build, check and install it.
 
 ```bash
-iflow tui [project]                     # the path in a terminal: tasks, areas, the units as a graph, what each changed (d), the conversation beside them
-iflow desk <project>...                 # the same in a window
-iflow run [--accept|--ask] <project> <task>  # carry a task, printing each step
-iflow models [--try]                    # which model does each piece of work; --try asks each one
-iflow stop <change>                     # stop the run carrying a change, wherever it was started
-iflow resume [--accept|--ask] <change>  # carry a stopped change on from where it stopped
-iflow reopen [--accept|--ask] <change> <1|2> <what is to change>  # carry a change again in its own
-                                        # folder, from its specification (1) or its plan (2)
-iflow close <change> <why>              # close a change that will not be finished
-iflow settle <change> <n> <decision>    # close an escalation the change raised by your decision
-iflow service status                    # the service: which build, since when, how many runs
+mise install          # the tools, at the versions pinned
+mise run install      # builds bin/iflow, puts it in ~/Applications/iFlow.app if there is one, and replaces
+                      # the running service with this build, carrying its runs on
 ```
 
-- Every run is carried by one service, whichever screen started it: the window, the terminal and `iflow run` see the same runs, and a run goes on when its screen closes.
-- The first screen opened starts the service; a screen of a later build replaces it, stopping its runs where they can be carried on and carrying them on in the new one — so a new build never needs the service killed by hand.
-- A service carrying the bench's runs, which are not carried on, is left as it is until they end; a build is its code, so the copy signed into the app bundle is the same build as `bin/iflow`.
-- `iflow service status`, `iflow service start`, `iflow service stop`, `iflow service restart`, and `iflow service log` do the same by hand.
-- The workbench shows each area as the task passes through it, every object it hands on, what the gate said at each boundary, what the agent did step by step, and what each step cost — model, tokens and money.
+- `mise run build` builds only; `mise run test` checks everything; `mise run replay` carries the recorded runs again.
+- Each task is a script in `mise-tasks/` that runs as well without mise (`./mise-tasks/install`), with Go 1.27 or later on the PATH.
+- Put `bin/` on your PATH, or run `./bin/iflow`.
 
 ### Starting the workbench
 
@@ -107,63 +181,15 @@ iflow desk ~/code/my-project            # opens the window with that project in 
 - More projects are added with **+** at the top of the window's sidebar, and are remembered.
 - If `iflow` is not found, run it as `./bin/iflow desk`.
 
-### The window
+### Test runners
 
-- Each task opened is a tab across the window's top, naming it, its project and how it stands (turning while it works, `!` where it waits for you), and the Dock's badge counts the tasks waiting for you.
-- Under a tab the task is windows, as a terminal of panes lays its panes: the progress, a window of one line, its steps — each phase marked with how it stands — and under them, while the task waits for you, what it waits for.
-- Over the phase's window, listing what the phase produced by kind (the intent, the specification, the criteria, the plan, the units, the candidates, the verdicts).
-- The work's window, what the phase's agents did (each step, each call with what it cost and, opened, what it was handed, the reviews; in the execution each unit's agent beside its diff).
-- The costs — the money, the time and the calls, with what each phase took and cost, the tokens and what each agent cost and was handed each opened by a click.
-- A click on an artifact opens it in a window of its own (the specification as its document, a unit as its ticket, a candidate as its diff); a click on a step shows that phase.
-- Every window is split, maximised or closed from its title, carried by its title to be laid beside, over or under another — the half it would take is shown before it is let go — and the boundaries between them are dragged.
-- The conversation is a window of the task's like the others, under the work: what was said, and under it the box you write in — to ask, to run an intent or, while the task waits for you, to say what to change.
-- ⌃Tab and ⌃⇧Tab move along the tabs; ⌘1…⌘9 choose a project, ⌘N a new intent.
-- *Activity*, beside *Projects* at the sidebar's top or ⌘., lists every task of every project by how much it needs you: waiting for you, stopped, landed, working, closed.
-- ⇧⌘P opens the commands: type a few words of a command, a project or a task, and Enter runs the one marked (↑ and ↓ move the mark).
-- The tabs are kept, and the window opens on them as they were left.
+An estate's tests are run by the runner it keeps, or by its language's:
 
-### In the window
-
-- **+ New intent** under a project, or Cmd/Ctrl+N: type what should change, Enter starts it; the specification waits for you to accept it or send it back.
-- What waits for you is first in the sidebar, under *Waiting for you*, in every project; a click opens the task at the phase that asks. Its question stands in a band over the task's progress with the answers that need no words — *Accept* and *Change it myself* — and while it waits the box at the foot is in **Change**: what you write is what you want changed, and Enter sends the task back with your words, for the author to write the specification again from them.
-- While a finished change waits for you to judge it, a click on a line of its diff — the whole change's, or a unit's — opens a box to write a note on that line; the notes stand under their lines, and go with the change, each with its file, line and text, when you send it back.
-- The box at the foot **asks** or **runs**. Asking talks with the model about what is on view: each task has its own conversation, handed that task's specification, plan and record, and the model may read the repository before it answers. *Make it an intent* turns an answer into a task.
-- A task at work can be stopped, wherever it was started; one that stopped is resumed from where it stopped — a specification not yet accepted is put to you again as it is, a plan made is carried on from admission, units all carried are judged and landed — or carried again with something changed, or closed.
-- A task's problems and escalations open from the chip under its heading. Each can be fixed in the task itself — carried again from its specification or from its plan, with what is to change — or by a new intent; an escalation can also be settled by a decision, kept with your others.
-- Cmd/Ctrl+1…9 choose a project; Cmd/Ctrl+. turns the sidebar to the Activity; Shift+Cmd/Ctrl+P opens the commands; Escape closes the commands, the open object, handover, foundation page, then the settings.
-- **Settings** at the bottom left: which model does each piece of work, and what each costs.
-
-### On a Mac
-
-- On a Mac the window can also live in an app bundle; after copying a new `iflow` into it, sign the bundle again (`codesign --force -s <identity> <bundle>`), or macOS starts the program without showing its window.
 - An estate may keep its own test runner as `test.sh` at its root: run with no arguments it runs every test; run with names, one an argument — each a regular expression matching the test's name — it runs those tests.
 - Without one, the runner of the estate's language is used (`go test`, pytest, `node --test`).
-- Its icon is drawn by `internal/screen/icon`: the window shows it in the Dock however it was started, `bin/iflow desk` too.
-- `go run ./cmd/iflow-icon icon.png` writes it out; the command's documentation says how to make the bundle's `Contents/Resources/iFlow.icns` from it, which `CFBundleIconFile` in `Info.plist` names.
+- `mise run test` checks everything in this repository.
 
-### Judging the work
-
-```bash
-iflow check <changes/slug>              # one change, against every rule
-iflow bench [--set review=1] [--label x] # the reference tasks (examples/bench.json), carried by
-                                        # the service — shown in the window and iflow tui —
-                                        # every question answered yes: what each came to and cost
-iflow check --status [dir]              # every change, at a glance
-iflow check --repeat <slug>             # run what claims to repeat, twice
-iflow check --escalations               # what the method still owes itself
-iflow check --arbiters                  # run every arbiter of the framework
-iflow check --mutate                    # break each rule, see who notices
-iflow check --unused                    # fields nobody reads, codes nobody checks
-iflow plan <changes/slug> [--draft]     # what the estate says about a specification
-iflow estate <question>                 # what a change reaches, what judges it, the code to change
-iflow baseline <project>... [--method]  # the present way of working, and the method beside it
-iflow measure <project>...              # what the estate model is worth
-iflow adopt openspec|speckit <folder>   # another method's change, read as intent and criteria
-iflow describe <change>...              # the whole specification of changes carried before it was whole
-iflow migrate [--dry] [changes...]      # every change written in the data model, as JSON
-```
-
-### On a server
+## On a server
 
 The server's names, set in `mise.local.toml`:
 
