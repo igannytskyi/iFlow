@@ -182,3 +182,20 @@ func TestEachLandedChangeIsOfferedApart(t *testing.T) {
 		t.Errorf("a checkout with changes not committed was brought up: %v", err)
 	}
 }
+
+// A repository named by its SSH address is reached over HTTPS, where the
+// token is good, and its address is kept as it was named.
+func TestAnSSHAddressIsReachedOverHTTPS(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	c := &Client{Token: "secret"}
+	for _, remote := range []string{"git@github.com:acme/tool.git", "ssh://git@github.com/acme/tool.git"} {
+		out, err := c.Git(context.Background(), t.TempDir(), "ls-remote", "--get-url", remote).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.TrimSpace(string(out)); got != "https://github.com/acme/tool.git" {
+			t.Errorf("%s is reached at %s", remote, got)
+		}
+	}
+}
