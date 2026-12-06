@@ -121,7 +121,7 @@ iFlow is a framework, built to the best practices of Go — its idioms, its patt
 
 **One place for each decision.** The order units run in, what a language needs, how a run is judged: each is defined once, as data or one function, and read everywhere else.
 
-**Measured, not believed.** A change to how tasks are carried is run on the reference tasks (`iflow bench`) before and after; one that lowers what lands, or raises what it costs without cause, is not kept.
+**Measured, not believed.** A change to how tasks are carried is run on the reference tasks (`iflow bench`) before and after — and on the real ones (`iflow bench --suite examples/real.json`), each judged by the tests a person wrote for it; one that lowers what lands right, or raises what it costs without cause, is not kept.
 
 **Checked free before paid.** A paid run of the bench is a measure of the models, never the first test of a change to the framework. Before one: `mise run test`, the real runs kept under `internal/flow/testdata/realruns` among it, and a replay of every recorded run (`iflow bench --replay`; the runs kept in `examples/tapes` are replayed in CI). A recording no longer replays when the framework deliberately asks something else; it is then made again and kept in its place, never left failing. A change to how an agent is bounded — its steps, its reading, its budget — is set from the traces real runs left, not from one run's look; what a real run reveals becomes a kept real run or a recording, so that it is caught free the next time.
 
