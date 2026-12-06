@@ -46,6 +46,19 @@ func (r *Run) arbitrate(ctx context.Context) {
 func (r *Run) land(ctx context.Context) error {
 	r.set(6, Working)
 	doc := meta.Landing{Schema: meta.SchemaVersion, Name: r.slug}
+	// One change at a time enters the estate.
+	release, err := r.hold(ctx, 6)
+	if err != nil {
+		return r.fail(6, "the estate could not be held for the landing: %v", err)
+	}
+	defer release()
+	published := r.published(ctx)
+	if published {
+		// What was merged on origin since the change began is ground it
+		// lands on too: brought up first, the estate holds it, and the
+		// change is merged with it below as with anything else that moved.
+		r.syncLocked(ctx, 6)
+	}
 	// The estate may have moved since admission: another change landed on
 	// the same ground. Entering whole files now would undo it, and the
 	// evidence was gathered against ground that is no longer there. Where
@@ -79,6 +92,13 @@ func (r *Run) land(ctx context.Context) error {
 		doc.Entries = append(doc.Entries, meta.Entry{Order: i + 1, Unit: u.id, VerdictState: "settled",
 			StillValid: "yes", EnteredAt: today(), Invalidated: "nothing the evidence relies on"})
 		r.say(6, u.id, "%s entered", u.id)
+	}
+	// What entered is committed at once, whatever the checks below find:
+	// it is in the estate either way, and a checkout left holding it
+	// uncommitted could not be brought up to its origin again.
+	var commit string
+	if published {
+		commit = r.commit(ctx, doc, entered)
 	}
 	if err := artifact.Save(r.dir, artifact.Landing, doc); err != nil {
 		return r.fail(6, "the landing could not be written: %v", err)
@@ -125,48 +145,71 @@ func (r *Run) land(ctx context.Context) error {
 	if rep, err := r.check(ctx, 6); err != nil || !rep.Passed() {
 		return r.fail(6, "the landing does not pass the gate")
 	}
-	r.offer(ctx, doc, entered)
+	if commit != "" {
+		r.offer(ctx, doc, commit)
+	}
 	r.set(6, Done)
 	return nil
 }
 
-// offer commits what the landing entered on a branch of the change's own,
-// pushes it and opens a pull request of it, where the run was given a
-// GitHub token, and writes the pull request's address into the landing.
-// What entered stays entered whether or not it can be offered: a failure
-// here is said and recorded, and the landing stands.
-func (r *Run) offer(ctx context.Context, doc meta.Landing, entered []string) {
-	if r.cfg.GitHub == nil {
-		return
-	}
-	slices.Sort(entered)
-	entered = slices.Compact(entered)
+// described is what a commit of the change and its pull request say: the
+// first line of what was asked, and what was asked with how it entered.
+func (r *Run) described(doc meta.Landing) (title, body string) {
 	var units []string
 	for _, e := range doc.Entries {
 		units = append(units, e.Unit)
 	}
-	title := r.slug
+	title = r.slug
 	if line, _, _ := strings.Cut(strings.TrimSpace(r.statement), "\n"); line != "" {
 		title = line
 	}
-	body := strings.TrimSpace(r.statement) + "\n\n" +
+	body = strings.TrimSpace(r.statement) + "\n\n" +
 		"Carried through iFlow as " + r.slug + ": " + strings.Join(units, ", ") + " entered, each on evidence its gate accepted. " +
 		"The change's record is changes/" + r.slug + " where the service keeps the project."
+	return title, body
+}
+
+// commit commits what the landing entered on the branch the estate is on,
+// and answers with the commit; "" where it could not be, which is said and
+// recorded.
+func (r *Run) commit(ctx context.Context, doc meta.Landing, entered []string) string {
+	slices.Sort(entered)
+	entered = slices.Compact(entered)
+	title, body := r.described(doc)
+	c, err := r.cfg.GitHub.Commit(ctx, r.repo, title, body, entered)
+	if err != nil {
+		r.say(6, r.id("SPEC"), "what entered could not be committed: %v", err)
+		_ = r.record("landing", r.id("SPEC"), "not committed: "+err.Error())
+		return ""
+	}
+	return c
+}
+
+// offer offers the landing's commit for review as a pull request of its
+// own, and writes the pull request's address into the landing. What entered
+// stays entered whether or not it can be offered: a failure here is said
+// and recorded, and the landing stands.
+func (r *Run) offer(ctx context.Context, doc meta.Landing, commit string) {
+	title, body := r.described(doc)
 	began := time.Now()
-	at, err := r.cfg.GitHub.Offer(ctx, github.Change{Repo: r.repo, Branch: "iflow/" + r.slug, Title: title, Body: body, Files: entered})
+	o, err := r.cfg.GitHub.Offer(ctx, github.Change{Repo: r.repo, Commit: commit, Branch: "iflow/" + r.slug, Title: title, Body: body})
 	r.cost(artifact.Cost{Area: 6, What: "what entered, offered as a pull request", Actor: "git"}, llm.Usage{}, time.Since(began))
 	if err != nil {
 		r.say(6, r.id("SPEC"), "what entered could not be offered as a pull request: %v", err)
 		_ = r.record("landing", r.id("SPEC"), "not offered for review: "+err.Error())
 		return
 	}
-	doc.PullRequest = at
+	doc.PullRequest = o.URL
 	if err := artifact.Save(r.dir, artifact.Landing, doc); err != nil {
-		r.say(6, r.id("SPEC"), "offered as %s, but the landing could not say so: %v", at, err)
+		r.say(6, r.id("SPEC"), "offered as %s, but the landing could not say so: %v", o.URL, err)
 		return
 	}
-	_ = r.record("landing", r.id("SPEC"), "offered for review as "+at)
-	r.say(6, r.id("SPEC"), "offered for review as %s", at)
+	note := "offered for review as " + o.URL
+	if o.Stacked {
+		note += ", on what landed before it and is not merged yet: it could not be laid on origin's branch alone"
+	}
+	_ = r.record("landing", r.id("SPEC"), note)
+	r.say(6, r.id("SPEC"), "%s", note)
 }
 
 // copyInto copies every file under from into to, and answers with the

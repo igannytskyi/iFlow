@@ -1,7 +1,8 @@
 // Package github reaches the repositories a service's projects are kept
-// in on GitHub, with a person's token: a private one cloned, and a landed
-// change committed to a branch of its own, pushed and offered as a pull
-// request.
+// in on GitHub, with a person's token: a private one cloned, a checkout
+// brought up to its origin, and a landed change committed, laid alone on
+// origin's branch in a worktree of its own, pushed to a branch of its own
+// and offered as a pull request.
 package github
 
 import (
@@ -67,53 +68,146 @@ func (c *Client) Git(ctx context.Context, dir string, args ...string) *exec.Cmd 
 	return cmd
 }
 
-// Change is a landed change to offer: the files it entered, relative to
-// the repository, and what the pull request says.
-type Change struct {
-	// Repo is the repository's folder; Branch the branch it is pushed to.
-	Repo, Branch string
-	Title, Body  string
-	Files        []string
+// Reaches says whether the origin of the repository in repo is on GitHub.
+func (c *Client) Reaches(ctx context.Context, repo string) bool {
+	origin, err := c.output(ctx, repo, "config", "--get", "remote.origin.url")
+	if err != nil {
+		return false
+	}
+	_, _, ok := Repository(origin)
+	return ok
 }
 
-// Offer commits the change's files on the branch the repository is on,
-// pushes that commit to the change's own branch, and opens a pull request
-// of it into the branch it was made on — or finds the one open already.
-// It answers with the pull request's address.
-func (c *Client) Offer(ctx context.Context, ch Change) (string, error) {
-	if len(ch.Files) == 0 {
-		return "", errors.New("the change entered no file")
-	}
-	origin, err := c.output(ctx, ch.Repo, "config", "--get", "remote.origin.url")
+// Sync brings the branch the repository in repo is on up to the same
+// branch of its origin: what landed there since is fetched, and the
+// commits made here that origin does not hold yet are laid on it — those
+// origin took already, through their pull requests, fall away. It says
+// whether the branch moved. A checkout holding changes not committed, or
+// commits that cannot be laid on origin's, is left as it was, and the
+// error says why.
+func (c *Client) Sync(ctx context.Context, repo string) (moved bool, err error) {
+	base, err := c.branch(ctx, repo)
 	if err != nil {
-		return "", fmt.Errorf("the repository has no origin: %w", err)
+		return false, err
 	}
-	owner, name, ok := Repository(origin)
-	if !ok {
-		return "", fmt.Errorf("its origin %s is not on GitHub", origin)
+	if _, err := c.output(ctx, repo, "fetch", "--quiet", "origin", base); err != nil {
+		return false, fmt.Errorf("origin's %s could not be fetched: %w", base, err)
 	}
-	base, err := c.output(ctx, ch.Repo, "symbolic-ref", "--short", "HEAD")
+	if dirty, err := c.output(ctx, repo, "status", "--porcelain", "--untracked-files=no"); err != nil || dirty != "" {
+		return false, fmt.Errorf("the checkout holds changes not committed, so it is not brought up to origin: %s", strings.ReplaceAll(dirty, "\n", "; "))
+	}
+	was, _ := c.output(ctx, repo, "rev-parse", "HEAD")
+	me, err := c.user(ctx)
 	if err != nil {
-		return "", errors.New("the repository is on no branch, so there is none to offer the change to")
+		return false, err
+	}
+	if _, err := c.output(ctx, repo, me.as("rebase", "--quiet", "origin/"+base)...); err != nil {
+		_, _ = c.output(ctx, repo, "rebase", "--abort")
+		return false, fmt.Errorf("what was committed here could not be laid on origin's %s: %w", base, err)
+	}
+	now, _ := c.output(ctx, repo, "rev-parse", "HEAD")
+	return now != was, nil
+}
+
+// Commit commits files, relative to repo, on the branch it is on, as the
+// account the token is GitHub's for, and answers with the commit.
+func (c *Client) Commit(ctx context.Context, repo, title, body string, files []string) (string, error) {
+	if len(files) == 0 {
+		return "", errors.New("there is no file to commit")
 	}
 	me, err := c.user(ctx)
 	if err != nil {
 		return "", err
 	}
-	add := append([]string{"add", "--"}, ch.Files...)
-	if _, err := c.output(ctx, ch.Repo, add...); err != nil {
+	if _, err := c.output(ctx, repo, append([]string{"add", "--"}, files...)...); err != nil {
 		return "", err
 	}
-	commit := append([]string{"-c", "user.name=" + me.name(), "-c", "user.email=" + me.email(),
-		"commit", "--quiet", "--no-verify", "-m", ch.Title, "-m", ch.Body, "--"}, ch.Files...)
-	if _, err := c.output(ctx, ch.Repo, commit...); err != nil {
-		return "", fmt.Errorf("the change could not be committed: %w", err)
+	if _, err := c.output(ctx, repo, me.as(append([]string{"commit", "--quiet", "--no-verify", "-m", title, "-m", body, "--"}, files...)...)...); err != nil {
+		return "", fmt.Errorf("it could not be committed: %w", err)
+	}
+	return c.output(ctx, repo, "rev-parse", "HEAD")
+}
+
+// Change is a commit to offer for review, and what its pull request says.
+type Change struct {
+	// Repo is the repository's folder; Commit the commit in it.
+	Repo, Commit string
+	// Branch is the change's own, which the pull request is of.
+	Branch      string
+	Title, Body string
+}
+
+// Offered is a change offered for review.
+type Offered struct {
+	// URL is the pull request's address.
+	URL string
+	// Stacked is set where the commit could not be laid on origin's branch
+	// alone, and was pushed with the commits made here before it that
+	// origin does not hold yet: its pull request holds theirs too.
+	Stacked bool
+}
+
+// Offer lays the change's commit, alone, on the branch its repository is
+// on as origin holds it — in a worktree of its own, so that neither the
+// checkout nor another change's offer is touched — pushes that to the
+// change's branch, and opens a pull request of it into origin's branch, or
+// finds the one open already. A change of each intent so reaches review
+// apart from every other, whichever of them is merged first.
+func (c *Client) Offer(ctx context.Context, ch Change) (Offered, error) {
+	origin, err := c.output(ctx, ch.Repo, "config", "--get", "remote.origin.url")
+	if err != nil {
+		return Offered{}, fmt.Errorf("the repository has no origin: %w", err)
+	}
+	owner, name, ok := Repository(origin)
+	if !ok {
+		return Offered{}, fmt.Errorf("its origin %s is not on GitHub", origin)
+	}
+	base, err := c.branch(ctx, ch.Repo)
+	if err != nil {
+		return Offered{}, err
+	}
+	me, err := c.user(ctx)
+	if err != nil {
+		return Offered{}, err
+	}
+	if _, err := c.output(ctx, ch.Repo, "fetch", "--quiet", "origin", base); err != nil {
+		return Offered{}, fmt.Errorf("origin's %s could not be fetched: %w", base, err)
+	}
+	tree, err := os.MkdirTemp("", "iflow-offer-")
+	if err != nil {
+		return Offered{}, err
+	}
+	defer os.RemoveAll(tree)
+	if _, err := c.output(ctx, ch.Repo, "worktree", "add", "--quiet", "--detach", tree, "origin/"+base); err != nil {
+		return Offered{}, fmt.Errorf("a worktree could not be made: %w", err)
+	}
+	defer c.output(context.WithoutCancel(ctx), ch.Repo, "worktree", "remove", "--force", tree)
+	var o Offered
+	push := []string{"push", "--quiet", "origin", "+HEAD:refs/heads/" + ch.Branch}
+	if _, err := c.output(ctx, tree, me.as("cherry-pick", ch.Commit)...); err != nil {
+		_, _ = c.output(ctx, tree, "cherry-pick", "--abort")
+		o.Stacked = true
+		push = []string{"push", "--quiet", "origin", "+" + ch.Commit + ":refs/heads/" + ch.Branch}
 	}
 	// The branch is the change's own: carried again, it is pushed anew.
-	if _, err := c.output(ctx, ch.Repo, "push", "--quiet", "origin", "+HEAD:refs/heads/"+ch.Branch); err != nil {
-		return "", fmt.Errorf("%s could not be pushed: %w", ch.Branch, err)
+	if _, err := c.output(ctx, tree, push...); err != nil {
+		return Offered{}, fmt.Errorf("%s could not be pushed: %w", ch.Branch, err)
 	}
-	return c.pull(ctx, owner, name, ch, base)
+	body := ch.Body
+	if o.Stacked {
+		body += "\n\nIt could not be laid on " + base + " as origin holds it alone, so it is offered on what landed before it and is not merged yet: those commits are here too."
+	}
+	o.URL, err = c.pull(ctx, owner, name, Change{Branch: ch.Branch, Title: ch.Title, Body: body}, base)
+	return o, err
+}
+
+// branch is the branch the repository in repo is on.
+func (c *Client) branch(ctx context.Context, repo string) (string, error) {
+	b, err := c.output(ctx, repo, "symbolic-ref", "--short", "HEAD")
+	if err != nil {
+		return "", errors.New("the repository is on no branch")
+	}
+	return b, nil
 }
 
 // output is what git, run as Git runs it, writes, trimmed; or what it says
@@ -164,6 +258,11 @@ func (a account) name() string {
 		return a.Name
 	}
 	return a.Login
+}
+
+// as is git's arguments args, run as the account: its commits its own.
+func (a account) as(args ...string) []string {
+	return append([]string{"-c", "user.name=" + a.name(), "-c", "user.email=" + a.email()}, args...)
 }
 
 // email is the address GitHub keeps private for the account and still
