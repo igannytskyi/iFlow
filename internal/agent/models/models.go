@@ -12,7 +12,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -20,6 +19,7 @@ import (
 
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/atomicfile"
+	"github.com/igannytskyi/iflow/internal/keychain"
 	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
@@ -225,7 +225,7 @@ type heldKey struct {
 	at  time.Time
 }
 
-var keychain sync.Map // service → heldKey
+var keys sync.Map // service → heldKey
 
 // fromKeychain is the key kept in the keychain under service, or "". A key
 // found within held is used without asking again: every role of a run, and
@@ -233,16 +233,15 @@ var keychain sync.Map // service → heldKey
 // A key put in the keychain is seen at once, since a key not found is not
 // remembered; one replaced there is used from when held runs out.
 func fromKeychain(service string, held time.Duration) string {
-	if h, ok := keychain.Load(service); ok && time.Since(h.(heldKey).at) < held {
+	if h, ok := keys.Load(service); ok && time.Since(h.(heldKey).at) < held {
 		return h.(heldKey).key
 	}
-	out, err := exec.Command("security", "find-generic-password", "-s", service, "-w").Output()
-	k := strings.TrimSpace(string(out))
-	if err != nil || k == "" {
-		keychain.Delete(service)
+	k := keychain.Get(service, "")
+	if k == "" {
+		keys.Delete(service)
 		return ""
 	}
-	keychain.Store(service, heldKey{k, time.Now()})
+	keys.Store(service, heldKey{k, time.Now()})
 	return k
 }
 

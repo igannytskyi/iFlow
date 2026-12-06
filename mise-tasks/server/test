@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+#MISE description="Vet and test the server's build (-tags nowindow), every package but the window, under the race detector"
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+# The server's build has no window: the window's package, and what reads
+# only it, are the Mac's, and are tested there (mise run test).
+pkgs=$(go list -tags nowindow ./... | grep -v '/internal/screen/ui$')
+# shellcheck disable=SC2086 # one package per word
+go vet -tags nowindow $pkgs
+# shellcheck disable=SC2086
+go test -race -tags nowindow $pkgs

@@ -7,10 +7,14 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
+
+	"github.com/igannytskyi/iflow/internal/keychain"
 )
 
 // Handler answers a call or hears a notification from the other side. For a
@@ -202,23 +206,101 @@ func Decode(params json.RawMessage, v any) error {
 	return nil
 }
 
-// Socket is where the service listens: IFLOW_SOCKET where it is set, else
-// beside the person's iflow configuration.
+// Socket is where a service on this machine listens: IFLOW_SOCKET where it
+// is set to a path, else beside the person's iflow configuration.
 func Socket() string {
+	if s := os.Getenv("IFLOW_SOCKET"); s != "" && !Remote(s) {
+		return s
+	}
+	return filepath.Join(configDir(), "serve.sock")
+}
+
+// Address is the service a screen speaks to: IFLOW_SOCKET where it is set,
+// else the remote one this machine was given (iflow remote add), else the
+// socket of a service on this machine.
+func Address() string {
 	if s := os.Getenv("IFLOW_SOCKET"); s != "" {
 		return s
 	}
+	if r, err := LoadRemote(); err == nil && r.Address != "" {
+		return r.Address
+	}
+	return Socket()
+}
+
+// RemoteConfig is the service elsewhere this machine's screens speak to.
+// Its token is not kept here: it is in the keychain, under KeychainService
+// and the address's host.
+type RemoteConfig struct {
+	Address string `json:"address"`
+}
+
+// KeychainService is the keychain item a remote service's token is kept
+// under, its account the service's host.
+const KeychainService = "iflow.remote"
+
+// RemoteFile is where the remote service is named.
+func RemoteFile() string { return filepath.Join(configDir(), "remote.json") }
+
+// LoadRemote is the remote service this machine was given; a machine given
+// none has a file not there.
+func LoadRemote() (RemoteConfig, error) {
+	var r RemoteConfig
+	b, err := os.ReadFile(RemoteFile())
+	if err != nil {
+		return r, err
+	}
+	if err := json.Unmarshal(b, &r); err != nil {
+		return r, fmt.Errorf("%s: %w", RemoteFile(), err)
+	}
+	if !Remote(r.Address) {
+		return r, fmt.Errorf("%s names %q, which is no ws:// or wss:// address", RemoteFile(), r.Address)
+	}
+	return r, nil
+}
+
+// Host is the host of a remote address, the account its token is kept
+// under.
+func Host(addr string) string {
+	u, err := url.Parse(addr)
+	if err != nil {
+		return addr
+	}
+	return u.Host
+}
+
+// Token is what a remote service at addr is spoken to with: IFLOW_TOKEN
+// where it is set, else what the keychain keeps for its host.
+func Token(addr string) (string, error) {
+	if t := strings.TrimSpace(os.Getenv("IFLOW_TOKEN")); t != "" {
+		return t, nil
+	}
+	if t := keychain.Get(KeychainService, Host(addr)); t != "" {
+		return t, nil
+	}
+	return "", fmt.Errorf("no token for %s: iflow remote add %s, with the token on its standard input, or set IFLOW_TOKEN", addr, addr)
+}
+
+func configDir() string {
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		dir = os.TempDir()
 	}
-	return filepath.Join(dir, "iflow", "serve.sock")
+	return filepath.Join(dir, "iflow")
 }
 
-// Dial connects to the service at socket, with h hearing what it sends.
-func Dial(ctx context.Context, socket string, h Handler) (*Conn, error) {
+// Dial connects to the service at addr — a socket on this machine, or a
+// remote one's ws:// or wss:// address — with h hearing what it sends.
+func Dial(ctx context.Context, addr string, h Handler) (*Conn, error) {
+	if Remote(addr) {
+		token, err := Token(addr)
+		if err != nil {
+			return nil, err
+		}
+		return dialWebSocket(ctx, addr, token, h)
+	}
 	var d net.Dialer
-	nc, err := d.DialContext(ctx, "unix", socket)
+	nc, err := d.DialContext(ctx, "unix", addr)
 	if err != nil {
 		return nil, err
 	}

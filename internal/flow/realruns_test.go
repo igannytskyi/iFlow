@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -23,6 +24,10 @@ type realCase struct {
 	Tests  []string `json:"tests"`
 	Failed []string `json:"failed"`
 	NotRun []string `json:"not_run"`
+	// OS is the one system the case is read on, where it is bound to one:
+	// a case of the window's tests is the Mac's, as the window is — the
+	// server's build, on Linux, has none.
+	OS string `json:"os,omitempty"`
 }
 
 // What real runs left — a real contract, real tests, on the framework's own
@@ -49,6 +54,9 @@ func TestRealRunsAreReadAsTheyHappened(t *testing.T) {
 			var c realCase
 			if err := json.Unmarshal(b, &c); err != nil {
 				t.Fatal(err)
+			}
+			if c.OS != "" && c.OS != runtime.GOOS {
+				t.Skipf("the case is read on %s alone", c.OS)
 			}
 			// A copy of the repository may hold less history than the
 			// framework's own, as the bench's copies of an estate do: then the

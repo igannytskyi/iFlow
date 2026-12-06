@@ -38,6 +38,8 @@ Work — every run is carried by the service; any screen shows it, and it goes o
 
 Service — one process carries the runs; a screen of a later build replaces it, carrying its runs on
   iflow service status|start|stop|restart|log|run
+  iflow remote add <wss://host> | status | remove
+                                                 the screens speak to a service on a server; the token on stdin
 
 Models
   iflow models [--try]                           which model does each piece of work; --try asks each one
@@ -125,6 +127,8 @@ func (app *App) Run(ctx context.Context, args []string) int {
 		return OK
 	case len(args) > 0 && args[0] == "run":
 		return app.RunTask(ctx, args[1:])
+	case len(args) > 0 && args[0] == "remote":
+		return app.Remote(ctx, args[1:], os.Stdin)
 	case len(args) > 0 && args[0] == "service":
 		return app.Service(ctx, args[1:])
 	case len(args) == 1 && args[0] == "serve": // the name it had; iflow service run
@@ -249,7 +253,7 @@ func (app *App) judge(ctx context.Context, c *artifact.Change) (problems, notes 
 
 // running is the service that runs now, of this protocol, or nil.
 func (app *App) running(ctx context.Context) *service.Client {
-	c, err := service.Dial(ctx, protocol.Socket(), "iflow", nil)
+	c, err := service.Dial(ctx, protocol.Address(), "iflow", nil)
 	if err != nil {
 		return nil
 	}

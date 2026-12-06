@@ -579,15 +579,33 @@ func Listen(ctx context.Context, socket string) (net.Listener, error) {
 	return l, nil
 }
 
-// Serve speaks the protocol with every screen that connects to l, until ctx
+// Serve speaks the protocol with every screen that connects to any of ls —
+// the socket on this machine, a WebSocket for screens elsewhere — until ctx
 // ends.
-func (s *Service) Serve(ctx context.Context, l net.Listener) error {
+func (s *Service) Serve(ctx context.Context, ls ...net.Listener) error {
 	ctx = s.serveUntil(ctx)
 	s.carryOnKept()
-	go func() {
-		<-ctx.Done()
-		_ = l.Close()
-	}()
+	errs := make(chan error, len(ls))
+	for _, l := range ls {
+		go func() {
+			<-ctx.Done()
+			_ = l.Close()
+		}()
+		go func() { errs <- s.accept(ctx, l) }()
+	}
+	var err error
+	for range ls {
+		if e := <-errs; e != nil && err == nil {
+			err = e
+			s.quit() // one way in failing, the service ends rather than listen on the others alone
+		}
+	}
+	return err
+}
+
+// accept speaks the protocol with every screen that connects to l, until
+// ctx ends or l fails.
+func (s *Service) accept(ctx context.Context, l net.Listener) error {
 	for {
 		nc, err := l.Accept()
 		if err != nil {
