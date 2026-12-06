@@ -2,6 +2,7 @@ package flow
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -99,6 +100,7 @@ func (r *Run) land(ctx context.Context) error {
 	var commit string
 	if published {
 		commit = r.commit(ctx, doc, entered)
+		doc.Commit = commit
 	}
 	if err := artifact.Save(r.dir, artifact.Landing, doc); err != nil {
 		return r.fail(6, "the landing could not be written: %v", err)
@@ -146,7 +148,7 @@ func (r *Run) land(ctx context.Context) error {
 		return r.fail(6, "the landing does not pass the gate")
 	}
 	if commit != "" {
-		r.offer(ctx, doc, commit)
+		_ = r.offer(ctx, doc, commit) // said and recorded; the landing stands
 	}
 	r.set(6, Done)
 	return nil
@@ -188,8 +190,9 @@ func (r *Run) commit(ctx context.Context, doc meta.Landing, entered []string) st
 // offer offers the landing's commit for review as a pull request of its
 // own, and writes the pull request's address into the landing. What entered
 // stays entered whether or not it can be offered: a failure here is said
-// and recorded, and the landing stands.
-func (r *Run) offer(ctx context.Context, doc meta.Landing, commit string) {
+// and recorded, and the landing stands; the error says it for a run that
+// does nothing but offer it again.
+func (r *Run) offer(ctx context.Context, doc meta.Landing, commit string) error {
 	title, body := r.described(doc)
 	began := time.Now()
 	o, err := r.cfg.GitHub.Offer(ctx, github.Change{Repo: r.repo, Commit: commit, Branch: "iflow/" + r.slug, Title: title, Body: body})
@@ -197,12 +200,12 @@ func (r *Run) offer(ctx context.Context, doc meta.Landing, commit string) {
 	if err != nil {
 		r.say(6, r.id("SPEC"), "what entered could not be offered as a pull request: %v", err)
 		_ = r.record("landing", r.id("SPEC"), "not offered for review: "+err.Error())
-		return
+		return fmt.Errorf("what entered could not be offered for review: %w", err)
 	}
 	doc.PullRequest = o.URL
 	if err := artifact.Save(r.dir, artifact.Landing, doc); err != nil {
 		r.say(6, r.id("SPEC"), "offered as %s, but the landing could not say so: %v", o.URL, err)
-		return
+		return fmt.Errorf("offered as %s, but the landing could not say so: %w", o.URL, err)
 	}
 	note := "offered for review as " + o.URL
 	switch {
@@ -213,6 +216,7 @@ func (r *Run) offer(ctx context.Context, doc meta.Landing, commit string) {
 	}
 	_ = r.record("landing", r.id("SPEC"), note)
 	r.say(6, r.id("SPEC"), "%s", note)
+	return nil
 }
 
 // copyInto copies every file under from into to, and answers with the

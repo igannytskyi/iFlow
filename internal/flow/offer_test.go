@@ -3,7 +3,11 @@ package flow
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -82,5 +86,79 @@ func TestOneChangeAtATimeEntersTheEstate(t *testing.T) {
 	}
 	if steps := second.View().Steps; len(steps) == 0 || !strings.Contains(steps[0].Text, "waits for it") {
 		t.Errorf("the second did not say it waited: %+v", steps)
+	}
+}
+
+// A change that landed and could not be offered for review — the token
+// could not push, say — is resumed only to offer it: its commit is pushed
+// to its branch and the pull request opened, and nothing is carried again.
+func TestALandingNotOfferedIsOfferedWhenResumed(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	bare, repo := t.TempDir(), t.TempDir()
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git(bare, "init", "--quiet", "--bare", "--initial-branch=main")
+	git(repo, "init", "--quiet", "--initial-branch=main")
+	const origin = "https://github.com/acme/tool.git"
+	git(repo, "remote", "add", "origin", origin)
+	git(repo, "config", "url."+bare+".insteadOf", origin)
+	if err := os.WriteFile(filepath.Join(repo, "a.txt"), []byte("one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(repo, "add", ".")
+	git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "first")
+	git(repo, "push", "--quiet", "origin", "main")
+	if err := os.WriteFile(filepath.Join(repo, "a.txt"), []byte("two\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-am", "Greet the person")
+	commit := git(repo, "rev-parse", "HEAD")
+
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /user":
+			w.Write([]byte(`{"id": 7, "login": "ada"}`))
+		case "POST /repos/acme/tool/pulls":
+			w.WriteHeader(http.StatusCreated)
+			w.Write([]byte(`{"html_url": "https://github.com/acme/tool/pull/1"}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer api.Close()
+
+	dir := filepath.Join(repo, "changes", "greet")
+	if err := artifact.Save(dir, artifact.Intent, meta.Intent{Schema: meta.SchemaVersion, ID: "INT-001", Name: "greet", Statement: "Greet the person", Status: meta.Open}); err != nil {
+		t.Fatal(err)
+	}
+	landed := meta.Landing{Schema: meta.SchemaVersion, Name: "greet", Commit: commit,
+		Entries: []meta.Entry{{Order: 1, Unit: "WU-001-01", VerdictState: "settled", StillValid: "yes", EnteredAt: "2026-12-06", Invalidated: "nothing"}}}
+	if err := artifact.Save(dir, artifact.Landing, landed); err != nil {
+		t.Fatal(err)
+	}
+	cfg := Config{GitHub: &github.Client{Token: "t", API: api.URL}, Person: "a test"}
+	run, err := Resume(cfg, repo, dir, func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := run.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := git(bare, "show", "iflow/greet:a.txt"); got != "two" {
+		t.Errorf("the branch holds %q, not what the landing's commit %s made", got, commit)
+	}
+	var doc meta.Landing
+	if ok, err := artifact.LoadJSON(dir, artifact.Landing, &doc); !ok || err != nil || doc.PullRequest != "https://github.com/acme/tool/pull/1" {
+		t.Fatalf("the landing says %+v (%v)", doc, err)
+	}
+	if _, err := Resume(cfg, repo, dir, func() {}); err == nil {
+		t.Error("a change offered already is resumed again")
 	}
 }

@@ -186,6 +186,9 @@ type Run struct {
 	// redo, in a run resumed, is why what was executed is executed again:
 	// the edits of another change that landed since overlap it.
 	redo string
+	// reoffer, in a run resumed after it landed, is the landing whose
+	// commit could not be offered for review: all the run does is offer it.
+	reoffer *meta.Landing
 	// back is the areas a later step has sent the change back to in this
 	// run: each, once.
 	back map[int]bool
@@ -464,6 +467,19 @@ func (r *Run) Start(ctx context.Context) error {
 	}()
 	if r.from > 0 {
 		_ = os.WriteFile(filepath.Join(r.dir, artifact.RunningFile), []byte(fmt.Sprint(os.Getpid())), 0o644)
+	}
+	if r.reoffer != nil {
+		for n := 1; n <= 5; n++ {
+			r.set(n, Done)
+		}
+		r.set(6, Working)
+		if err := r.offer(ctx, *r.reoffer, r.reoffer.Commit); err != nil {
+			r.halted(6)
+			r.stopped(6, err)
+			return err
+		}
+		r.set(6, Done)
+		return nil
 	}
 	if r.from == 0 && r.dir == "" {
 		// A new change starts from the estate as its origin holds it.

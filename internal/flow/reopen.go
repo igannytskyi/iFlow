@@ -166,8 +166,10 @@ func Resume(cfg Config, repo, dir string, changed func()) (*Run, error) {
 	switch {
 	case m.Intent == nil:
 		return nil, errors.New("only a change with an intent can be resumed")
-	case m.Landing != nil:
+	case m.Landing != nil && (m.Landing.PullRequest != "" || cfg.GitHub == nil):
 		return nil, errors.New("the change has landed; reopen it to change it")
+	case m.Landing != nil && m.Landing.Commit == "":
+		return nil, errors.New("the change has landed, and its landing keeps no commit to offer for review: it landed before landings kept theirs")
 	}
 	n, err := strconv.Atoi(strings.TrimPrefix(m.Intent.ID, "INT-"))
 	if err != nil {
@@ -177,6 +179,15 @@ func Resume(cfg Config, repo, dir string, changed func()) (*Run, error) {
 	r.dir, r.slug, r.n = c.Dir, c.Name(), n
 	if abs, err := filepath.Abs(r.dir); err == nil {
 		r.dir = abs
+	}
+	if m.Landing != nil {
+		// Landed, and not offered for review: offered again, and nothing
+		// else is carried.
+		r.reoffer, r.from = m.Landing, 7
+		if err := r.record("resumed", m.Intent.ID, "offered for review again by "+cfg.Person+": it landed and could not be offered"); err != nil {
+			return nil, err
+		}
+		return r, nil
 	}
 	units, whole := unitsOf(m.Plan)
 	switch {
