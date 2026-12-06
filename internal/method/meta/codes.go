@@ -85,7 +85,7 @@ var Codes = map[string][]string{
 	"RefusedBy":        {"person", "area"},
 	"Provenance":       {"derived", "attested", "produced"},
 	"Confidence":       {"high", "medium", "low"},
-	"UnitKind":         {"contract", "tests", "code"},
+	"UnitKind":         {"contract", "tests", "code", "change"},
 	"DeclKind":         {"function", "method", "type", "field", "variable", "constant", "described"},
 }
 
@@ -113,6 +113,9 @@ const (
 	ContractUnit UnitKind = "contract"
 	TestsUnit    UnitKind = "tests"
 	CodeUnit     UnitKind = "code"
+	// ChangeUnit writes the change's new tests and its code together, one
+	// agent: the default where a change fits one.
+	ChangeUnit UnitKind = "change"
 
 	Function  DeclKind = "function"
 	Method    DeclKind = "method"

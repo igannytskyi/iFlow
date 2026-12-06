@@ -84,6 +84,14 @@ type Config struct {
 	// its size: what the bench sets against dividing it, to learn which
 	// lands more often.
 	Whole bool
+	// One carries a change whose new tests judge it as one change unit:
+	// one agent writes the tests and the code together, its plan derived
+	// from the specification, where the change fits one agent. Measured
+	// 12-06 on the bench, tests written first by one agent and locked
+	// against the code another writes stopped more changes than anything
+	// else; independence is assurance's, which holds the tests to the
+	// criteria, and the tests must fail on the estate as it stood.
+	One bool
 	// FullSpec has the author write the specification in its full form —
 	// a product requirements document, a design document and a request for
 	// comments together — rather than the short form: what changes and how
@@ -199,6 +207,9 @@ type Run struct {
 	// change, and mend what they said the last time.
 	refusals int
 	mend     string
+	// mendBy is who did not affirm it: the person, where empty, or the
+	// reviewer of a change unit's tests.
+	mendBy string
 }
 
 type decision struct {
@@ -573,8 +584,16 @@ func Stop(dir, person string) error {
 }
 
 // mendNote begins the crossing that carries a change again with what the
-// person said; a run resumed before it was admitted again reads it back.
-const mendNote = "carried again: the person did not affirm the change: "
+// person said; testsNote, with what the reviewer of a change unit's tests
+// found. A run resumed before it was admitted again reads either back.
+const (
+	mendNote  = "carried again: the person did not affirm the change: "
+	testsNote = "carried again: " + testsReviewer + " found them wrong: "
+)
+
+// testsReviewer is who holds the tests a change unit wrote with its code to
+// the criteria.
+const testsReviewer = "the reviewer of the tests, who wrote neither them nor the code,"
 
 // mendFrom carries the change again from admission, with what the person
 // said when they did not affirm it.
@@ -583,9 +602,13 @@ func (r *Run) mendFrom(rf *refused) error {
 	if err := supersedeFrom(r.dir, 3); err != nil {
 		return err
 	}
-	_ = r.record("execution", r.id("SPEC"), mendNote+rf.why)
-	r.say(5, r.id("SPEC"), "carried again from admission, with what %s said", r.cfg.Person)
-	r.from, r.mend, r.cands, r.again = 3, rf.why, map[string]string{}, nil
+	note, who := mendNote, r.cfg.Person
+	if rf.by != "" {
+		note, who = testsNote, rf.by
+	}
+	_ = r.record("execution", r.id("SPEC"), note+rf.why)
+	r.say(5, r.id("SPEC"), "carried again from admission, with what %s said", who)
+	r.from, r.mend, r.mendBy, r.cands, r.again = 3, rf.why, rf.by, map[string]string{}, nil
 	for n := 3; n <= 6; n++ {
 		r.set(n, Idle)
 	}

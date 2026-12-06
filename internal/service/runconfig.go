@@ -240,11 +240,12 @@ func vary(cfg *flow.Config, v protocol.RunVary) error {
 		cfg.Attempts = v.Attempts
 	}
 	switch v.Division {
-	case "":
+	case "", "one":
+		cfg.One = true // where the change fits one agent; divided by the planner where not
 	case "units", "whole":
 		cfg.Whole = v.Division == "whole"
 	default:
-		return fmt.Errorf("division %s: units, or whole — one tests unit and one code unit", v.Division)
+		return fmt.Errorf("division %s: one — one agent writes the tests and the code — units, or whole — one tests unit and one code unit", v.Division)
 	}
 	switch v.Spec {
 	case "":

@@ -79,7 +79,11 @@ func (r *Run) blamed(c carried, _ []carried) int {
 	unitOf := func(match func(meta.TestRecord) bool) int {
 		for _, t := range r.ledger {
 			if match(t) {
-				return slices.IndexFunc(r.units, func(u unit) bool { return u.id == t.Unit })
+				j := slices.IndexFunc(r.units, func(u unit) bool { return u.id == t.Unit })
+				if j >= 0 && r.units[j].isChange() {
+					return -1 // its own tests: it mends them itself
+				}
+				return j
 			}
 		}
 		return -1
@@ -181,10 +185,10 @@ func (r *Run) carry(ctx context.Context, i int, on []onto, prof profile, ok bool
 	}
 	res := c.res
 	var breaks []string
-	if u.isTests() {
+	if u.isTests() || u.isChange() {
 		// The ledger is the unit's answer, not part of the change: read,
 		// held to what was written, and taken out of the copy.
-		c.tests, breaks = r.readLedger(ws, u)
+		c.tests, breaks = r.readLedger(ws, r.testsOf(u))
 		_ = os.Remove(filepath.Join(ws, LedgerFile))
 	}
 	changes, err := harness.Since(ws, before)
@@ -217,7 +221,7 @@ func (r *Run) carry(ctx context.Context, i int, on []onto, prof profile, ok bool
 	// there, a code unit an earlier one left nothing for — changes nothing,
 	// and that is its answer, its check passed and its names declared. Tests
 	// that change nothing are no tests.
-	if res.Terminal != harness.Candidate || (len(changes) == 0 && u.isTests()) {
+	if res.Terminal != harness.Candidate || (len(changes) == 0 && (u.isTests() || u.isChange())) {
 		return c, fmt.Errorf("%s ended %s with %d change(s): %s", u.id, res.Terminal, len(changes), res.Summary)
 	}
 	if len(breaks) > 0 {
@@ -287,9 +291,14 @@ func (r *Run) carry(ctx context.Context, i int, on []onto, prof profile, ok bool
 		}
 		r.say(4, c.ca, "the tests %s fail against the estate as it stands, as they must", strings.Join(names, ", "))
 	}
+	if u.isChange() && ok {
+		if err := r.judgesSomething(ctx, u, c, ws, prof); err != nil {
+			return c, err
+		}
+	}
 	r.mu.Lock()
 	r.cands[u.id] = filepath.Join(c.store, "files")
-	if u.isTests() {
+	if u.isTests() || u.isChange() {
 		r.ledger = append(slices.DeleteFunc(r.ledger, func(t meta.TestRecord) bool { return t.Unit == u.id }), c.tests...)
 		if r.called == nil {
 			r.called = map[string][]string{}
@@ -312,8 +321,8 @@ func (r *Run) byAgent(ctx context.Context, i int, ws string, on []onto, scope []
 	// carried on, and no others.
 	here := r.cfg.Estate.Repo(r.repo).Over(ws)
 	goal := r.goal(u)
-	if u.isTests() {
-		goal += ledgerAsk(u)
+	if u.isTests() || u.isChange() {
+		goal += ledgerAsk(r.testsOf(u))
 		scope = append(slices.Clone(scope), LedgerFile)
 	}
 	pack := r.pack(u, here, on, r.cfg.packBudget()-estate.Tokens(goal))
@@ -467,6 +476,16 @@ func (r *Run) pack(u unit, here *estate.Repo, on []onto, budget int) estate.Pack
 	}
 	p := here.PackFor(u.scope, read, budget)
 	p.Sections = append(mustPass, p.Sections...)
+	if u.isChange() {
+		// The tests already beside the new ones, and one of them whole: how a
+		// test there sets up what it judges, with the helpers it uses.
+		if d := here.TestsOutlined(r.spec.NewTests, budget/8); d != "" {
+			p.Sections = append(p.Sections, estate.Section{Title: "The tests already beside yours — build on their helpers and fakes; do not write them again", Body: d})
+		}
+		if d := here.TestExample(r.spec.NewTests, budget/8); d != "" {
+			p.Sections = append(p.Sections, estate.Section{Title: "A test beside yours, whole — set up what you judge as it does, with the helpers it uses", Body: d})
+		}
+	}
 	if u.isTests() {
 		// The code the tests exercise, as the contract leaves it: how it is
 		// called, by its declarations. Its bodies are not what a test is
@@ -513,7 +532,7 @@ func (r *Run) goal(u unit) string {
 	// words, not a retelling of them — so that the tests and the code, written
 	// apart, agree: a detail one agent would otherwise invent and another
 	// invent otherwise is decided once, here.
-	if d := specDecisions(r.dir, u.isTests()); d != "" {
+	if d := specDecisions(r.dir, u.isTests() || u.isChange()); d != "" {
 		brief += "\n\n## What the specification decides — build exactly this; a detail it decides is decided for every unit, and none may decide it otherwise\n\n" + d
 	}
 	// Every agent is handed the contract between the units — what each code
@@ -535,7 +554,7 @@ func (r *Run) goal(u unit) string {
 	if len(contract) > 0 {
 		brief += "\n\n## The contract between the units — use these names and signatures exactly; define only those marked you\n\n" + strings.Join(contract, "\n")
 	}
-	if u.isTests() {
+	if u.isTests() || u.isChange() {
 		brief += "\n\n## How a test reaches what it judges\n\n" + testSetup
 	}
 	if why := r.againFor(u.id); u.isTests() && why != "" {
@@ -543,7 +562,11 @@ func (r *Run) goal(u unit) string {
 			"\n\nThey are in your files as you wrote them, and your ledger with them. Mend exactly what is named, so that they call only what exists or the contract promises and check only what the criteria say; what is not named stands — do not write them again."
 	}
 	if r.mend != "" && !u.isTests() {
-		brief += "\n\n## Why you are asked again\n\n" + r.cfg.Person + " read the change this unit made before it could land, and did not affirm it:\n\n" + r.mend +
+		who := r.cfg.Person
+		if r.mendBy != "" {
+			who = r.mendBy
+		}
+		brief += "\n\n## Why you are asked again\n\n" + who + " read the change this unit made before it could land, and did not affirm it:\n\n" + r.mend +
 			"\n\nMend exactly that; what they did not name stands as it was."
 	}
 	if u.isContract() {
@@ -561,6 +584,13 @@ func (r *Run) goal(u unit) string {
 			"Fakes of what the code depends on (a mailer, a clock, a payment provider) belong in the tests; what the code itself provides never does. " +
 			"The tests fail against the estate as it stands, if only because what they call is not there yet. Name each test after what it checks. " +
 			"No test waits longer than five seconds for anything: wait on a channel or poll a condition with a short deadline, so that a failing test fails in seconds, not minutes."
+	}
+	if u.isChange() {
+		return brief + "\n\nYou write the change whole: the tests that decide the criteria the new tests judge, in " + strings.Join(r.spec.NewTests, ", ") +
+			", and the code that passes them. Write the tests first, from the criteria alone: each judges whether its criterion's goal is reached — not how — through what a person or a caller of the estate uses, and asserts the observable outcome the criterion states, never a helper's name, a private field or an internal order of calls. " +
+			"They must fail on the estate as it stood before your change — the framework runs them there, without your code, and a test that passes there judges nothing. Then write the code until they and the whole suite pass. " +
+			"Never weaken a test to make it pass: where a test asks for what the criterion does not say, mend the test to say what the criterion says; where it says what the criterion says, mend the code. An independent reviewer reads every test against its criterion after you. " +
+			"No test waits longer than five seconds for anything."
 	}
 	return brief + "\n\nTests that decide the criteria were written first; do not change them."
 }
@@ -763,4 +793,73 @@ func ancestors(deps [][]int, i int) map[int]bool {
 	}
 	walk(i)
 	return seen
+}
+
+// testsOf is the tests part of a unit as its ledger is held to it: a tests
+// unit as it is; a change unit's, the new tests it writes and the criteria
+// they judge, for it also writes code, which no test of its judges.
+func (r *Run) testsOf(u unit) unit {
+	if !u.isChange() {
+		return u
+	}
+	t := u
+	t.scope, t.criteria = slices.Clone(r.spec.NewTests), r.byTests()
+	return t
+}
+
+// judgesSomething holds the tests a change unit wrote with its code to
+// what tests written first are held to: they fail on the estate as it
+// stood, before the change — their files laid on it alone — or they judge
+// nothing, whatever the code does. Written by the agent that writes the
+// code, this is what keeps them from being fitted to it after the fact,
+// with assurance's reading of them against the criteria.
+func (r *Run) judgesSomething(ctx context.Context, u unit, c carried, ws string, prof profile) error {
+	var names, files []string
+	for _, t := range c.tests {
+		names = append(names, t.Test)
+		if !slices.Contains(files, t.File) {
+			files = append(files, t.File)
+		}
+	}
+	slices.Sort(names)
+	names = slices.Compact(names)
+	if len(names) == 0 {
+		return fmt.Errorf("%s wrote no test this estate's runner can name", u.id)
+	}
+	bare, err := harness.Snapshot(r.repo)
+	if err != nil {
+		return fmt.Errorf("%s: a copy of the estate as it stood could not be made: %v", u.id, err)
+	}
+	defer os.RemoveAll(bare)
+	for _, f := range files {
+		b, err := os.ReadFile(filepath.Join(ws, filepath.FromSlash(f)))
+		if err != nil {
+			return fmt.Errorf("%s: %s could not be read: %v", u.id, f, err)
+		}
+		dst := filepath.Join(bare, filepath.FromSlash(f))
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(dst, b, 0o644); err != nil {
+			return err
+		}
+	}
+	run := runTests(ctx, bare, prof, names)
+	r.cost(artifact.Cost{Area: 4, Unit: u.id, What: "the tests run against the estate as it stood", Actor: prof.name}, llm.Usage{}, run.Took)
+	_ = os.WriteFile(filepath.Join(c.store, "failing-before.txt"), []byte(run.Out), 0o644)
+	if run.Unbuilt != "" {
+		// What they call is not there before the change: they fail.
+		r.say(4, c.ca, "the tests %s do not build on the estate as it stood, which has none of what they call: they fail before the change, as they must", strings.Join(names, ", "))
+		return nil
+	}
+	if missed := run.notRun(names); len(missed) > 0 {
+		return fmt.Errorf("%s: the estate's own runner (%s) did not run %s — they are where it does not look; it said: %s",
+			u.id, prof.name, strings.Join(missed, ", "), lastLines(run.Out, 3))
+	}
+	if len(run.failed(names)) == 0 {
+		// As with tests written first: what they all judge holds already.
+		return &holds{unit: u.id, tests: names}
+	}
+	r.say(4, c.ca, "the tests %s fail against the estate as it stood, as they must", strings.Join(names, ", "))
+	return nil
 }

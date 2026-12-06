@@ -125,13 +125,14 @@ Evidence about a `transformation` is amortized across every application of it, a
 
 ## Unit kind
 
-What a unit of work writes. Every other unit builds on the contract; the tests are written against it before any behaviour exists; the code fills it in.
+What a unit of work writes. Every other unit builds on the contract; the tests are written against it before any behaviour exists; the code fills it in. A change that fits one agent is one `change` unit instead, which writes both.
 
 | Code | Meaning |
 |---|---|
 | `contract` | Declares, without behaviour, every name the units give each other, each in the file of the unit that provides it |
 | `tests` | Writes the tests that judge the change, before its code |
 | `code` | Writes the change's code |
+| `change` | Writes the criteria's tests and the code together, alone in its plan: one agent carries a change that fits it, and assurance's reviewer, who wrote neither, holds the tests to the criteria |
 
 ## Declaration kind
 

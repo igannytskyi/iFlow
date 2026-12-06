@@ -1,0 +1,181 @@
+package flow
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/igannytskyi/iflow/internal/agent/llm"
+	"github.com/igannytskyi/iflow/internal/estate"
+	"github.com/igannytskyi/iflow/internal/method/artifact"
+	"github.com/igannytskyi/iflow/internal/method/gate"
+	"github.com/igannytskyi/iflow/internal/method/meta"
+)
+
+// shoutFiles is what one agent writes for the shout change: the test and
+// the code together.
+var shoutFiles = map[string]string{
+	"shout_test.go": "package greet\n\nimport \"testing\"\n\nfunc TestShout(t *testing.T) {\n\tif Shout(\"a\") != \"HELLO, A\" {\n\t\tt.Fatal()\n\t}\n}\n",
+	"greet.go":      "package greet\n\nimport \"strings\"\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Shout(n string) string { return strings.ToUpper(Greet(n)) }\n",
+}
+
+// testsBlocked is a model whose reviewer of a change unit's tests finds
+// them wrong the first time it is asked, and sound after.
+type testsBlocked struct {
+	stubModel
+	asked *atomic.Int32
+}
+
+func (m testsBlocked) Ask(ctx context.Context, system, prompt string) (string, llm.Usage, error) {
+	if system == testsReviewSystem && m.asked.Add(1) == 1 {
+		return `{"verdict":"insufficient","findings":[{"severity":"blocking","where":"TestShout","finding":"an empty name is not judged","suggestion":"shout an empty name too"}],"questions_for_the_person":[]}`, llm.Usage{Model: "stub"}, nil
+	}
+	return m.stubModel.Ask(ctx, system, prompt)
+}
+
+// carry runs the shout intent on a fresh estate, accepting what the person
+// is asked, and returns the run and where it ended.
+func carry(t *testing.T, cfg Config) (*Run, string, error) {
+	t.Helper()
+	repo := estateFixture(t)
+	var run *Run
+	run = New(cfg, repo, "make it possible to shout the greeting", func() {
+		if v := run.View(); v.Question != "" {
+			go run.Accept()
+		}
+	})
+	err := run.Start(context.Background())
+	if err != nil {
+		for _, s := range run.View().Steps {
+			t.Logf("%d %s", s.Area, s.Text)
+		}
+	}
+	return run, repo, err
+}
+
+// A change that fits one agent is carried by one: a plan of one change
+// unit, no planner asked, the tests and the code written together, the
+// tests shown to fail before, and a reviewer who wrote neither holding
+// them to the criteria — which makes the evidence independent.
+func TestOneAgentCarriesAChange(t *testing.T) {
+	t.Parallel()
+	est := estate.NewLocal()
+	var prompts, goals []string
+	cfg := Config{Model: stubModel{spec, &prompts}, Executor: stubExecutor{goals: &goals, files: shoutFiles},
+		Estate: est, Gate: gate.New(est), Person: "a test", One: true}
+	run, repo, err := carry(t, cfg)
+	if err != nil {
+		t.Fatalf("the task stopped: %v", err)
+	}
+	for _, p := range prompts {
+		if strings.Contains(p, "# What the units may touch") {
+			t.Error("a planner was asked for a change one agent carries")
+		}
+	}
+	if len(goals) != 1 || !strings.Contains(goals[0], "The criteria are ") || !strings.Contains(goals[0], "fail") {
+		t.Errorf("the one agent was not handed the tests and the code to write: %q", goals)
+	}
+	c, err := artifact.Load(run.View().Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := c.Meta.Plan; p == nil || len(p.Units) != 1 || p.Units[0].Kind != meta.ChangeUnit {
+		t.Fatalf("the plan is not one change unit: %+v", p)
+	}
+	u := c.Meta.Plan.Units[0]
+	if !strings.Contains(strings.Join(u.Scope, " "), "shout_test.go") || !strings.Contains(strings.Join(u.Scope, " "), "greet.go") {
+		t.Errorf("the change unit may not change both: %v", u.Scope)
+	}
+	if e := c.Meta.Execution; e == nil || len(e.Tests) != 1 || e.Tests[0].Unit != u.ID || e.Tests[0].Test != "TestShout" {
+		t.Errorf("the ledger does not keep the change unit's test: %+v", c.Meta.Execution)
+	}
+	if b, _ := os.ReadFile(filepath.Join(c.Dir, "candidates", "CA-001-01", "failing-before.txt")); len(b) == 0 {
+		t.Error("the tests were not run against the estate as it stood")
+	}
+	found := false
+	for _, ev := range c.Meta.Assurance.Evidence {
+		if ev.Producer == u.ID || strings.Contains(ev.How, "reviewer") {
+			found = true
+			if ev.Independence != meta.ByExecutor {
+				t.Errorf("tests a reviewer found sound are not independent evidence: %+v", ev)
+			}
+		}
+	}
+	if !found {
+		t.Errorf("no evidence from the change unit: %+v", c.Meta.Assurance.Evidence)
+	}
+	if rep := cfg.Gate.Check(context.Background(), c); !rep.Passed() {
+		t.Errorf("the landed change does not pass the gate: %v", rep.Problems())
+	}
+	if b, _ := os.ReadFile(filepath.Join(repo, "greet.go")); !strings.Contains(string(b), "Shout") {
+		t.Error("the change did not enter the estate")
+	}
+}
+
+// Tests the reviewer finds wrong go back to the same agent, with what was
+// found and by whom, and the change lands once they are mended.
+func TestTestsTheReviewerRefusesAreMendedByTheSameAgent(t *testing.T) {
+	t.Parallel()
+	est := estate.NewLocal()
+	var goals []string
+	asked := &atomic.Int32{}
+	cfg := Config{Model: testsBlocked{stubModel{answer: spec}, asked}, Executor: stubExecutor{goals: &goals, files: shoutFiles},
+		Estate: est, Gate: gate.New(est), Person: "a test", One: true}
+	if _, _, err := carry(t, cfg); err != nil {
+		t.Fatalf("the task stopped: %v", err)
+	}
+	if asked.Load() < 2 {
+		t.Errorf("the tests were reviewed %d times", asked.Load())
+	}
+	if len(goals) != 2 || !strings.Contains(goals[1], "an empty name is not judged") || !strings.Contains(goals[1], "reviewer of the tests") {
+		t.Errorf("the agent was not handed what the reviewer of its tests found: %q", goals)
+	}
+}
+
+// A change too large for one agent is divided as before.
+func TestAChangeTooLargeForOneAgentIsDivided(t *testing.T) {
+	t.Parallel()
+	est := estate.NewLocal()
+	var goals []string
+	cfg := Config{Model: stubModel{answer: spec}, Executor: stubExecutor{goals: &goals, files: map[string]string{
+		"shout_test.go":     shoutFiles["shout_test.go"],
+		"greet.go":          shoutFiles["greet.go"],
+		"declared greet.go": "package greet\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Shout(n string) string { return \"\" }\n",
+	}}, Estate: est, Gate: gate.New(est), Person: "a test", One: true}
+	cfg.Bounds.Flow.OneLines = 1
+	run, _, err := carry(t, cfg)
+	if err != nil {
+		t.Fatalf("the task stopped: %v", err)
+	}
+	c, _ := artifact.Load(run.View().Dir)
+	if p := c.Meta.Plan; p == nil || len(p.Units) < 2 {
+		t.Errorf("a change too large for one agent was not divided: %+v", p)
+	}
+}
+
+// Tests one agent wrote that pass on the estate as it stood judge nothing
+// the change makes: what they judge holds already, and nothing is changed.
+func TestTestsThatPassBeforeTheChangeHoldAlready(t *testing.T) {
+	t.Parallel()
+	est := estate.NewLocal()
+	cfg := Config{Model: stubModel{answer: spec}, Estate: est, Gate: gate.New(est), Person: "a test", One: true,
+		Executor: stubExecutor{files: map[string]string{
+			"shout_test.go": "package greet\n\nimport \"testing\"\n\nfunc TestShout(t *testing.T) {\n\tif Greet(\"a\") != \"Hello, a\" {\n\t\tt.Fatal()\n\t}\n}\n",
+			"greet.go":      "package greet\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n",
+		}}}
+	run, repo, err := carry(t, cfg)
+	if !errors.Is(err, ErrHolds) {
+		t.Fatalf("ended %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(repo, "shout_test.go")); err == nil {
+		t.Error("something was changed")
+	}
+	c, _ := artifact.Load(run.View().Dir)
+	if rep := cfg.Gate.Check(context.Background(), c); !rep.Passed() {
+		t.Errorf("it does not pass the gate: %v", rep.Problems())
+	}
+}

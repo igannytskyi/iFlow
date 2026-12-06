@@ -31,7 +31,7 @@ The nine invariants of [../iflow.md](../iflow.md) §4, restated so that each nam
 | **R6** | A deferred verdict records its window and its baseline | `M` | Both fields must be present on a deferred verdict. Whether the horizon it names is real is not derivable from artifacts and is not claimed here |
 | **R7** | Scope and the arbiter are disjoint | `M` | The scope's paths are intersected with the arbiter's paths; any overlap is an error |
 | **R7b** | Scope is disjoint from what the arbiter reads, or the mitigations are in place | `M` | A specification declares its arbiter's inputs; an input inside the scope must have its prior state captured at admission. A specification declaring no inputs predates the obligation and is noted, not failed |
-| **R8** | A change to the arbiter is a separate unit, never accepted by the unit depending on it | `M` | A candidate whose artefacts name an arbiter path is allowed only where its unit is preparatory for another |
+| **R8** | A change to the arbiter is a separate unit, never accepted by the unit depending on it — save the new tests a change unit writes with its code, which a reviewer who wrote neither holds to the criteria | `M` | A candidate whose artefacts name an arbiter path is allowed only where its unit is preparatory for another, or is a change unit and the path one of the specification's new tests |
 | **R9** | The framework is not its own arbiter | `H` | Changes to the program, the method's documents and the record are arbitrated outside iFlow |
 
 ## Rules of the boundary

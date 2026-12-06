@@ -36,6 +36,10 @@ type unit struct {
 // isTests says the unit writes the tests that judge the change.
 func (u unit) isTests() bool { return u.kind == meta.TestsUnit }
 
+// isChange says the unit writes the change's new tests and its code
+// together, one agent.
+func (u unit) isChange() bool { return u.kind == meta.ChangeUnit }
+
 // isContract says the unit declares the contract every other unit builds on.
 func (u unit) isContract() bool { return u.kind == meta.ContractUnit }
 
