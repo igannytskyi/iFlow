@@ -14,11 +14,22 @@ keep() {
 	if [ -n "$(secret "$item")" ] && [ "${AGAIN:-}" != 1 ]; then
 		echo "the keychain has $item"
 	else
+		# Asked only of a person at a terminal: without one, nothing is
+		# kept, never an empty token.
+		if [ ! -t 0 ]; then
+			echo "the keychain has no $item, and there is no terminal to ask for it in: run mise run server:keys in a terminal" >&2
+			exit 1
+		fi
 		echo
 		echo "$how"
 		echo "the page opens; make the token, copy it, and paste it here twice (nothing shows)."
 		open "$page"
 		security add-generic-password -U -s "$item" -a iflow -w
+		if [ -z "$(secret "$item")" ]; then
+			security delete-generic-password -s "$item" -a iflow >/dev/null 2>&1 || true
+			echo "nothing was pasted: $item is not kept" >&2
+			exit 1
+		fi
 	fi
 	$check
 }
