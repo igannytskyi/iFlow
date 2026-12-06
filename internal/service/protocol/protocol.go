@@ -128,6 +128,8 @@ type RunVary struct {
 	// Attempts how many answers a unit's one question is given.
 	Review   int `json:"review,omitempty"`
 	Attempts int `json:"attempts,omitempty"`
+	// Pack is the most one agent is handed, in tokens.
+	Pack int `json:"pack,omitempty"`
 	// Division is "units", or "whole": one tests unit and one code unit.
 	Division string `json:"division,omitempty"`
 	// Repeat is how often the landing repeats the tests: "once" or "twice".
