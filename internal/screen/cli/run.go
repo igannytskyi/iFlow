@@ -26,9 +26,7 @@ import (
 // The second value says what is wrong with the choice of models, if
 // anything.
 func (app *App) FlowConfig() (flow.Config, string) {
-	// A claim to repeat is run once more at landing and set against the
-	// run its evidence kept: two runs, as the rule asks, not three.
-	cfg := flow.Config{Estate: app.Estate.(*estate.Local), Gate: app.Gate, Person: person(), RepeatOnce: true}
+	cfg := flow.Config{Estate: app.Estate.(*estate.Local), Gate: app.Gate, Person: person()}
 	m, err := models.Load()
 	if err != nil {
 		cfg, problems := service.RunConfig(models.Default(), cfg)

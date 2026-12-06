@@ -75,10 +75,10 @@ type Config struct {
 	// is handed, how often a person may send a document back, how far an
 	// agent reads; their defaults where zero.
 	Bounds tuning.Set
-	// ReviewRounds, Attempts and RepeatOnce are described below.
+	// ReviewRounds, Attempts and RepeatTwice are described below.
 	ReviewRounds int
 	Attempts     int
-	RepeatOnce   bool
+	RepeatTwice  bool
 	// Whole carries a change as one tests unit and one code unit, whatever
 	// its size: what the bench sets against dividing it, to learn which
 	// lands more often.
@@ -109,8 +109,10 @@ func orModel(m, otherwise llm.Model) llm.Model {
 //	              the bounds' where zero
 //	Attempts      how many one-shot answers a unit gets before its agent;
 //	              the bounds' where zero
-//	RepeatOnce    a claim to repeat is run once more at landing and set
-//	              against the output its evidence kept, not run twice
+//	RepeatTwice   a claim to repeat is run twice at landing and the two set
+//	              against each other; where false, the default, it is run
+//	              once more and set against the output its evidence kept —
+//	              two runs, as the rule asks, not three
 
 func (c Config) reviewRounds() int {
 	if c.ReviewRounds > 0 {

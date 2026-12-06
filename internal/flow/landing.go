@@ -87,7 +87,7 @@ func (r *Run) land(ctx context.Context) error {
 	if err == nil {
 		began := time.Now()
 		var kept func(string) (string, bool)
-		if r.cfg.RepeatOnce {
+		if !r.cfg.RepeatTwice {
 			kept = func(ev string) (string, bool) {
 				// The report a run wrote, where it wrote one: compared test
 				// by test. What it said, where not.
