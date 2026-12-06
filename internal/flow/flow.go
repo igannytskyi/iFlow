@@ -89,10 +89,11 @@ type Config struct {
 	// comments together — rather than the short form: what changes and how
 	// it is judged, the design left to the plan.
 	FullSpec bool
-	// GitHub, where given, offers what a landing entered for review: it is
-	// committed on a branch of the change's own, pushed, and opened as a
-	// pull request into the branch the estate is on, where the estate's
-	// origin is on GitHub. Nil leaves what entered in the estate alone.
+	// GitHub, where given and the estate's origin is on GitHub, keeps the
+	// estate a checkout of its origin: a new change starts from it brought
+	// up to origin, a landing is entered on it so brought up and committed,
+	// and what entered is offered for review as a pull request of its own,
+	// laid alone on origin's branch. Nil leaves the estate as it is.
 	GitHub *github.Client
 }
 
@@ -460,6 +461,10 @@ func (r *Run) Start(ctx context.Context) error {
 	}()
 	if r.from > 0 {
 		_ = os.WriteFile(filepath.Join(r.dir, artifact.RunningFile), []byte(fmt.Sprint(os.Getpid())), 0o644)
+	}
+	if r.from == 0 && r.dir == "" {
+		// A new change starts from the estate as its origin holds it.
+		r.bringUp(ctx, 1)
 	}
 	areas := []func(context.Context) error{r.intent, r.plan, r.admit, r.execute, r.assure, r.land}
 	for i := 0; i < len(areas); i++ {

@@ -46,31 +46,35 @@ func git(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-func TestALandedChangeIsPushedToItsOwnBranchAndOffered(t *testing.T) {
+// write writes body into name under dir.
+func write(t *testing.T, dir, name, body string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// fixture is a repository whose origin is on GitHub as far as its address
+// says, and a folder as far as git reaches it, with a.txt and b.txt on
+// main; and an API that answers as GitHub's, opening every pull request
+// it is asked for.
+func fixture(t *testing.T) (c *Client, bare, repo string, asked *[]map[string]string) {
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	bare, repo := t.TempDir(), t.TempDir()
+	bare, repo = t.TempDir(), t.TempDir()
 	git(t, bare, "init", "--quiet", "--bare", "--initial-branch=main")
 	git(t, repo, "init", "--quiet", "--initial-branch=main")
 	const origin = "https://github.com/acme/tool.git"
 	git(t, repo, "remote", "add", "origin", origin)
 	// The origin's address stays GitHub's; git reaches the folder instead.
 	git(t, repo, "config", "url."+bare+".insteadOf", origin)
-	if err := os.WriteFile(filepath.Join(repo, "a.txt"), []byte("one\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	git(t, repo, "add", "a.txt")
+	write(t, repo, "a.txt", "one\n")
+	write(t, repo, "b.txt", "one\n")
+	git(t, repo, "add", ".")
 	git(t, repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "first")
 	git(t, repo, "push", "--quiet", "origin", "main")
 
-	// What the landing entered, and what it did not.
-	for name, body := range map[string]string{"a.txt": "two\n", "new.txt": "new\n", "stray.txt": "not landed\n"} {
-		if err := os.WriteFile(filepath.Join(repo, name), []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	var asked map[string]string
+	asked = &[]map[string]string{}
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer secret" {
 			http.Error(w, `{"message":"Bad credentials"}`, http.StatusUnauthorized)
@@ -80,39 +84,101 @@ func TestALandedChangeIsPushedToItsOwnBranchAndOffered(t *testing.T) {
 		case "GET /user":
 			w.Write([]byte(`{"id": 7, "login": "ada"}`))
 		case "POST /repos/acme/tool/pulls":
-			_ = json.NewDecoder(r.Body).Decode(&asked)
+			var a map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&a)
+			*asked = append(*asked, a)
 			w.WriteHeader(http.StatusCreated)
-			w.Write([]byte(`{"html_url": "https://github.com/acme/tool/pull/1"}`))
+			w.Write([]byte(`{"html_url": "https://github.com/acme/tool/pull/` + a["head"] + `"}`))
 		default:
 			http.NotFound(w, r)
 		}
 	}))
-	defer api.Close()
+	t.Cleanup(api.Close)
+	return &Client{Token: "secret", API: api.URL}, bare, repo, asked
+}
 
-	c := &Client{Token: "secret", API: api.URL}
-	got, err := c.Offer(context.Background(), Change{Repo: repo, Branch: "iflow/greet", Title: "Greet", Body: "why", Files: []string{"a.txt", "new.txt"}})
-	if err != nil {
-		t.Fatal(err)
+// Two intents landed one after the other on one checkout are offered
+// apart: each pull request holds its own change alone, laid on origin's
+// main, and the checkout is left as it was.
+func TestEachLandedChangeIsOfferedApart(t *testing.T) {
+	c, bare, repo, asked := fixture(t)
+	ctx := context.Background()
+	if !c.Reaches(ctx, repo) {
+		t.Fatal("an origin on GitHub is not reached")
 	}
-	if got != "https://github.com/acme/tool/pull/1" {
-		t.Errorf("answered %q", got)
+	offer := func(file, body, branch string) Offered {
+		t.Helper()
+		write(t, repo, file, body)
+		commit, err := c.Commit(ctx, repo, branch, "why", []string{file})
+		if err != nil {
+			t.Fatal(err)
+		}
+		o, err := c.Offer(ctx, Change{Repo: repo, Commit: commit, Branch: branch, Title: branch, Body: "why"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o
 	}
-	if asked["head"] != "iflow/greet" || asked["base"] != "main" || asked["title"] != "Greet" {
-		t.Errorf("the pull request was asked as %v", asked)
+	write(t, repo, "stray.txt", "not landed\n")
+
+	if o := offer("a.txt", "two\n", "iflow/a"); o.Stacked || o.URL != "https://github.com/acme/tool/pull/iflow/a" {
+		t.Errorf("a was offered as %+v", o)
 	}
-	if files := git(t, bare, "ls-tree", "--name-only", "iflow/greet"); files != "a.txt\nnew.txt" {
-		t.Errorf("the branch holds %q", files)
+	if o := offer("b.txt", "two\n", "iflow/b"); o.Stacked {
+		t.Errorf("b, apart from a, was offered stacked: %+v", o)
 	}
-	if a := git(t, bare, "show", "iflow/greet:a.txt"); a != "two" {
-		t.Errorf("a.txt on the branch is %q", a)
+	if a := git(t, bare, "show", "iflow/b:a.txt"); a != "one" {
+		t.Errorf("b's pull request holds a's change too: a.txt is %q", a)
 	}
-	if who := git(t, bare, "log", "-1", "--format=%an <%ae>", "iflow/greet"); who != "ada <7+ada@users.noreply.github.com>" {
+	if b := git(t, bare, "show", "iflow/b:b.txt"); b != "two" {
+		t.Errorf("b's pull request lacks its own change: b.txt is %q", b)
+	}
+	// A change on a's own lines cannot be laid on origin's main without a:
+	// it is offered on a, and says so.
+	if o := offer("a.txt", "three\n", "iflow/c"); !o.Stacked {
+		t.Errorf("c, which needs a, was offered alone: %+v", o)
+	}
+	if !strings.Contains((*asked)[2]["body"], "not merged yet") {
+		t.Errorf("c's pull request does not say what it stands on: %q", (*asked)[2]["body"])
+	}
+	for _, a := range *asked {
+		if a["base"] != "main" {
+			t.Errorf("a pull request into %q", a["base"])
+		}
+	}
+	if who := git(t, bare, "log", "-1", "--format=%an <%ae>", "iflow/a"); who != "ada <7+ada@users.noreply.github.com>" {
 		t.Errorf("committed as %q", who)
 	}
 	if main := git(t, bare, "log", "--format=%s", "main"); main != "first" {
-		t.Errorf("the origin's main moved: %q", main)
+		t.Errorf("origin's main moved: %q", main)
 	}
 	if st := git(t, repo, "status", "--porcelain"); st != "?? stray.txt" {
-		t.Errorf("left behind: %q", st)
+		t.Errorf("the checkout was left with %q", st)
+	}
+	if wt := git(t, repo, "worktree", "list", "--porcelain"); strings.Count(wt, "worktree ") != 1 {
+		t.Errorf("a worktree was left behind:\n%s", wt)
+	}
+
+	// a is merged on GitHub, and someone else's change after it: brought
+	// up to origin, the checkout drops its own commit of a, takes theirs,
+	// and keeps b and c on them.
+	git(t, bare, "update-ref", "refs/heads/main", "refs/heads/iflow/a")
+	other := t.TempDir()
+	git(t, other, "clone", "--quiet", bare, ".")
+	write(t, other, "d.txt", "theirs\n")
+	git(t, other, "add", "d.txt")
+	git(t, other, "-c", "user.name=o", "-c", "user.email=o@o", "commit", "--quiet", "-m", "theirs")
+	git(t, other, "push", "--quiet", "origin", "main")
+	moved, err := c.Sync(ctx, repo)
+	if err != nil || !moved {
+		t.Fatalf("brought up to origin: moved %v, %v", moved, err)
+	}
+	if log := git(t, repo, "log", "--format=%s", "origin/main..HEAD"); log != "iflow/c\niflow/b" {
+		t.Errorf("left on top of origin: %q", log)
+	}
+
+	write(t, repo, "b.txt", "uncommitted\n")
+	if _, err := c.Sync(ctx, repo); err == nil || !strings.Contains(err.Error(), "not committed") {
+		t.Errorf("a checkout with changes not committed was brought up: %v", err)
 	}
 }
