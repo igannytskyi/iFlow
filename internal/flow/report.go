@@ -37,12 +37,41 @@ type testRun struct {
 type report struct {
 	cmd  func(names []string, file, dir string) []string
 	read func(out []byte, file, dir string) (testrun.Report, error)
+	// again, where given, readies the runs after the first in dir: what
+	// was built for them is built once and run as often as they are, not
+	// built again for each. It answers the command for the tests named and
+	// the folder it runs in, and what removes what it built; false where
+	// it cannot, and each run is then built as the first was.
+	again func(ctx context.Context, dir string, names []string) (cmd func(names []string) (string, []string), done func(), ok bool)
 }
 
 // runTests runs the tests named in dir as the estate's profile runs them,
 // and reads how each ended from its runner's report where it writes one.
 func runTests(ctx context.Context, dir string, prof profile, names []string) testRun {
+	var cleanups []func()
+	defer func() {
+		for _, c := range cleanups {
+			c()
+		}
+	}()
 	run := runOnce(ctx, dir, prof, names)
+	rerun := func(names []string) testRun { return runOnce(ctx, dir, prof, names) }
+	readied := false
+	ready := func(left []string) {
+		if readied || prof.report == nil || prof.report.again == nil {
+			return
+		}
+		readied = true
+		cmd, done, ok := prof.report.again(ctx, dir, left)
+		if !ok {
+			return
+		}
+		cleanups = append(cleanups, done)
+		rerun = func(names []string) testRun {
+			at, c := cmd(names)
+			return runReported(ctx, at, dir, prof, c, "")
+		}
+	}
 	// A test that panics ends the run where it stands: the tests not
 	// reached were not run, not missing. They are run again, without the
 	// ones that ended, until each has an outcome or a run reaches none.
@@ -51,13 +80,14 @@ func runTests(ctx context.Context, dir string, prof profile, names []string) tes
 		if len(left) == 0 || len(left) == len(names) && len(run.Results) == 0 {
 			break
 		}
-		more := runOnce(ctx, dir, prof, left)
+		ready(left)
+		more := rerun(left)
 		if !more.Reported || len(more.Results) == 0 {
 			// The run ended reaching none of them: a goroutine's panic, which
 			// no test is named for. Each is run alone; one whose run fails is
 			// the one that failed, one whose run passes was found nowhere.
 			for _, n := range left {
-				one := runOnce(ctx, dir, prof, []string{n})
+				one := rerun([]string{n})
 				switch {
 				case len(one.Results) > 0:
 					for k, o := range one.Results {
@@ -95,7 +125,14 @@ func runOnce(ctx context.Context, dir string, prof profile, names []string) test
 	_ = f.Close()
 	defer os.Remove(file)
 	cmd := prof.report.cmd(names, file, dir) // as a claim names it: run wherever its tool is
-	ok, out, took := runIn(ctx, dir, resolve(dir, cmd))
+	return runReported(ctx, dir, dir, prof, cmd, file)
+}
+
+// runReported runs cmd in at, a folder of the copy dir, and reads the
+// report it writes: to file, where it writes one there; "" where it is
+// what it says.
+func runReported(ctx context.Context, at, dir string, prof profile, cmd []string, file string) testRun {
+	ok, out, took := runIn(ctx, at, resolve(at, cmd))
 	rep, err := prof.report.read([]byte(out), file, dir)
 	if err != nil {
 		return testRun{Passed: ok, Out: out, Took: took, Why: "its report could not be read: " + err.Error()}
