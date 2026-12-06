@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+#MISE tools={doctl="latest"}
+#MISE description="Claude Code on the server, reached from the phone: installed for root, its own checkout of iFlow and this Mac's memory of the work, claude remote-control kept running by systemd; the login is the person's, once"
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+# shellcheck source=deploy/lib.sh
+source deploy/lib.sh
+digitalocean
+
+IP=$(server_ip)
+if [ -z "$IP" ]; then
+	echo "there is no droplet $IFLOW_DROPLET: mise run server:create" >&2
+	exit 1
+fi
+
+# Claude Code, by its own installer, which keeps it up to date; tmux, which
+# holds the session; git and gh, with which it works on the repository.
+on 'DEBIAN_FRONTEND=noninteractive apt-get install -y -q tmux git gh >/dev/null
+	command -v claude >/dev/null || [ -x /root/.local/bin/claude ] || curl -fsSL https://claude.ai/install.sh | bash >/dev/null
+	/root/.local/bin/claude --version'
+
+# Its checkout of iFlow, apart from the service's: what it changes there is
+# pushed to origin with GitHub's token, which server:setup put in
+# /etc/iflow/keys.env; the token is read there, never written anywhere else.
+on "set -euo pipefail
+	[ -d /root/iFlow ] || git clone -q $(repo) /root/iFlow
+	git -C /root/iFlow config credential.helper '!f() { echo username=x-access-token; sed -n \"s/^GITHUB_TOKEN=/password=/p\" /etc/iflow/keys.env; }; f'
+	cd /root/iFlow && mise trust -q && mise install -q"
+# Its commits are signed as this checkout's are; the name and address go on
+# standard input.
+printf '%s\n%s\n' "$(git config user.name)" "$(git config user.email)" |
+	on 'read -r name; read -r email; git config --global user.name "$name"; git config --global user.email "$email"'
+
+# What Claude has learned of this work on this Mac, under the name Claude
+# gives the server's checkout.
+memory="$HOME/.claude/projects/$(pwd | tr '/.' '--')/memory"
+if [ -d "$memory" ]; then
+	COPYFILE_DISABLE=1 tar -C "$memory" -cf - . |
+		on 'install -d -m 0700 /root/.claude/projects/-root-iFlow/memory &&
+			tar -C /root/.claude/projects/-root-iFlow/memory -xf - --no-same-owner --warning=no-unknown-keyword'
+fi
+
+# The unit: claude remote-control in a tmux session, started again whenever
+# it ends — it ends by itself after about ten minutes without a network.
+on 'cat > /etc/systemd/system/claude.service' <deploy/claude.service
+on 'systemctl daemon-reload'
+
+# The login and the first start are the person's: Claude asks, once, to
+# trust the checkout and to enable Remote Control, and the login opens a
+# page to confirm on. Only then does the unit start.
+ready() {
+	on 'test -s /root/.claude/.credentials.json &&
+		jq -e ".projects[\"/root/iFlow\"].hasTrustDialogAccepted == true" /root/.claude.json >/dev/null 2>&1'
+}
+if ! ready; then
+	if [ ! -t 0 ]; then
+		echo "Claude Code is installed there; the login and its questions are yours: run mise run server:claude in a terminal" >&2
+		exit 1
+	fi
+	# The unit would wait on the same questions where nobody sees them.
+	on 'systemctl disable -q --now claude 2>/dev/null || true'
+	echo "log in to Claude there if it asks, and answer its questions with y (a Latin y); it ends by itself once it serves"
+	# Run under script, whose log says when it serves: then it is ended, and
+	# the unit serves in its place.
+	ssh -t -i "$SSH_KEY" -o IdentitiesOnly=yes "root@$IP" \
+		'cd /root/iFlow && { test -s /root/.claude/.credentials.json || /root/.local/bin/claude auth login; } || exit
+		log=$(mktemp)
+		( until grep -q "Connected" "$log" 2>/dev/null; do sleep 1; done
+		  sleep 2; pkill -INT -f "^/root/.local/bin/claude remote-control --name iFlow$" ) &
+		script -qfc "/root/.local/bin/claude remote-control --name iFlow" "$log"
+		kill %1 2>/dev/null; rm -f "$log"' || true
+	if ! ready; then
+		echo "Claude there is not logged in, or /root/iFlow is not trusted: run mise run server:claude again" >&2
+		exit 1
+	fi
+fi
+on 'systemctl enable -q claude && systemctl restart claude && systemctl is-active claude'
+echo "open the Claude app on the phone: Code → iFlow"
