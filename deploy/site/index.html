@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iFlow — you say what done means; agents carry it there</title>
+<meta name="description" content="iFlow carries a change from a sentence to a landed commit with autonomous agents, and checks every step at a mechanical gate.">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a0c12'/%3E%3Cpath d='M5 21c6 0 6-10 11-10s5 10 11 10' fill='none' stroke='%237fe3ff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/style.css">
+<script src="/flow.js" defer></script>
+</head>
+<body>
+<header class="hero">
+  <canvas id="flow" aria-hidden="true"></canvas>
+  <div class="words">
+    <h1>iFlow</h1>
+    <p class="lead">You say what <em>done</em> means.<br>Agents carry the change there.<br>A gate checks every step.</p>
+    <p class="hint">Click anywhere to hand it an intent.</p>
+  </div>
+  <div class="tally" aria-live="off">
+    <span><b id="landed">0</b> landed</span>
+    <span><b id="held">0</b> held for you</span>
+    <span><b id="back">0</b> sent back</span>
+    <span><b id="spent">$0.00</b> spent</span>
+  </div>
+  <p class="said" id="said" aria-hidden="true"></p>
+</header>
+
+<main>
+  <section class="points">
+    <article>
+      <h2>Criteria first</h2>
+      <p>Before a line is written, agents state the change and the criteria that will judge it, and a person accepts them. The goalposts are set by you and cannot move after.</p>
+    </article>
+    <article>
+      <h2>A gate at every boundary</h2>
+      <p>Other frameworks describe their process and trust the agent to follow it. iFlow checks it: what passes from one phase to the next is an object with a schema, judged by a mechanical gate, not by the agent who made it.</p>
+    </article>
+    <article>
+      <h2>Evidence you can read</h2>
+      <p>Every step leaves a record: what each agent was handed, what it did, what it cost, why it stopped. You are free not to watch, and able to verify at will.</p>
+    </article>
+    <article>
+      <h2>Bounded by budget, not by people</h2>
+      <p>Each change has a price ceiling and each agent a stopping rule. The work grows with what you are willing to spend on it, not with how many people can read the code.</p>
+    </article>
+  </section>
+
+  <section class="path">
+    <h2>The path of one change</h2>
+    <ol>
+      <li><b>Intent</b> a sentence of yours becomes a specification and its criteria</li>
+      <li><b>Work</b> a planner divides it into units, each with its own scope</li>
+      <li><b>Admission</b> the gate decides whether the plan may run</li>
+      <li><b>Execution</b> one agent per unit, each in a sandbox of its own</li>
+      <li><b>Assurance</b> arbiters it did not write judge the result; what fails goes back with notes</li>
+      <li><b>Landing</b> what holds is merged; what cannot be settled waits for you</li>
+    </ol>
+  </section>
+</main>
+
+<footer>
+  <p>This server carries iFlow's runs. This page is all it shows: everything else is spoken over one encrypted socket, with a post-quantum key exchange.</p>
+</footer>
+</body>
+</html>
