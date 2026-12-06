@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 #MISE tools={doctl="latest", jq="latest"}
+# A person answers it: the task has the terminal itself.
+#MISE raw=true
 #MISE description="Destroy the server — the droplet, with its projects and runs, and the DNS record — once its name is typed"
 set -euo pipefail
 cd "$(dirname "$0")/../.."
