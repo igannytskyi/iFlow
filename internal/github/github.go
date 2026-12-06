@@ -54,14 +54,20 @@ func FromEnv() *Client {
 	return &Client{Token: t}
 }
 
-// Git is git run in dir with args, its requests to GitHub answered with
-// the token, and its prompts off: a service has no terminal to ask in.
+// Git is git run in dir with args, its requests to GitHub made over HTTPS
+// and answered with the token, and its prompts off: a service has no
+// terminal to ask in.
 func (c *Client) Git(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, "git", append([]string{
 		// Any helper of the machine's is set aside first, so that only the
 		// token answers.
 		"-c", "credential.https://github.com.helper=",
 		"-c", "credential.https://github.com.helper=" + helper,
+		// The token is good over HTTPS alone, and a server holds no SSH key
+		// GitHub knows: a repository named by its SSH address is reached
+		// over HTTPS, the address itself left as it was named.
+		"-c", "url.https://github.com/.insteadOf=git@github.com:",
+		"-c", "url.https://github.com/.insteadOf=ssh://git@github.com/",
 	}, args...)...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), tokenEnv+"="+c.Token, "GIT_TERMINAL_PROMPT=0")
