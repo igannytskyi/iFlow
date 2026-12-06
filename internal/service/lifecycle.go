@@ -120,6 +120,10 @@ func (s *Service) identity() protocol.InitializeResult {
 	return protocol.InitializeResult{Version: protocol.Version, Server: "iflow", Build: id, BuiltAt: at, PID: os.Getpid(), Since: s.since, Running: running, Unkept: unkept}
 }
 
+// End ends the service as iflow service stop does, its runs kept for the
+// next: what a stopped process does, on SIGTERM — systemd stopping it.
+func (s *Service) End() protocol.ShutdownResult { return s.shutdown(true) }
+
 // shutdown ends the service: the runs it carries are stopped — kept first,
 // where keep, in the file the next service reads — and, once they have
 // ended or a minute has passed, the service stops listening.
@@ -172,9 +176,7 @@ func (s *Service) shutdown(keep bool) protocol.ShutdownResult {
 		}) {
 			time.Sleep(100 * time.Millisecond)
 		}
-		if s.quit != nil {
-			s.quit()
-		}
+		s.quit()
 	}()
 	return res
 }
@@ -209,6 +211,15 @@ func (s *Service) carryOnKept() {
 // serveUntil is ctx, ended also when the service is asked to shut down.
 func (s *Service) serveUntil(ctx context.Context) context.Context {
 	ctx, cancel := context.WithCancel(ctx)
-	s.quit = cancel
+	go func() {
+		select {
+		case <-s.ended:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
 	return ctx
 }
+
+// quit has the service stop listening.
+func (s *Service) quit() { s.endOnce.Do(func() { close(s.ended) }) }
