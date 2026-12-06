@@ -2,12 +2,8 @@ package fswatch
 
 /*
 #cgo LDFLAGS: -framework CoreServices
-#include <stdint.h>
 #include <stdlib.h>
-#include <CoreServices/CoreServices.h>
-
-FSEventStreamRef fswatchStart(uintptr_t handle, const char *root);
-void fswatchStop(FSEventStreamRef s);
+#include "fswatch_darwin.h"
 */
 import "C"
 
@@ -19,7 +15,7 @@ import (
 // stream is the FSEvents stream of a Watcher, and the handle by which its
 // callback finds it.
 type stream struct {
-	ref    C.FSEventStreamRef
+	ref    *C.fswatch
 	handle cgo.Handle
 }
 
@@ -37,7 +33,7 @@ func (w *Watcher) start() error {
 
 func (w *Watcher) stop() {
 	if w.stream.ref != nil {
-		C.fswatchStop(w.stream.ref) // waits out a callback under way
+		C.fswatchStop(w.stream.ref) // returns once no callback runs or is to run
 		w.stream.ref = nil
 		w.stream.handle.Delete()
 	}

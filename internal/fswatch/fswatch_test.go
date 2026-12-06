@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -89,5 +90,47 @@ func TestWhatIsNotKeptIsNotToldOf(t *testing.T) {
 	write(t, filepath.Join(root, "kept.go"), "kept")
 	if !told(moved) {
 		t.Error("a kept write was not told of")
+	}
+}
+
+// Nothing is told once Close returns, however much is moving while it is
+// called: a call under way is waited out, and none is begun after.
+func TestNothingIsToldAfterClose(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	stop := make(chan struct{})
+	writing := make(chan struct{})
+	go func() {
+		defer close(writing)
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			_ = os.WriteFile(filepath.Join(root, "f"+strings.Repeat("x", i%8)), []byte{byte(i)}, 0o644)
+		}
+	}()
+	defer func() { close(stop); <-writing }()
+	for range 30 {
+		var mu sync.Mutex
+		closed := false
+		w, err := New(root, nil, func() {
+			mu.Lock()
+			defer mu.Unlock()
+			if closed {
+				t.Error("told of a move after Close returned")
+			}
+		})
+		if errors.Is(err, ErrUnwatched) {
+			t.Skip(err)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.Close()
+		mu.Lock()
+		closed = true
+		mu.Unlock()
 	}
 }
