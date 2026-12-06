@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/igannytskyi/iflow/internal/github"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
@@ -118,8 +119,9 @@ func readFiles(p protocol.ReadParams) ([]protocol.FileData, error) {
 }
 
 // addProject keeps a project among the person's, by keep: a folder here,
-// or a repository cloned into the projects folder, under its name.
-func addProject(ctx context.Context, projects string, keep func(string) error, p protocol.AddParams) (protocol.Project, error) {
+// or a repository cloned into the projects folder, under its name, with
+// gh's token where it is given.
+func addProject(ctx context.Context, projects string, gh *github.Client, keep func(string) error, p protocol.AddParams) (protocol.Project, error) {
 	dir := p.Path
 	switch {
 	case p.URL != "" && p.Path != "":
@@ -137,7 +139,11 @@ func addProject(ctx context.Context, projects string, keep func(string) error, p
 			if err := os.MkdirAll(projects, 0o755); err != nil {
 				return protocol.Project{}, err
 			}
-			cmd := exec.CommandContext(ctx, "git", "clone", "--quiet", "--", p.URL, dir)
+			args := []string{"clone", "--quiet", "--", p.URL, dir}
+			cmd := exec.CommandContext(ctx, "git", args...)
+			if gh != nil {
+				cmd = gh.Git(ctx, "", args...)
+			}
 			if out, err := cmd.CombinedOutput(); err != nil {
 				return protocol.Project{}, fmt.Errorf("%s could not be cloned: %s", p.URL, strings.TrimSpace(string(out)))
 			}

@@ -13,6 +13,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/estate"
 	"github.com/igannytskyi/iflow/internal/flow"
+	"github.com/igannytskyi/iflow/internal/github"
 	"github.com/igannytskyi/iflow/internal/screen/home"
 	"github.com/igannytskyi/iflow/internal/service"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
@@ -143,9 +144,17 @@ func (app *App) Serve(ctx context.Context) int {
 	// A signal ends the service as iflow service stop does: its runs are
 	// kept for the next, not cut off with the process's context.
 	life := context.WithoutCancel(ctx)
-	svc := service.New(life, service.Config{Maker: service.FlowMaker{Config: app.flowConfigLogged}, Gate: app.Gate, Estate: app.Estate.(*estate.Local), Person: person(),
+	// A token for GitHub, where the service is given one, clones private
+	// repositories and offers what lands as pull requests.
+	gh := github.FromEnv()
+	config := func() (flow.Config, string) {
+		cfg, problems := app.flowConfigLogged()
+		cfg.GitHub = gh
+		return cfg, problems
+	}
+	svc := service.New(life, service.Config{Maker: service.FlowMaker{Config: config}, Gate: app.Gate, Estate: app.Estate.(*estate.Local), Person: person(),
 		Projects: home.Projects, Model: func() llm.Model { cfg, _ := app.flowConfigLogged(); return cfg.Model }, KeepFile: service.KeepFile(socket),
-		ProjectsDir: projectsDir(), Keep: home.Add, Forget: home.Forget})
+		ProjectsDir: projectsDir(), GitHub: gh, Keep: home.Add, Forget: home.Forget})
 	stopped := make(chan struct{})
 	defer close(stopped)
 	go func() {

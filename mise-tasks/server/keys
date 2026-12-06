@@ -2,7 +2,7 @@
 #MISE tools={doctl="latest", jq="latest"}
 # A person pastes the tokens: the task has the terminal itself.
 #MISE raw=true
-#MISE description="Put the DigitalOcean and Cloudflare tokens in the keychain, once: each pasted where nothing shows it, and checked"
+#MISE description="Put the DigitalOcean, Cloudflare and GitHub tokens in the keychain, once: each pasted where nothing shows it, and checked"
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 # shellcheck source=deploy/lib.sh
@@ -73,6 +73,16 @@ check_cloudflare() {
 	echo "  Cloudflare takes it, for $IFLOW_ZONE"
 }
 
+check_github() {
+	local login
+	login=$(github /user | jq -r '.login // empty')
+	if [ -z "$login" ]; then
+		echo "  GitHub does not take the token" >&2
+		exit 1
+	fi
+	echo "  GitHub takes it, as $login"
+}
+
 AGAIN=0
 [ "${1:-}" = "--again" ] && AGAIN=1
 
@@ -82,3 +92,6 @@ keep "$KC_DIGITALOCEAN" "https://cloud.digitalocean.com/account/api/tokens/new" 
 keep "$KC_CLOUDFLARE" "https://dash.cloudflare.com/profile/api-tokens" \
 	"Cloudflare: Create Token → the template 'Edit zone DNS' → Zone Resources: Include, Specific zone, $IFLOW_ZONE → Continue → Create." \
 	check_cloudflare
+keep "$KC_GITHUB" "https://github.com/settings/personal-access-tokens/new" \
+	"GitHub: a fine-grained token, an expiry you choose, Repository access: Only select repositories — those the server is to work on; Permissions: Contents and Pull requests, Read and write (Metadata: read comes with them). The server clones them with it, pushes a landed change to a branch iflow/<change>, and opens a pull request of it." \
+	check_github

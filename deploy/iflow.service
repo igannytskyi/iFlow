@@ -12,8 +12,8 @@ Group=iflow
 WorkingDirectory=/home/iflow
 Environment=IFLOW_LISTEN=127.0.0.1:7433
 Environment=IFLOW_TOKEN_FILE=/etc/iflow/token
-# The providers' keys, written by mise run server:setup from the Mac's
-# keychain: root's, readable by iflow alone.
+# The providers' keys and GitHub's token, written by mise run server:setup
+# from the Mac's keychain: root's, readable by iflow alone.
 EnvironmentFile=/etc/iflow/keys.env
 # The tools a project's mise.toml pins, for the commands its runs carry.
 Environment=PATH=/home/iflow/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin

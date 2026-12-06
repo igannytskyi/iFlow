@@ -21,6 +21,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/estate"
 	"github.com/igannytskyi/iflow/internal/flow"
+	"github.com/igannytskyi/iflow/internal/github"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/method/meta"
@@ -72,6 +73,9 @@ type Config struct {
 	// ProjectsDir is where a repository a screen adds is cloned; "" leaves
 	// the service able to add folders alone.
 	ProjectsDir string
+	// GitHub clones a private repository a screen adds, with the person's
+	// token; nil leaves the service able to clone what anyone may.
+	GitHub *github.Client
 	// Keep keeps a project among the person's, and Forget takes it away;
 	// nil leaves the service unable to.
 	Keep, Forget func(project string) error
@@ -92,6 +96,7 @@ type Service struct {
 	since       time.Time
 	keepFile    string
 	projectsDir string
+	github      *github.Client
 	keep        func(string) error
 	forget      func(string) error
 	// ended is closed, once, when the service is to stop listening:
@@ -110,7 +115,7 @@ type Service struct {
 // New is a service made with cfg. Its runs end when ctx does.
 func New(ctx context.Context, cfg Config) *Service {
 	s := &Service{maker: cfg.Maker, person: cfg.Person, projects: cfg.Projects, model: cfg.Model, gate: cfg.Gate, estate: cfg.Estate, ctx: ctx, runs: map[string]*entry{},
-		since: time.Now(), keepFile: cfg.KeepFile, projectsDir: cfg.ProjectsDir, keep: cfg.Keep, forget: cfg.Forget, ended: make(chan struct{})}
+		since: time.Now(), keepFile: cfg.KeepFile, projectsDir: cfg.ProjectsDir, github: cfg.GitHub, keep: cfg.Keep, forget: cfg.Forget, ended: make(chan struct{})}
 	s.talk.bounds = func() tuning.Set {
 		if s.maker == nil {
 			return tuning.Set{}
@@ -432,7 +437,7 @@ func (s *Service) Handle(ctx context.Context, c *protocol.Conn, method string, p
 		if err := protocol.Decode(params, &p); err != nil {
 			return nil, err
 		}
-		return addProject(ctx, s.projectsDir, s.keep, p)
+		return addProject(ctx, s.projectsDir, s.github, s.keep, p)
 	case protocol.Forget:
 		var p protocol.ProjectRef
 		if err := protocol.Decode(params, &p); err != nil {

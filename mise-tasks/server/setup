@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #MISE tools={doctl="latest", jq="latest"}
-#MISE description="Set the server up (once, again when wanted): iFlow built there, its token, the providers' keys from the keychain, the units; then the Mac's screens speak to it"
+#MISE description="Set the server up (once, again when wanted): iFlow built there, its token, the providers' keys and GitHub's token from the keychain, the units; then the Mac's screens speak to it"
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 # shellcheck source=deploy/lib.sh
@@ -58,6 +58,13 @@ while IFS=$'\t' read -r env item; do
 		names+=("$env")
 	fi
 done <<<"$providers"
+# GitHub's token, where the keychain has one: the server clones private
+# repositories with it and offers what lands as pull requests.
+if github_token=$(secret "$KC_GITHUB") && [ -n "$github_token" ]; then
+	keys+="GITHUB_TOKEN=$github_token"$'\n'
+	names+=(GITHUB_TOKEN)
+fi
+unset github_token
 printf %s "$keys" |
 	on 'umask 027; cat > /etc/iflow/keys.env.new && chgrp iflow /etc/iflow/keys.env.new && mv /etc/iflow/keys.env.new /etc/iflow/keys.env'
 unset keys value

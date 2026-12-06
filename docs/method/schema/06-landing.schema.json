@@ -106,6 +106,10 @@
       },
       "type": "array"
     },
+    "pull_request": {
+      "description": "the address of the pull request what entered was offered for review in, on the branch of the change's own",
+      "type": "string"
+    },
     "schema": {
       "description": "the version of the data model this was written in",
       "minimum": 0,
