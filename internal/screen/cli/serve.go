@@ -85,11 +85,17 @@ func (app *App) Service(ctx context.Context, args []string) int {
 	return Misused
 }
 
-// describeService says who the service is, and whether this program is a
-// later build of it.
-func (app *App) describeService(s protocol.InitializeResult, socket string) {
-	fmt.Fprintf(app.Out, "the service runs: process %d, build %s of %s, since %s, carrying %d run(s)\n  socket %s\n  log    %s\n",
-		s.PID, s.Build, s.BuiltAt.Format(time.DateTime), s.Since.Format(time.DateTime), s.Running, socket, service.LogFile(socket))
+// describeService says who the service at addr is, and whether this
+// program is a later build of it. A service elsewhere was built there, of
+// a commit the deploy put there: its log and its build are the server's.
+func (app *App) describeService(s protocol.InitializeResult, addr string) {
+	fmt.Fprintf(app.Out, "the service runs: process %d, build %s of %s, since %s, carrying %d run(s)\n  socket %s\n",
+		s.PID, s.Build, s.BuiltAt.Format(time.DateTime), s.Since.Format(time.DateTime), s.Running, addr)
+	if protocol.Remote(addr) {
+		fmt.Fprintln(app.Out, "  log    mise run server:log; a later commit goes there with mise run deploy")
+		return
+	}
+	fmt.Fprintf(app.Out, "  log    %s\n", service.LogFile(addr))
 	if service.Older(s) {
 		id, at := service.Build()
 		fmt.Fprintf(app.Out, "  this program is a later build (%s of %s): iflow service restart, or any screen opened, replaces it\n", id, at.Format(time.DateTime))
