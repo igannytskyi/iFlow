@@ -62,7 +62,7 @@ The service can run on a server, with the projects there, and the Mac's screens 
 ```toml
 [env]
 IFLOW_DOMAIN = "iflow.example.dev"   # a name in a zone on Cloudflare
-IFLOW_REGION = "fra1"                # DigitalOcean's; IFLOW_SIZE as well, s-2vcpu-4gb by default
+IFLOW_REGION = "ams3"                # DigitalOcean's; IFLOW_SIZE as well, s-2vcpu-4gb by default
 ```
 
 ```bash
