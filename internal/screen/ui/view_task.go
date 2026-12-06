@@ -83,6 +83,9 @@ func (u *UI) composer(p *project) W {
 			hint = *p.failed.Load()
 		case answering && p.run != nil && p.run.View().Areas[5] == protocol.Waiting:
 			hint, label = "What does not hold, and how it should look instead — Enter sends it back.", "Send back"
+			if n := len(p.notes[p.run.View().Dir]); n > 0 {
+				hint = "What does not hold, beside your " + plural(n, "note") + " on its lines — Enter sends it back with them."
+			}
 		case answering:
 			hint, label = "What should change in the specification — the author rewrites it from your words. Enter sends it back.", "Send back"
 		case chatting && key == "":
@@ -125,11 +128,18 @@ func (u *UI) composer(p *project) W {
 // the change is carried again from what does not hold.
 func (u *UI) sendBack(p *project, text string) {
 	text = strings.TrimSpace(text)
-	if text == "" || p.run == nil {
+	if p.run == nil {
 		return
 	}
-	p.run.Refuse(text)
+	dir := p.run.View().Dir
+	notes := p.notes[dir]
+	if text == "" && len(notes) == 0 {
+		return
+	}
+	p.run.Refuse(text, notes)
 	p.ground.SetText("")
+	delete(p.notes, dir)
+	p.noting.open = false
 }
 
 // enter is what Enter does in the box: asks, or starts a task.

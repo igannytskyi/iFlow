@@ -163,6 +163,9 @@ type AnswerParams struct {
 	Run    string `json:"run"`
 	Accept bool   `json:"accept"`
 	Why    string `json:"why,omitempty"`
+	// Notes is what the person wrote on the lines of the change, sent
+	// back with Why.
+	Notes []meta.LineNote `json:"notes,omitempty"`
 	// By is who answered, and how, where not the person reading the
 	// change: what the record then says.
 	By string `json:"by,omitempty"`

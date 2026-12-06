@@ -210,7 +210,7 @@ func TestTheWholeDiffsTwoLinesEmptyReading(t *testing.T) {
 			t.Errorf("CR-065-06: the line %q does not say the change changed no file", changeChangedNoFile)
 		}
 		u := testUI(t, nil)
-		if got := u.diffOfAll(workspace.Build(&artifact.Change{Dir: dir})); len(got) != 1 {
+		if got := u.diffOfAll(nil, workspace.Build(&artifact.Change{Dir: dir})); len(got) != 1 {
 			t.Errorf("CR-065-06: the window draws %d rows for a change that changed no file, want one faint line", len(got))
 		}
 		// A reading with files is drawn as the diff itself, not as one line:
@@ -246,7 +246,7 @@ func TestTheWholeDiffsTwoLinesTheFailure(t *testing.T) {
 			t.Errorf("CR-065-07: the line %q does not say the change's diff could not be read", changeDiffUnread)
 		}
 		u := testUI(t, nil, exampleDir(t))
-		if got := u.diffOfAll(workspace.Build(&artifact.Change{Dir: dir})); len(got) != 1 {
+		if got := u.diffOfAll(nil, workspace.Build(&artifact.Change{Dir: dir})); len(got) != 1 {
 			t.Errorf("CR-065-07: the window draws %d rows for a change whose candidate cannot be read, want one line", len(got))
 		}
 		// CR-065-07: the frame draws with the reading in place. The drawn

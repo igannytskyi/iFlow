@@ -180,7 +180,7 @@ func (app *App) carry(ctx context.Context, accept, ask bool, begin func(*service
 				if line == "accept" {
 					err = c.Accept(ctx, id)
 				} else {
-					err = c.Refuse(ctx, id, line)
+					err = c.Refuse(ctx, id, line, nil)
 				}
 				if err != nil {
 					return app.fatal(err)

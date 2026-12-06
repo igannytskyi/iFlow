@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/igannytskyi/iflow/internal/method/meta"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
@@ -181,9 +182,10 @@ func (c *Client) AcceptAs(ctx context.Context, run, by string) error {
 	return c.conn.Call(ctx, protocol.Answer, protocol.AnswerParams{Run: run, Accept: true, By: by}, nil)
 }
 
-// Refuse answers it no, with why.
-func (c *Client) Refuse(ctx context.Context, run, why string) error {
-	return c.conn.Call(ctx, protocol.Answer, protocol.AnswerParams{Run: run, Why: why}, nil)
+// Refuse answers it no, with why and what the person wrote on the lines
+// of the change.
+func (c *Client) Refuse(ctx context.Context, run, why string, notes []meta.LineNote) error {
+	return c.conn.Call(ctx, protocol.Answer, protocol.AnswerParams{Run: run, Why: why, Notes: notes}, nil)
 }
 
 // Stop asks the service to stop a run.
