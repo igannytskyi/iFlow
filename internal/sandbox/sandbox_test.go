@@ -32,3 +32,45 @@ func TestACommandWritesUnderAHomeOfItsOwn(t *testing.T) {
 		}
 	}
 }
+
+// mise's tools are found where the person's mise keeps them, by the
+// variables it reads, its own first, then XDG's, then the home's defaults.
+func TestMiseIsToldWhereThePersonsToolsAre(t *testing.T) {
+	home, xdg := t.TempDir(), t.TempDir()
+	for _, d := range []string{".local/share/mise", "Library/Caches/mise", ".cache/mise"} {
+		if err := os.MkdirAll(filepath.Join(home, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(xdg, "mise"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{"HOME": home, "XDG_CONFIG_HOME": xdg}
+	got := miseDirs(func(k string) string { return env[k] }, "darwin")
+	want := map[string]string{
+		"MISE_DATA_DIR":   filepath.Join(home, ".local/share/mise"),
+		"MISE_CACHE_DIR":  filepath.Join(home, "Library/Caches/mise"),
+		"MISE_CONFIG_DIR": filepath.Join(xdg, "mise"),
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s = %q, want %q", k, got[k], v)
+		}
+	}
+	if linux := miseDirs(func(k string) string { return env[k] }, "linux"); linux["MISE_CACHE_DIR"] != filepath.Join(home, ".cache/mise") {
+		t.Errorf("on Linux the cache is %q", linux["MISE_CACHE_DIR"])
+	}
+	env["MISE_DATA_DIR"] = "/nowhere/at/all"
+	if d, ok := miseDirs(func(k string) string { return env[k] }, "linux")["MISE_DATA_DIR"]; ok {
+		t.Errorf("a folder that is not there is handed on: %s", d)
+	}
+}
+
+// A copy of a project made where the framework makes its copies is trusted
+// by mise, beside whatever the person trusts already.
+func TestTheCopiesAreTrusted(t *testing.T) {
+	got := filepath.SplitList(trusted("/srv/mine"))
+	if got[0] != os.TempDir() || got[len(got)-1] != "/srv/mine" {
+		t.Errorf("trusted %v", got)
+	}
+}
