@@ -46,6 +46,7 @@ type workspace struct {
 	libraries []string
 	graph     Graph
 	quick     func(files []string) []string
+	diagnose  func(ctx context.Context, files []string) (bool, string, error)
 	focus     func(pattern, path string) []string
 	ctx       context.Context
 
@@ -406,6 +407,17 @@ func (w *workspace) suggest(path string) string {
 // builds is what the fast check says of a file just written: nothing when
 // it builds or there is no fast check, the faults when it does not.
 func (w *workspace) builds(rel string) string {
+	if w.diagnose != nil {
+		ctx, cancel := context.WithTimeout(w.ctx, w.bounds.DiagnoseTime.D())
+		ok, said, err := w.diagnose(ctx, []string{rel})
+		cancel()
+		if err == nil {
+			if ok {
+				return "; its language server finds no error in it"
+			}
+			return "\n\nIts language server finds errors in it now — mend them before going on:\n" + said
+		}
+	}
 	if w.quick == nil {
 		return ""
 	}

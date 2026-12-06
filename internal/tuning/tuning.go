@@ -71,8 +71,11 @@ type Agent struct {
 	// RecentReads is how many steps back a read is still in the
 	// conversation, so that reading it again is answered by pointing at it.
 	RecentReads int `json:"recent_reads,omitempty"`
-	// CheckTime bounds one run of a unit's check by a one-shot answer.
-	CheckTime Duration `json:"check_time,omitzero"`
+	// CheckTime bounds one run of a unit's check by a one-shot answer;
+	// DiagnoseTime, how long a language server is waited for to start or
+	// to say what is wrong with a file, before the build is asked instead.
+	CheckTime    Duration `json:"check_time,omitzero"`
+	DiagnoseTime Duration `json:"diagnose_time,omitzero"`
 	// CallRunes and AnswerRunes bound a tool's call and its answer as the
 	// trace keeps them; ReaderRunes, what a reader's answer may be.
 	CallRunes   int `json:"call_runes,omitempty"`
@@ -84,28 +87,29 @@ type Agent struct {
 func (a Agent) Filled() Agent {
 	d := Default().Agent
 	return Agent{
-		Attempts:    or(a.Attempts, d.Attempts),
-		MaxSteps:    or(a.MaxSteps, d.MaxSteps),
-		StallTime:   or(a.StallTime, d.StallTime),
-		StallShare:  or(a.StallShare, d.StallShare),
-		IdleNudge:   or(a.IdleNudge, d.IdleNudge),
-		IdleStop:    or(a.IdleStop, d.IdleStop),
-		ReadNudge:   or(a.ReadNudge, d.ReadNudge),
-		ReadStop:    or(a.ReadStop, d.ReadStop),
-		Repeats:     or(a.Repeats, d.Repeats),
-		TurnTokens:  or(a.TurnTokens, d.TurnTokens),
-		KeepWhole:   or(a.KeepWhole, d.KeepWhole),
-		YoursTokens: or(a.YoursTokens, d.YoursTokens),
-		StudySteps:  or(a.StudySteps, d.StudySteps),
-		MendSteps:   or(a.MendSteps, d.MendSteps),
-		WholeLines:  or(a.WholeLines, d.WholeLines),
-		SearchLines: or(a.SearchLines, d.SearchLines),
-		CheckLines:  or(a.CheckLines, d.CheckLines),
-		RecentReads: or(a.RecentReads, d.RecentReads),
-		CheckTime:   or(a.CheckTime, d.CheckTime),
-		CallRunes:   or(a.CallRunes, d.CallRunes),
-		AnswerRunes: or(a.AnswerRunes, d.AnswerRunes),
-		ReaderRunes: or(a.ReaderRunes, d.ReaderRunes),
+		Attempts:     or(a.Attempts, d.Attempts),
+		MaxSteps:     or(a.MaxSteps, d.MaxSteps),
+		StallTime:    or(a.StallTime, d.StallTime),
+		StallShare:   or(a.StallShare, d.StallShare),
+		IdleNudge:    or(a.IdleNudge, d.IdleNudge),
+		IdleStop:     or(a.IdleStop, d.IdleStop),
+		ReadNudge:    or(a.ReadNudge, d.ReadNudge),
+		ReadStop:     or(a.ReadStop, d.ReadStop),
+		Repeats:      or(a.Repeats, d.Repeats),
+		TurnTokens:   or(a.TurnTokens, d.TurnTokens),
+		KeepWhole:    or(a.KeepWhole, d.KeepWhole),
+		YoursTokens:  or(a.YoursTokens, d.YoursTokens),
+		StudySteps:   or(a.StudySteps, d.StudySteps),
+		MendSteps:    or(a.MendSteps, d.MendSteps),
+		WholeLines:   or(a.WholeLines, d.WholeLines),
+		SearchLines:  or(a.SearchLines, d.SearchLines),
+		CheckLines:   or(a.CheckLines, d.CheckLines),
+		RecentReads:  or(a.RecentReads, d.RecentReads),
+		CheckTime:    or(a.CheckTime, d.CheckTime),
+		DiagnoseTime: or(a.DiagnoseTime, d.DiagnoseTime),
+		CallRunes:    or(a.CallRunes, d.CallRunes),
+		AnswerRunes:  or(a.AnswerRunes, d.AnswerRunes),
+		ReaderRunes:  or(a.ReaderRunes, d.ReaderRunes),
 	}
 }
 
@@ -278,7 +282,7 @@ func Default() Set {
 			TurnTokens: 100_000, KeepWhole: 4, YoursTokens: 12_000,
 			StudySteps: 16, MendSteps: 4,
 			WholeLines: 250, SearchLines: 40, CheckLines: 120, RecentReads: 6,
-			CheckTime: Duration(5 * time.Minute),
+			CheckTime: Duration(5 * time.Minute), DiagnoseTime: Duration(30 * time.Second),
 			CallRunes: 240, AnswerRunes: 2000, ReaderRunes: 12_000,
 		},
 		Chat: Chat{

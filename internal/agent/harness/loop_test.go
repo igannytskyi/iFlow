@@ -3,6 +3,7 @@ package harness
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -360,6 +361,31 @@ func TestAnEditSaysWhetherTheCodeBuilds(t *testing.T) {
 	out, _ = edit.run(w, map[string]string{"path": "a.go", "old": "return two", "new": "return 1"})
 	if !strings.Contains(out, "it builds") {
 		t.Errorf("the edit did not say it builds: %s", out)
+	}
+}
+
+// A write is judged by the language's server where there is one, and by
+// the build where the server cannot be asked.
+func TestAWriteIsJudgedByTheLanguageServerFirst(t *testing.T) {
+	t.Parallel()
+	ws := t.TempDir()
+	built := false
+	quick := func([]string) []string {
+		built = true
+		return []string{"true"}
+	}
+	var asked []string
+	serverSays := func(_ context.Context, files []string) (bool, string, error) {
+		asked = append(asked, files...)
+		return false, "a.go:1:9: undefined: two", nil
+	}
+	w := &workspace{bounds: tuning.Default().Agent, dir: ws, scope: []string{"a.go"}, quick: quick, diagnose: serverSays, ctx: context.Background()}
+	if out := w.builds("a.go"); !strings.Contains(out, "a.go:1:9: undefined: two") || built || !slices.Equal(asked, []string{"a.go"}) {
+		t.Errorf("builds(a.go) with a server = %q, built %v, asked %v; want the server's error, and no build", out, built, asked)
+	}
+	w.diagnose = func(context.Context, []string) (bool, string, error) { return false, "", errors.New("no server") }
+	if out := w.builds("a.go"); !strings.Contains(out, "it builds") || !built {
+		t.Errorf("builds(a.go) with a server that cannot be asked = %q, built %v; want the build's answer", out, built)
 	}
 }
 

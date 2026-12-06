@@ -374,6 +374,17 @@ func (r *Run) byAgent(ctx context.Context, i int, ws string, on []onto, scope []
 			return nil
 		}
 	}
+	if l, found := scopeLanguage(scope); ok && found && !u.isTests() {
+		if server := serverFor(l); server != nil {
+			d := &diagnoser{root: ws, command: server}
+			task.Diagnose = d.diagnose
+			defer func() {
+				ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), r.cfg.Bounds.Agent.Filled().DiagnoseTime.D())
+				defer cancel()
+				d.close(ctx)
+			}()
+		}
+	}
 	if ok && prof.focus != nil {
 		task.Focus = func(pattern, path string) []string { return resolve(ws, prof.focus(pattern, path)) }
 	}

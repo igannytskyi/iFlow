@@ -61,6 +61,8 @@ A plan whose code units must write outside the specification's scope does not go
 
 A unit is carried in a copy of the estate holding exactly the candidates of the units it waits for, and no others. What its agent is handed, and what it asks of the estate as it works, comes from that copy.
 
+Every file the agent writes is judged at once, so that it sees a mistake one step after it makes it: by the language's server, where one is installed (gopls, pyright, typescript-language-server, rust-analyzer), which says in a moment what an editor would underline; by the language's own fast build where none is, or where the server cannot be asked. Neither is the unit's check, which judges it when it says it is done.
+
 What comes of each carrying is one outcome, and the outcome decides what happens next:
 
 | Outcome | What follows |
