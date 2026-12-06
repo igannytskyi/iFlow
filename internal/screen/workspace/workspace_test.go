@@ -1,8 +1,12 @@
 package workspace
 
 import (
+	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"sync"
 	"testing"
 
 	"github.com/igannytskyi/iflow/internal/method/artifact"
@@ -59,5 +63,59 @@ func TestBuildFindsObjectsAndLinks(t *testing.T) {
 	}
 	if n := len(wc.General); n != 1 {
 		t.Errorf("general findings = %d, want 1", n)
+	}
+}
+
+// A change that landed or was closed is not asked of the gate again: it
+// was judged as it crossed each boundary. One still open is, and every
+// change is answered.
+func TestOnlyChangesStillOpenAreChecked(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "changes")
+	change := func(name string, crossings ...string) {
+		dir := filepath.Join(root, name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		write(t, dir, "00-intent.md", "| Field | Value |\n|---|---|\n| Id | INT-001 |\n| Statement | it holds |\n")
+		if slices.Contains(crossings, "landing") {
+			write(t, dir, "06-landing.md", "# Landing — "+name+"\n")
+		}
+		var rec string
+		for i, c := range crossings {
+			area := ""
+			if c == "stopped" {
+				area = `,"area":6`
+			}
+			rec += fmt.Sprintf(`{"n":%d,"at":"2026-12-01","stage":%q,"object":"INT-001","note":"n"%s}`+"\n", i+1, c, area)
+		}
+		write(t, dir, "record.jsonl", rec)
+	}
+	change("landed", "intent", "landing")
+	change("closed", "intent", "closed")
+	change("open", "intent")
+	change("stopped", "intent", "landing", "stopped")
+	ws, err := Open(nil, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var asked []string
+	answered := 0
+	ws.Check(context.Background(), func(_ context.Context, dir string) (protocol.Report, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		asked = append(asked, filepath.Base(dir))
+		return protocol.Report{}, nil
+	}, 2, func(*Change) {
+		mu.Lock()
+		answered++
+		mu.Unlock()
+	})
+	slices.Sort(asked)
+	if !slices.Equal(asked, []string{"open", "stopped"}) {
+		t.Errorf("the gate was asked of %v", asked)
+	}
+	if answered != len(ws.Changes) {
+		t.Errorf("%d of %d changes answered", answered, len(ws.Changes))
 	}
 }
