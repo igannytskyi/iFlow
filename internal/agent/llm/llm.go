@@ -534,10 +534,15 @@ func wait(ctx context.Context, d time.Duration) error {
 }
 
 // JSON extracts the first JSON object or array from a model's answer, which
-// models wrap in prose and fences however they are asked not to.
+// models wrap in prose and fences however they are asked not to. An answer
+// that is JSON from its first character — as the server's JSON mode holds
+// it to be — is read as it is: a fence in it is in its own text, a brief
+// quoting a Markdown block, and cutting there would leave half an object.
 func JSON(answer string, into any) error {
 	s := answer
-	if i := strings.Index(s, "```"); i >= 0 {
+	if t := strings.TrimSpace(s); strings.HasPrefix(t, "{") || strings.HasPrefix(t, "[") {
+		s = t
+	} else if i := strings.Index(s, "```"); i >= 0 {
 		rest := s[i+3:]
 		if nl := strings.Index(rest, "\n"); nl >= 0 {
 			rest = rest[nl+1:]
