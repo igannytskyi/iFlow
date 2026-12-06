@@ -11,6 +11,7 @@ import (
 	"go/token"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -22,6 +23,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/agent/harness"
 	"github.com/igannytskyi/iflow/internal/estate/reader"
 	"github.com/igannytskyi/iflow/internal/method/meta"
+	"github.com/igannytskyi/iflow/internal/sandbox"
 )
 
 // The contract is the plan's provisions declared without behaviour, before
@@ -128,7 +130,21 @@ func (r *Run) declareContract(ctx context.Context, ws string, u unit, prof profi
 		}
 	}
 	if ok && len(prof.build) > 0 {
-		if passed, out, _ := runIn(ctx, ws, resolve(ws, prof.build)); !passed {
+		build := func() (bool, bool, string, error) {
+			cmd := resolve(ws, prof.build)
+			c := exec.CommandContext(ctx, cmd[0], cmd[1:]...)
+			c.Dir, c.Env = ws, sandbox.Env()
+			out, err := c.CombinedOutput()
+			passed := err == nil
+			var exit *exec.ExitError
+			ran := err == nil || errors.As(err, &exit)
+			return ran, passed, string(out), err
+		}
+		ran, passed, out, err := build()
+		if !ran {
+			return harness.Result{}, fmt.Errorf("%s: what declares, %s, could not be run: %v", u.id, shown(prof.build), err)
+		}
+		if !passed {
 			return harness.Result{}, back("declared, the estate does not build: " + lastLines(out, 8))
 		}
 	}
@@ -235,6 +251,9 @@ func goDeclare(path string, src []byte, ps []meta.Provision) ([]byte, error) {
 	}
 	out, err := imports.Process(path, withModule, &imports.Options{Comments: true, TabIndent: true, TabWidth: 8})
 	if err != nil {
+		if fout, ferr := format.Source(withModule); ferr == nil {
+			return fout, nil
+		}
 		return nil, fmt.Errorf("declared, it is not Go: %v", err)
 	}
 	return out, nil
