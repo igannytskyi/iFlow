@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"image"
 
+	"gioui.org/font"
+	"gioui.org/widget/material"
+
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/unit"
@@ -59,13 +62,17 @@ func (u *UI) projectView(gtx C, p *project) D {
 	if len(p.order) == 0 && p.run == nil {
 		body = append(body, u.text(sizeBody, u.p.Muted, "No task yet: start one with + New intent on the left."))
 	}
+	var tasks []func(int) W
 	for _, c := range p.order {
 		closed, _ := c.Closed()
 		done := closed || (c.Reached() == 6 && statusOf(c, 6) == protocol.Done)
 		if (p.filter == "active" && done) || (p.filter == "landed" && !done) {
 			continue
 		}
-		body = append(body, u.taskLine(p, c))
+		tasks = append(tasks, u.taskCard(p, c))
+	}
+	if len(tasks) > 0 {
+		body = append(body, u.grid(260, 10, tasks))
 	}
 	var next []W
 	for _, c := range p.order {
@@ -88,32 +95,42 @@ func (u *UI) projectView(gtx C, p *project) D {
 	return u.scroll(gtx, "project/"+p.path, body)
 }
 
-// taskLine is one task in the project's list: how far it got, what the gate
-// says, what it cost, what it was for.
-func (u *UI) taskLine(p *project, c *workspace.Change) W {
-	return func(gtx C) D {
-		btn := u.clicks.of("project/task/" + c.Change.Dir)
-		if u.clicked(gtx, btn) {
-			p.show(c.Change.Dir, c)
+// taskCard is one task in the project's overview: how it stands, what the
+// gate says, what it was for, and what it cost.
+func (u *UI) taskCard(p *project, c *workspace.Change) func(minH int) W {
+	return func(minH int) W {
+		return func(gtx C) D {
+			btn := u.clicks.of("project/task/" + c.Change.Dir)
+			if u.clicked(gtx, btn) {
+				p.show(c.Change.Dir, c)
+			}
+			s := shown{c: c, running: p.at(c.Change.Dir)}
+			for n := 1; n <= 6; n++ {
+				s.status[n] = statusOf(c, n)
+			}
+			state := s.state(p)
+			spent := "nothing spent"
+			if len(c.Costs) > 0 {
+				spent = money(c.Spent.CostUSD) + " spent"
+			}
+			return u.pressable(gtx, btn, false, cardRadius, u.card(minH, column(6,
+				func(gtx C) D {
+					return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(8)}.Layout(gtx,
+						layout.Rigid(dot(u.stateColor(state), 8)),
+						layout.Flexed(1, u.oneLine(sizeSmall, u.stateColor(state), state)),
+						layout.Rigid(u.gateBadge(c)),
+					)
+				},
+				// Two lines at most, so that one long title does not make
+				// every card of the grid as tall.
+				func(gtx C) D {
+					l := material.Label(u.th, sizeBody, taskTitle(c))
+					l.Color, l.MaxLines, l.Font.Weight = u.p.Text, 2, font.SemiBold
+					return l.Layout(gtx)
+				},
+				u.oneLine(sizeSmall, u.p.Faint, c.Name()+" · "+spent),
+			)))
 		}
-		s := shown{c: c, running: p.at(c.Change.Dir)}
-		for n := 1; n <= 6; n++ {
-			s.status[n] = statusOf(c, n)
-		}
-		state := s.state(p)
-		spent := "—"
-		if len(c.Costs) > 0 {
-			spent = money(c.Spent.CostUSD)
-		}
-		return u.pressable(gtx, btn, false, 6, stretch(inset(7, 8, func(gtx C) D {
-			return layout.Flex{Gap: gtx.Dp(12), Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(width(90, row(6, dot(u.stateColor(state), 8), u.oneLine(sizeSmall, u.stateColor(state), state)))),
-				layout.Rigid(width(220, u.oneLine(sizeBody, u.p.Text, c.Name()))),
-				layout.Rigid(width(96, u.gateBadge(c))),
-				layout.Rigid(width(70, u.oneLine(sizeSmall, u.p.Text, spent))),
-				layout.Flexed(1, u.oneLine(sizeSmall, u.p.Muted, intentOf(c))),
-			)
-		})))
 	}
 }
 

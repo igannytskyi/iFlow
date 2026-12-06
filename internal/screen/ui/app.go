@@ -69,6 +69,14 @@ type UI struct {
 	projects   []*project
 	cur        *project
 	preferring bool // the settings are open in place of a project
+	// activity is the sidebar showing every task of every project by how
+	// much it needs the person, in place of the projects.
+	activity bool
+	// commands is the palette of what the window can do, opened over it.
+	commands commands
+	// focusTask is the box of the current project's next task to be
+	// focused when the frame is drawn, as a command asked.
+	focusTask bool
 
 	adding widget.Editor // a project's path, typed when no folder chooser can be called
 	typing bool          // the path field is shown
@@ -233,6 +241,10 @@ func (u *UI) frame(gtx C) {
 		defer u.cur.ws.RUnlock()
 	}
 	u.layout(gtx)
+	if u.focusTask && u.cur != nil {
+		u.focusTask = false
+		gtx.Execute(key.FocusCmd{Tag: &u.cur.task})
+	}
 	if u.acted {
 		u.acted = false
 		u.keepLayout()
@@ -261,7 +273,8 @@ func (u *UI) setTheme(dark bool) {
 // shortcut is the whole keyboard contract of the workbench in one
 // dispatcher, free of input, output, rendering and logging: it answers for
 // the keys the workbench claims — the platform shortcut modifier with N,
-// with the digits 1 to 9, and Escape — and reports whether it handled the
+// with the digits 1 to 9, with a full stop for the Activity, and with Shift
+// and P for the commands; Control with Tab; and Escape — and reports whether it handled the
 // key. When it returns false, whatever handling follows applies unchanged.
 func (u *UI) shortcut(e key.Event) bool {
 	if e.State != key.Press {
@@ -271,6 +284,10 @@ func (u *UI) shortcut(e key.Event) bool {
 	// Escape is judged on its name alone: whatever modifiers ride along,
 	// it still closes what was opened last, one layer per press.
 	case e.Name == key.NameEscape:
+		if u.commands.open {
+			u.commands.open = false
+			return true
+		}
 		if u.cur == nil {
 			return false
 		}
@@ -286,8 +303,14 @@ func (u *UI) shortcut(e key.Event) bool {
 	case e.Modifiers.Contain(key.ModCtrl) && e.Name == key.NameTab:
 		// The tabs, one after another, as a terminal's: Shift goes back.
 		return u.nextTab(map[bool]int{true: -1, false: 1}[e.Modifiers.Contain(key.ModShift)])
+	case e.Modifiers.Contain(key.ModShortcut) && e.Modifiers.Contain(key.ModShift) && e.Name == "P":
+		u.openCommands()
+		return true
 	case e.Modifiers.Contain(key.ModShortcut):
 		switch e.Name {
+		case ".":
+			u.activity = !u.activity
+			return true
 		case "N":
 			if u.cur == nil {
 				return false
@@ -319,6 +342,8 @@ var shortcutKeys = func() []event.Filter {
 	fs := []event.Filter{
 		key.Filter{Name: key.NameEscape, Optional: key.ModShift | key.ModCtrl | key.ModAlt | key.ModCommand | key.ModSuper},
 		key.Filter{Name: "N", Required: key.ModShortcut},
+		key.Filter{Name: "P", Required: key.ModShortcut | key.ModShift},
+		key.Filter{Name: ".", Required: key.ModShortcut},
 	}
 	for d := '1'; d <= '9'; d++ {
 		fs = append(fs, key.Filter{Name: key.Name(string(d)), Required: key.ModShortcut})
@@ -360,7 +385,9 @@ func (u *UI) layout(gtx C) D {
 	paint.LinearGradientOp{Stop1: f32.Pt(0, 0), Color1: u.p.BgTop,
 		Stop2: f32.Pt(0, float32(gtx.Constraints.Max.Y)), Color2: u.p.BgBottom}.Add(gtx.Ops)
 	paint.PaintOp{}.Add(gtx.Ops)
-	return u.splitOf("projects", 250, 190, 420).layout(gtx, u, u.sidebar, u.main, false)
+	d := u.splitOf("projects", 230, 180, 420).layout(gtx, u, u.sidebar, u.main, false)
+	u.palette(gtx)
+	return d
 }
 
 // sidebar is every project and how each stands, a way to add one, and the
@@ -393,26 +420,38 @@ func (u *UI) sidebar(gtx C) D {
 		u.preferring = !u.preferring
 	}
 	var rows []W
+	if u.activity {
+		rows = u.activityRows()
+	}
 	// First what waits for the person, in every project: seen at once,
 	// opened at the phase that asks.
-	if waits := u.waitingRows(); len(waits) > 0 {
+	if waits := u.waitingRows(); len(waits) > 0 && !u.activity {
 		rows = append(rows, inset(4, 8, u.strong(sizeSmall, u.p.Note, "Waiting for you")))
 		rows = append(rows, waits...)
 		rows = append(rows, layout.Spacer{Height: 10}.Layout)
 	}
 	for _, p := range u.projects {
+		if u.activity {
+			break
+		}
 		rows = append(rows, u.projectRow(p))
 		if p == u.cur && !u.preferring {
 			rows = append(rows, u.taskRows(p)...)
 		}
 	}
 	l := u.lists.of("projects")
+	if u.activity {
+		l = u.lists.of("activity")
+	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		// The window's name is its own title; the sidebar is the projects,
 		// as a terminal's is its sessions.
-		layout.Rigid(inset(14, pad, func(gtx C) D {
+		layout.Rigid(inset(10, 10, func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, u.text(sizeSmall, u.p.Faint, "Projects")),
+				layout.Rigid(u.segmented(
+					u.choice("sidebar/projects", "Projects", !u.activity, func() { u.activity = false }),
+					u.choice("sidebar/activity", "Activity", u.activity, func() { u.activity = true }))),
+				layout.Flexed(1, nothing),
 				layout.Rigid(func(gtx C) D {
 					return u.pressable(gtx, plus, u.typing, 6, inset(0, 7, u.strong(sizeTitle, u.p.Muted, "+")))
 				}),
@@ -431,11 +470,11 @@ func (u *UI) sidebar(gtx C) D {
 		}),
 		layout.Flexed(1, func(gtx C) D {
 			return material.List(u.th, l).Layout(gtx, len(rows), func(gtx C, i int) D {
-				return layout.Inset{Left: 8, Right: 8, Bottom: 2}.Layout(gtx, rows[i])
+				return layout.Inset{Left: 6, Right: 6, Bottom: 1}.Layout(gtx, rows[i])
 			})
 		}),
-		layout.Rigid(inset(pad, 8, func(gtx C) D {
-			return u.pressable(gtx, prefs, u.preferring, 6, stretch(inset(7, 10, u.text(sizeBody, u.p.Muted, "Settings"))))
+		layout.Rigid(inset(8, 6, func(gtx C) D {
+			return u.pressable(gtx, prefs, u.preferring, 6, stretch(inset(5, 8, u.text(sizeSmall, u.p.Muted, "Settings"))))
 		})),
 	)
 }
@@ -532,10 +571,13 @@ func (u *UI) projectRow(p *project) W {
 		} else if p.ws != nil {
 			line = plural(len(p.ws.Changes), "task")
 		}
-		return u.pressable(gtx, btn, u.cur == p && !u.preferring, 6, stretch(inset(7, 10, column(3,
-			row(8, dot(u.stateColor(state), 8), u.strong(sizeBody, u.p.Text, p.name)),
-			u.oneLine(sizeSmall, u.stateColor(state), line),
-		))))
+		return u.pressable(gtx, btn, u.cur == p && !u.preferring, 6, stretch(inset(5, 8, func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(8)}.Layout(gtx,
+				layout.Rigid(dot(u.stateColor(state), 7)),
+				layout.Flexed(1, u.oneLine(sizeBody, u.p.Text, p.name)),
+				layout.Rigid(u.oneLine(sizeSmall, u.p.Faint, line)),
+			)
+		})))
 	}
 }
 
@@ -544,25 +586,10 @@ func (u *UI) projectRow(p *project) W {
 // asked for, those that landed.
 func (u *UI) taskRows(p *project) []W {
 	out := []W{u.newIntentRow(p)}
-	runDir := ""
-	if p.run != nil {
-		v := p.run.View()
-		runDir = v.Dir
-		// The run this window carries is shown with the change it is writing,
-		// so that it is stopped, or resumed once it stopped, like any other.
-		out = append(out, u.taskRow(p, runKey, v.Statement, p.state(), p.live))
-	}
 	var done []W
-	for _, c := range p.order {
-		if c.Change.Dir == runDir {
-			continue
-		}
-		s := shown{c: c, running: p.at(c.Change.Dir)}
-		for n := 1; n <= 6; n++ {
-			s.status[n] = statusOf(c, n)
-		}
-		row := u.taskRow(p, c.Change.Dir, taskTitle(c), s.state(p), c)
-		if st := s.state(p); st == "landed" || st == "closed" {
+	for _, e := range u.entriesOf(p) {
+		row := u.taskRow(p, e.key, e.title, e.state, e.c)
+		if e.state == "landed" || e.state == "closed" {
 			done = append(done, row)
 		} else {
 			out = append(out, row)
@@ -584,8 +611,8 @@ func (u *UI) newIntentRow(p *project) W {
 			p.selected, p.item = newKey, nil
 			gtx.Execute(key.FocusCmd{Tag: &p.task})
 		}
-		return layout.Inset{Left: 18}.Layout(gtx, func(gtx C) D {
-			return u.pressable(gtx, btn, p.selected == newKey, 5, stretch(inset(5, 8, u.text(sizeSmall, u.p.Accent, "+ New intent"))))
+		return layout.Inset{Left: 14}.Layout(gtx, func(gtx C) D {
+			return u.pressable(gtx, btn, p.selected == newKey, 5, stretch(inset(3, 8, u.text(sizeSmall, u.p.Accent, "+ New intent"))))
 		})
 	}
 }
@@ -600,8 +627,8 @@ func (u *UI) foldRow(p *project, n int) W {
 		if p.showDone || u.settings.ShowLanded {
 			label = "▾ Done (" + strconv.Itoa(n) + ")"
 		}
-		return layout.Inset{Left: 18}.Layout(gtx, func(gtx C) D {
-			return u.pressable(gtx, btn, false, 5, stretch(inset(5, 8, u.text(sizeSmall, u.p.Muted, label))))
+		return layout.Inset{Left: 14}.Layout(gtx, func(gtx C) D {
+			return u.pressable(gtx, btn, false, 5, stretch(inset(3, 8, u.text(sizeSmall, u.p.Muted, label))))
 		})
 	}
 }
@@ -614,19 +641,19 @@ func (u *UI) taskRow(p *project, key, title, state string, c *workspace.Change) 
 		}
 		on := p.selected == key
 		line := func(gtx C) D {
-			return u.pressable(gtx, btn, on, 5, stretch(inset(5, 8, func(gtx C) D {
-				// What the task is for, whole; how it stands is its dot's
+			return u.pressable(gtx, btn, on, 5, stretch(inset(3, 8, func(gtx C) D {
+				// What the task is for, in a line; how it stands is its dot's
 				// colour, and what it cost is the costs' to say.
 				return layout.Flex{Alignment: layout.Start, Gap: gtx.Dp(8)}.Layout(gtx,
 					layout.Rigid(inset(5, 0, dot(u.stateColor(state), 7))),
-					layout.Flexed(1, u.text(sizeBody, u.p.Text, title)),
+					layout.Flexed(1, u.oneLine(sizeBody, u.p.Text, title)),
 					layout.Rigid(u.mark(p, state, c)),
 				)
 			})))
 		}
 		// What is done to the task is done in its progress, where it is
 		// seen going; its row is what it is for.
-		return layout.Inset{Left: 18}.Layout(gtx, line)
+		return layout.Inset{Left: 14}.Layout(gtx, line)
 	}
 }
 
@@ -660,7 +687,7 @@ func (u *UI) view(gtx C) D {
 			layout.Flexed(1, func(gtx C) D { return u.onCard(gtx, u.newIntentView(p)) }),
 			layout.Rigid(func(gtx C) D {
 				return layout.Inset{Left: paneGap, Right: paneGap, Bottom: paneGap}.Layout(gtx,
-					u.paneCard(true, inset(10, 12, u.composer(p))))
+					u.paneCard(true, inset(6, 8, u.composer(p))))
 			}),
 		)
 	}
