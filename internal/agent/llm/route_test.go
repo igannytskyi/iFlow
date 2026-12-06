@@ -123,3 +123,42 @@ func TestUsageModelBareWithFloor(t *testing.T) {
 		t.Fatalf("Usage.Model carries the suffix: %q", u.Model)
 	}
 }
+
+// What an answer says keeps all of its room: a model that thinks is given
+// room for its thinking besides, and on OpenRouter held to it; one asked
+// not to think is given the answer's room alone.
+func TestThinkingHasRoomOfItsOwn(t *testing.T) {
+	type body struct {
+		MaxTokens int `json:"max_tokens"`
+		Reasoning *struct {
+			MaxTokens int    `json:"max_tokens"`
+			Effort    string `json:"effort"`
+			Enabled   *bool  `json:"enabled"`
+		} `json:"reasoning"`
+	}
+	read := func(o OpenAI) body {
+		t.Helper()
+		b, err := o.body([]Message{{Role: "user", Content: "hi"}}, nil, nil, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got body
+		if err := json.Unmarshal(b, &got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	o := OpenAI{BaseURL: "https://openrouter.ai/api/v1", Model: "deepseek/deepseek-v4.1-flash", MaxTokens: 8000}
+	o.Bounds.ThinkTokens = 5000
+	if got := read(o); got.MaxTokens != 13000 || got.Reasoning == nil || got.Reasoning.MaxTokens != 5000 {
+		t.Errorf("a model left to think is asked %+v", got)
+	}
+	o.Effort = "high"
+	if got := read(o); got.MaxTokens != 13000 || got.Reasoning == nil || got.Reasoning.Effort != "high" || got.Reasoning.MaxTokens != 0 {
+		t.Errorf("a model told how hard to think is asked %+v", got)
+	}
+	o.Effort = NoThinking
+	if got := read(o); got.MaxTokens != 8000 {
+		t.Errorf("a model asked not to think is given %d", got.MaxTokens)
+	}
+}
