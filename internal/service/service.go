@@ -85,7 +85,11 @@ type Service struct {
 
 	since    time.Time
 	keepFile string
-	quit     context.CancelFunc
+	// ended is closed, once, when the service is to stop listening:
+	// asked to shut down, or one way in failing. It is made with the
+	// service, so that it may be ended before it serves.
+	ended   chan struct{}
+	endOnce sync.Once
 
 	mu   sync.Mutex
 	n    int
@@ -97,7 +101,7 @@ type Service struct {
 // New is a service made with cfg. Its runs end when ctx does.
 func New(ctx context.Context, cfg Config) *Service {
 	s := &Service{maker: cfg.Maker, person: cfg.Person, projects: cfg.Projects, model: cfg.Model, gate: cfg.Gate, estate: cfg.Estate, ctx: ctx, runs: map[string]*entry{},
-		since: time.Now(), keepFile: cfg.KeepFile}
+		since: time.Now(), keepFile: cfg.KeepFile, ended: make(chan struct{})}
 	s.talk.bounds = func() tuning.Set {
 		if s.maker == nil {
 			return tuning.Set{}

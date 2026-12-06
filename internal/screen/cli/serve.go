@@ -133,8 +133,22 @@ func (app *App) Serve(ctx context.Context) int {
 	id, at := service.Build()
 	fmt.Fprintf(app.Out, "%s carrying runs for the screens at %s, build %s of %s, process %d\n",
 		time.Now().Format(time.DateTime), where, id, at.Format(time.DateTime), os.Getpid())
-	err = service.New(ctx, service.Config{Maker: service.FlowMaker{Config: app.flowConfigLogged}, Gate: app.Gate, Estate: app.Estate.(*estate.Local), Person: person(),
-		Projects: home.Projects, Model: func() llm.Model { cfg, _ := app.flowConfigLogged(); return cfg.Model }, KeepFile: service.KeepFile(socket)}).Serve(ctx, ls...)
+	// A signal ends the service as iflow service stop does: its runs are
+	// kept for the next, not cut off with the process's context.
+	life := context.WithoutCancel(ctx)
+	svc := service.New(life, service.Config{Maker: service.FlowMaker{Config: app.flowConfigLogged}, Gate: app.Gate, Estate: app.Estate.(*estate.Local), Person: person(),
+		Projects: home.Projects, Model: func() llm.Model { cfg, _ := app.flowConfigLogged(); return cfg.Model }, KeepFile: service.KeepFile(socket)})
+	stopped := make(chan struct{})
+	defer close(stopped)
+	go func() {
+		select {
+		case <-ctx.Done():
+			res := svc.End()
+			fmt.Fprintf(app.Out, "%s stopped by a signal; %d run(s) kept for the next\n", time.Now().Format(time.DateTime), len(res.Kept))
+		case <-stopped:
+		}
+	}()
+	err = svc.Serve(life, ls...)
 	fmt.Fprintf(app.Out, "%s the service ended\n", time.Now().Format(time.DateTime))
 	if err != nil {
 		return app.fatal(err)

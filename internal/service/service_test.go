@@ -498,3 +498,41 @@ func TestAScreenElsewhereCarriesARunOverAWebSocket(t *testing.T) {
 		t.Errorf("the screen on the service's machine does not see the run: %+v %v", runs, err)
 	}
 }
+
+// A service ended as a process is — systemd stopping it — keeps the runs it
+// carries, as iflow service stop does, and the next carries them on.
+func TestAServiceEndedKeepsItsRuns(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	dir := shortTemp(t)
+	socket, keep := filepath.Join(dir, "s.sock"), filepath.Join(dir, "kept.json")
+	l, err := Listen(ctx, socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := New(ctx, Config{Maker: fakeMaker{}, Person: "a test", KeepFile: keep})
+	ended := make(chan error, 1)
+	go func() { ended <- svc.Serve(ctx, l) }()
+	c, err := Dial(ctx, socket, "a test", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if _, err := c.Start(ctx, protocol.StartParams{Project: "/estate", Statement: "shout"}); err != nil {
+		t.Fatal(err)
+	}
+	if res := svc.End(); len(res.Kept) != 1 {
+		t.Fatalf("the service kept %+v", res.Kept)
+	}
+	select {
+	case err := <-ended:
+		if err != nil {
+			t.Fatalf("the service ended with %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the service did not end")
+	}
+	if b, err := os.ReadFile(keep); err != nil || !strings.Contains(string(b), "shout") {
+		t.Fatalf("the run is not kept for the next: %s %v", b, err)
+	}
+}
