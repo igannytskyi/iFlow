@@ -198,6 +198,26 @@ func (s *Service) start(project string, varied bool, make func(changed func()) (
 	return protocol.RunRef{Run: e.id}, nil
 }
 
+// carrying is the run this service carries the change in dir with now,
+// if one does.
+func (s *Service) carrying(dir string) (string, bool) {
+	s.mu.Lock()
+	var es []*entry
+	for _, id := range s.order {
+		es = append(es, s.runs[id])
+	}
+	s.mu.Unlock()
+	for _, e := range es {
+		e.mu.Lock()
+		live := e.started && !e.finished
+		e.mu.Unlock()
+		if live && e.run != nil && filepath.Clean(e.run.View().Dir) == filepath.Clean(dir) {
+			return e.id, true
+		}
+	}
+	return "", false
+}
+
 func (s *Service) entry(id string) (*entry, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -370,6 +390,11 @@ func (s *Service) Handle(ctx context.Context, c *protocol.Conn, method string, p
 		var p protocol.ResumeParams
 		if err := protocol.Decode(params, &p); err != nil {
 			return nil, err
+		}
+		// A change this service carries now is not resumed beside itself:
+		// the screen is given its run to watch, and sees what it waits for.
+		if id, ok := s.carrying(p.Dir); ok {
+			return protocol.RunRef{Run: id}, nil
 		}
 		return s.start(projectOf(p.Dir), false, func(changed func()) (Run, error) { return s.maker.Resume(p.Dir, p.Settles, changed) })
 	case protocol.Reopen:

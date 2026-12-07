@@ -330,6 +330,9 @@ func (r *Run) intent(ctx context.Context) error {
 		}
 		if got.ok {
 			r.ahead = ahead
+			// Recorded, so that a run resumed before its plan is kept does
+			// not ask what was answered already.
+			_ = r.record("specification", r.id("SPEC"), acceptedNote+r.who(got))
 			r.say(1, r.id("SPEC"), "%s accepted the criteria", r.who(got))
 			r.set(1, Done)
 			return nil
@@ -349,6 +352,23 @@ func (r *Run) intent(ctx context.Context) error {
 			"\n# The person who asked for the change sent it back, saying\n\n" + got.ground +
 			"\n\nWrite the specification again, whole, as the person says. Where they answered an open question, the answer is decided: take it out of the open questions and build on it."
 	}
+}
+
+// acceptedNote begins the record of the person accepting the criteria.
+const acceptedNote = "the criteria accepted by "
+
+// accepted says whether the person accepted the specification the change
+// holds now: an acceptance recorded after the last time it was written or
+// sent back.
+func accepted(dir string) bool {
+	rec, _ := artifact.ReadRecord(dir)
+	ok := false
+	for _, c := range rec {
+		if c.Stage == "specification" {
+			ok = strings.HasPrefix(c.Note, acceptedNote)
+		}
+	}
+	return ok
 }
 
 // specified is a specification an author wrote and reviewers read: drafts

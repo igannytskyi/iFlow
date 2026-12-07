@@ -149,7 +149,7 @@ func moveAside(dir string, moving []string) error {
 // Resume carries a change that stopped — its process ended, it was stopped,
 // it failed — on from where it stopped, in its own folder, without paying
 // again for what it finished: a specification written and not yet accepted
-// is put to the person again as it is; a plan made is carried on from
+// is put to the person again as it is, one accepted is planned; a plan made is carried on from
 // admission; units all carried are judged and landed. What the areas it
 // carries again wrote is kept under superseded/, and the record says it was
 // resumed. A plan written before the model kept its units whole is made
@@ -193,6 +193,11 @@ func Resume(cfg Config, repo, dir string, changed func()) (*Run, error) {
 	switch {
 	case m.Specification == nil:
 		r.from = 1 // nothing to keep: the specification is written from the start
+	case m.Plan == nil && accepted(dir):
+		// Accepted, and stopped before its plan was kept: what was
+		// accepted stays accepted, and the plan is made.
+		r.from = 2
+		r.spec = draftOf(m.Intent, m.Specification, repo)
 	case m.Plan == nil:
 		r.from, r.resumed = 1, true
 		r.spec = draftOf(m.Intent, m.Specification, repo)

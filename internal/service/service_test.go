@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -534,5 +535,36 @@ func TestAServiceEndedKeepsItsRuns(t *testing.T) {
 	}
 	if b, err := os.ReadFile(keep); err != nil || !strings.Contains(string(b), "shout") {
 		t.Fatalf("the run is not kept for the next: %s %v", b, err)
+	}
+}
+
+// A change this service carries now, resumed from another screen, is not
+// carried twice: the screen is given the run carrying it, and sees the
+// question it waits on.
+func TestResumingAChangeCarriedNowWatchesIt(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	s := New(ctx, Config{Maker: fakeMaker{}, Person: "a test"})
+	ref, err := s.start("/estate", false, func(changed func()) (Run, error) {
+		return &fakeRun{v: flow.View{Repo: "/estate", Dir: "/estate/changes/shout"}, answer: make(chan bool), changed: changed}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, _ := s.entry(ref.Run)
+	deadline := time.Now().Add(5 * time.Second)
+	for e.run.View().Question == "" && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	params, _ := json.Marshal(protocol.ResumeParams{Dir: "/estate/changes/shout/"})
+	got, err := s.Handle(ctx, nil, protocol.Resume, params)
+	if err != nil {
+		t.Fatalf("resuming a change carried now: %v", err)
+	}
+	if got.(protocol.RunRef).Run != ref.Run {
+		t.Errorf("resumed as %v, not watched as %s", got, ref.Run)
+	}
+	if q := e.run.View().Question; q == "" {
+		t.Error("the run carrying it waits on no question")
 	}
 }
