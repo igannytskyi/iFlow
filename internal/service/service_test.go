@@ -568,3 +568,35 @@ func TestResumingAChangeCarriedNowWatchesIt(t *testing.T) {
 		t.Error("the run carrying it waits on no question")
 	}
 }
+
+// A task that comes to wait on the person has its conversation say,
+// unasked and once, what they are to confirm and where to look.
+func TestWhatToConfirmIsSaidInTheTasksConversation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	dir := t.TempDir()
+	s := New(ctx, Config{Maker: fakeMaker{}, Person: "a test", Model: func() llm.Model {
+		return saying("Open greet.go: Shout must upper-case the greeting. Accept if it does.")
+	}})
+	ref, err := s.start(filepath.Dir(dir), false, func(changed func()) (Run, error) {
+		return &fakeRun{v: flow.View{Repo: filepath.Dir(dir), Dir: dir}, answer: make(chan bool), changed: changed}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := func() []chat.Message { return chat.Open(filepath.Join(dir, chat.File), nil).Messages() }
+	deadline := time.Now().Add(5 * time.Second)
+	for len(kept()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	got := kept()
+	if len(got) != 1 || !strings.Contains(got[0].Text, "Shout must upper-case") || got[0].Briefs == "" {
+		t.Fatalf("the conversation holds %+v", got)
+	}
+	e, _ := s.entry(ref.Run)
+	e.changed() // told again of the same question
+	s.brief(e.run)
+	if n := len(kept()); n != 1 {
+		t.Errorf("the same question was summed up %d times", n)
+	}
+}

@@ -40,6 +40,9 @@ type Message struct {
 	// Explains is the crossing of the task's record, a stop, that this
 	// turn says the why of, unasked.
 	Explains int `json:"explains,omitempty"`
+	// Briefs is the question of the task's that this turn says, unasked,
+	// what the person is to answer to: Question.Key.
+	Briefs string `json:"briefs,omitempty"`
 }
 
 // Thread is one conversation. Its methods may be called from any goroutine.
@@ -403,6 +406,68 @@ func (t *Thread) Explain(ctx context.Context, m llm.Model, stop Stop) error {
 	}
 	if err != nil {
 		a.Text, a.Err = "The task stopped: "+stop.Why+"\n\nIt could not be explained: "+err.Error(), true
+	}
+	t.mu.Lock()
+	t.msgs = append(t.msgs, a)
+	t.waiting = false
+	t.mu.Unlock()
+	t.keep(a)
+	return nil
+}
+
+// Question is what a task waits for the person to answer. Key tells one
+// asking from the next: the same words asked again of a specification
+// written again are another question.
+type Question struct {
+	Key, Text string
+}
+
+// Briefed says whether the conversation said already what the question
+// keyed key asks of the person.
+func (t *Thread) Briefed(key string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.ContainsFunc(t.msgs, func(m Message) bool { return m.Briefs == key })
+}
+
+// Brief writes into the conversation, unasked, what the person is to
+// answer to the question the task waits on: what the change does, and
+// exactly what they confirm — where to look, what should be true — in a
+// few lines, once for each question. Where the model cannot say it, the
+// question is written as the task asks it. It returns once the turn is
+// kept.
+func (t *Thread) Brief(ctx context.Context, m llm.Model, q Question) error {
+	t.mu.Lock()
+	if t.waiting {
+		t.mu.Unlock()
+		return ErrBusy
+	}
+	if slices.ContainsFunc(t.msgs, func(m Message) bool { return m.Briefs == q.Key }) {
+		t.mu.Unlock()
+		return nil
+	}
+	t.waiting = true
+	history := slices.Clone(t.msgs)
+	t.mu.Unlock()
+	about := ""
+	if t.About != nil {
+		about = t.About()
+	}
+	brief := Message{Role: "person", Text: "The task waits for the person's answer. It asks them:\n\n" + q.Text +
+		"\n\nWrite to the person, unasked, in plain words a person reads at a glance, with no markup, no tool calls and no file contents:" +
+		" first, in one or two sentences, what the change does;" +
+		" then exactly what they are to confirm, one short line for each thing — what to look at (a file, a command to run, a screen) and what should be true there;" +
+		" then how to answer: accept, or send it back saying which does not hold." +
+		" Ten lines at most. Say only what the task's documents say; where they do not say what to look at, say so." +
+		" Write in the language the person has written in in this conversation, in English if they have not written."}
+	b := t.bounds()
+	answer, _, u, err := ask(ctx, m, b, about, "", append(recent(history, b.Chat.HistoryRunes), brief), nil)
+	a := Message{At: time.Now(), Role: "model", Text: strings.TrimSpace(answer), Usage: u, Briefs: q.Key}
+	if err == nil && a.Text == "" {
+		err = errors.New("the model gave no answer")
+	}
+	if err != nil {
+		a.Text, a.Err = "The task waits for your answer:\n\n"+q.Text+"\n\nWhat to confirm could not be summed up: "+err.Error(), true
 	}
 	t.mu.Lock()
 	t.msgs = append(t.msgs, a)

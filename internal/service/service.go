@@ -169,10 +169,24 @@ func (s *Service) start(project string, varied bool, make func(changed func()) (
 	s.n++
 	e := &entry{id: fmt.Sprintf("run-%d", s.n), project: project, varied: varied, watchers: map[*protocol.Conn]*watcher{}}
 	s.mu.Unlock()
-	run, err := make(e.changed)
+	var made Run
+	run, err := make(func() {
+		e.changed()
+		// A question the run comes to wait on is summed up in its
+		// conversation: what the person is to confirm, and where.
+		s.mu.Lock()
+		r := made
+		s.mu.Unlock()
+		if r != nil {
+			go s.brief(r)
+		}
+	})
 	if err != nil {
 		return protocol.RunRef{}, err
 	}
+	s.mu.Lock()
+	made = run
+	s.mu.Unlock()
 	ctx, cancel := context.WithCancel(s.ctx)
 	e.run, e.cancel = run, cancel
 	s.mu.Lock()
