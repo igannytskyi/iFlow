@@ -63,6 +63,11 @@ type language struct {
 	// one of the packages named, the ones this work writes into.
 	fault   *regexp.Regexp
 	missing func(line string, packages map[string]bool) bool
+	// clash is how its build says the files of one folder disagree on what
+	// they are, naming no line: every file it names is at fault, so that a
+	// file this work wrote is its own to mend, not the code of others that
+	// can no longer import the folder.
+	clash func(line string) []string
 	// libraries is the folders of the source of the libraries an estate in
 	// it uses, which an agent may read.
 	libraries func() []string
@@ -107,7 +112,7 @@ var languages = []language{
 			return append([]string{"go", "test", "-json", "-count=1", "-run", "^(" + strings.Join(n, "|") + ")$"}, pkgs...)
 		}, read: testrun.ReadGo, again: goAgain},
 		build: []string{"go", "build", "./..."}, vet: goVet, check: goBuild, format: gofmt, declares: goDeclares, declare: map[string]declarer{".go": goDeclare},
-		fault: regexp.MustCompile(`^\s*(?:# |vet: )?([\w./-]+\.go):\d+:\d+:`), missing: goMissing, libraries: goLibraries,
+		fault: regexp.MustCompile(`^\s*(?:# |vet: )?([\w./-]+\.go):\d+:\d+:`), missing: goMissing, clash: goClash, libraries: goLibraries,
 		servers: [][]string{{"gopls"}},
 		tests:   regexp.MustCompile(`(?m)^func ((?:Test|Fuzz)\w*)\(`), // what -run runs: tests, and fuzz tests on their seeds
 		noneRan: regexp.MustCompile(`\[no tests to run\]|\[no test files\]`),
@@ -338,6 +343,19 @@ func goMissing(line string, packages map[string]bool) bool {
 	return strings.Contains(line, "has no field or method")
 }
 
+// goPackages is how Go says one folder holds the files of two packages.
+var goPackages = regexp.MustCompile(`found packages \w+ \(([^)]+\.go)\) and \w+ \(([^)]+\.go)\) in (\S+)`)
+
+// goClash is the files Go names when one folder holds two packages, each
+// joined to that folder.
+func goClash(line string) []string {
+	m := goPackages.FindStringSubmatch(line)
+	if m == nil {
+		return nil
+	}
+	return []string{filepath.Join(m[3], m[1]), filepath.Join(m[3], m[2])}
+}
+
 var (
 	goUndefined = regexp.MustCompile(`undefined: (?:(\w+)\.)?\w+`)
 	goNoMember  = regexp.MustCompile(`\(type \*?(?:(\w+)\.)?\w+ has no field or method|unknown field \w+ in struct literal of type \*?(?:(\w+)\.)?\w+`)
@@ -371,6 +389,11 @@ func faultsOf(l language, scope []string) func(string) []harness.Fault {
 	return func(out string) []harness.Fault {
 		var fs []harness.Fault
 		for _, line := range strings.Split(out, "\n") {
+			if l.clash != nil {
+				for _, file := range l.clash(line) {
+					fs = append(fs, harness.Fault{File: file, Text: strings.TrimSpace(line)})
+				}
+			}
 			m := l.fault.FindStringSubmatch(line)
 			if m == nil {
 				continue
