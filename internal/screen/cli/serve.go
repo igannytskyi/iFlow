@@ -124,6 +124,12 @@ func (app *App) Serve(ctx context.Context) int {
 	if err != nil {
 		return app.fatal(err)
 	}
+	// Where systemd keeps this service, screens wait for it across its
+	// restarts rather than start one of their own beside it.
+	if err := service.Keep(socket, os.Getenv(service.KeeperEnv)); err != nil {
+		_ = l.Close()
+		return app.fatal(err)
+	}
 	ls, where := []net.Listener{l}, socket
 	if addr := os.Getenv("IFLOW_LISTEN"); addr != "" {
 		token, err := readToken(os.Getenv("IFLOW_TOKEN_FILE"))
