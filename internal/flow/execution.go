@@ -561,6 +561,10 @@ func (r *Run) goal(u unit) string {
 		brief += "\n\n## Why you are asked again\n\nThe tests you wrote for this unit were found wrong by the code that had to pass them; it could not, because:\n\n" + why +
 			"\n\nThey are in your files as you wrote them, and your ledger with them. Mend exactly what is named, so that they call only what exists or the contract promises and check only what the criteria say; what is not named stands — do not write them again."
 	}
+	if why := r.againFor(u.id); !u.isTests() && !u.isContract() && why != "" {
+		brief += "\n\n## Why you are asked again\n\nYou found the tests written before you wrong. An arbiter who wrote neither them nor you held them against their criteria, and they stand:\n\n" + why +
+			"\nPass them as they are; they are not yours to change, and saying again that they are wrong ends the unit."
+	}
 	if r.mend != "" && !u.isTests() {
 		who := r.cfg.Person
 		if r.mendBy != "" {

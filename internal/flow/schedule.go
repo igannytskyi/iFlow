@@ -267,6 +267,9 @@ type scheduler struct {
 	// again is the units already sent to be carried again for a reason
 	// that may send each once.
 	again map[int]bool
+	// disputed is the code units whose claim that tests are wrong was
+	// arbitrated: once each.
+	disputed map[int]bool
 }
 
 func (r *Run) execute(ctx context.Context) error {
@@ -274,7 +277,7 @@ func (r *Run) execute(ctx context.Context) error {
 	prof, ok := detect(r.repo)
 	n := len(r.units)
 	s := &scheduler{r: r, prof: prof, ok: ok, deps: r.dependencies(), state: make([]unitState, n), gen: make([]int, n),
-		stale: make([]bool, n), results: make([]carried, n), ends: make(chan finished), again: map[int]bool{},
+		stale: make([]bool, n), results: make([]carried, n), ends: make(chan finished), again: map[int]bool{}, disputed: map[int]bool{},
 		doc: meta.Execution{Schema: meta.SchemaVersion, Name: r.slug}}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -405,9 +408,26 @@ func (s *scheduler) next(ctx context.Context, f finished) error {
 		if s.again[blamed] {
 			return r.fail(4, "%v", f.err)
 		}
+		claim := strings.TrimSpace(f.carried.res.Summary + "\n" + f.carried.res.Cannot)
+		why := claim
+		if !s.disputed[i] {
+			// Its first claim is arbitrated, not taken at its word.
+			s.disputed[i] = true
+			stand, found, err := r.settleDispute(ctx, blamed, i, claim)
+			if err != nil {
+				return r.fail(4, "the dispute over %s's tests could not be arbitrated: %v", r.units[blamed].id, err)
+			}
+			if stand {
+				r.say(4, r.units[i].id, "%s is carried again: the tests of %s it found wrong stand", r.units[i].id, r.units[blamed].id)
+				r.carriedAgainFor(r.units[i].id, found)
+				s.redo(i)
+				return nil
+			}
+			why = "The arbiter, who wrote neither, found them wrong:\n\n" + found + "\nWhat the code said: " + claim
+		}
 		s.again[blamed] = true
 		r.say(4, r.units[blamed].id, "%s is carried again: %s found its tests wrong", r.units[blamed].id, r.units[i].id)
-		r.carriedAgainFor(r.units[blamed].id, f.carried.res.Summary)
+		r.carriedAgainFor(r.units[blamed].id, why)
 		s.keepToMend(blamed)
 		s.redo(blamed)
 		s.redo(i)

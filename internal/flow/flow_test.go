@@ -46,6 +46,9 @@ func (s stubModel) Ask(_ context.Context, system, prompt string) (string, llm.Us
 			return `{"verdict":"insufficient","findings":[{"severity":"blocking","where":"Edge cases","finding":"an empty name is not covered","suggestion":"say what shouting nothing gives"},{"severity":"major","where":"Risks","finding":"the risks are thin","suggestion":""}],"questions_for_the_person":["should shouting add an exclamation mark?"]}`, llm.Usage{Model: "stub"}, nil
 		}
 		return `{"verdict":"sufficient","findings":[{"severity":"minor","where":"Risks","finding":"thin","suggestion":""}],"questions_for_the_person":[]}`, llm.Usage{Model: "stub"}, nil
+	case disputeSystem:
+		// The tests a code unit says are wrong are, here.
+		return `{"verdict":"insufficient","findings":[{"severity":"blocking","where":"TestShout","finding":"it calls what no code can give","suggestion":"call Shout"}],"questions_for_the_person":[]}`, llm.Usage{Model: "stub"}, nil
 	case planReviewSystem, testsReviewSystem:
 		return `{"verdict":"sufficient","findings":[],"questions_for_the_person":[]}`, llm.Usage{Model: "stub"}, nil
 	}
