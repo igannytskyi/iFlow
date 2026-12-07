@@ -320,3 +320,32 @@ func TestTheIntentIsMendedNotRewritten(t *testing.T) {
 		}
 	}
 }
+
+// testsNeverSound is a model whose reviewer of a change unit's tests finds
+// them wrong however often they are mended.
+type testsNeverSound struct{ stubModel }
+
+func (m testsNeverSound) Ask(ctx context.Context, system, prompt string) (string, llm.Usage, error) {
+	if system == testsReviewSystem {
+		return `{"verdict":"insufficient","findings":[{"severity":"blocking","where":"TestShout","finding":"an empty name is not judged","suggestion":"shout an empty name too"}],"questions_for_the_person":[]}`, llm.Usage{Model: "stub"}, nil
+	}
+	return m.stubModel.Ask(ctx, system, prompt)
+}
+
+// Tests that pass and are still found not to judge the criteria stop the
+// change saying so, not as a criterion that failed.
+func TestTestsNeverFoundSoundStopTheChangeSayingWhy(t *testing.T) {
+	t.Parallel()
+	est := estate.NewLocal()
+	cfg := Config{Model: testsNeverSound{stubModel{answer: spec}}, Executor: stubExecutor{files: shoutFiles},
+		Estate: est, Gate: gate.New(est), Person: "a test", One: true}
+	run, _, err := carry(t, cfg)
+	if err == nil {
+		t.Fatal("the change landed on tests never found sound")
+	}
+	steps := run.View().Steps
+	last := steps[len(steps)-1].Text
+	if !strings.Contains(last, "the tests pass, but") || !strings.Contains(last, "an empty name is not judged") {
+		t.Errorf("it stopped saying %q", last)
+	}
+}
