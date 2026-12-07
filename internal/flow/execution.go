@@ -352,13 +352,13 @@ func (r *Run) byAgent(ctx context.Context, i int, ws string, on []onto, scope []
 		// change touches, where its language has them — the whole suite runs
 		// once, in assurance, and what it finds comes back to be mended —
 		// and the whole suite where not.
-		task.Check = resolve(ws, prof.suite)
+		task.CheckTime = r.cfg.Bounds.Agent.Filled().SuiteTime.D()
+		task.Check = resolve(ws, prof.bounded(prof.suite, task.CheckTime))
 		if prof.packages != nil {
 			if cmd := prof.packages(ws, r.touched()); cmd != nil {
-				task.Check = resolve(ws, cmd)
+				task.Check = resolve(ws, prof.bounded(cmd, task.CheckTime))
 			}
 		}
-		task.CheckTime = r.cfg.Bounds.Agent.Filled().SuiteTime.D()
 		// The change's own tests run first: seconds, where the whole suite
 		// takes minutes, and most of what fails fails there.
 		if names := r.newTestNames(prof); len(names) > 0 {

@@ -113,7 +113,7 @@ func (r *Run) holds(ctx context.Context, prof profile, merged map[string][]byte)
 			return err.Error()
 		}
 	}
-	passed, out, _ := runIn(ctx, ws, resolve(ws, prof.suite))
+	passed, out, _ := runIn(ctx, ws, resolve(ws, prof.bounded(prof.suite, r.cfg.Bounds.Agent.Filled().SuiteTime.D())))
 	if passed {
 		return ""
 	}

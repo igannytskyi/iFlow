@@ -8,6 +8,7 @@ package tuning
 
 import (
 	"fmt"
+	"runtime"
 	"time"
 )
 
@@ -274,12 +275,15 @@ type Service struct {
 	Start Duration `json:"start,omitzero"`
 	End   Duration `json:"end,omitzero"`
 	Kept  Duration `json:"kept,omitzero"`
+	// Heavy is how many heavy commands — an estate's suite, a unit's
+	// check — the service runs at once, its runs together.
+	Heavy int `json:"heavy,omitempty"`
 }
 
 // Filled is s with every zero field its default.
 func (s Service) Filled() Service {
 	d := Default().Service
-	return Service{Start: or(s.Start, d.Start), End: or(s.End, d.End), Kept: or(s.Kept, d.Kept)}
+	return Service{Start: or(s.Start, d.Start), End: or(s.End, d.End), Kept: or(s.Kept, d.Kept), Heavy: or(s.Heavy, d.Heavy)}
 }
 
 // Default is every bound as it is where the person set none, and why each
@@ -328,7 +332,11 @@ func Default() Set {
 			Redial: Duration(time.Second), Refresh: Duration(5 * time.Second)},
 		// A deploy builds first and restarts the service last: systemd
 		// stops it within its own 90 seconds and starts the next at once.
-		Service: Service{Start: Duration(5 * time.Second), End: Duration(90 * time.Second), Kept: Duration(3 * time.Minute)},
+		// A suite spreads its packages over every core already: five at
+		// once on the server's one core took tens of minutes each, past
+		// every bound, where one after another each took its own (12-06).
+		Service: Service{Start: Duration(5 * time.Second), End: Duration(90 * time.Second), Kept: Duration(3 * time.Minute),
+			Heavy: max(1, runtime.NumCPU()/2)},
 	}
 }
 

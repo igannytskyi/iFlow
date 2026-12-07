@@ -1,6 +1,7 @@
 package flow
 
 import (
+	"github.com/igannytskyi/iflow/internal/machine"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/sandbox"
 
@@ -74,6 +75,11 @@ func shown(cmd []string) string {
 // runIn runs a command in dir and returns whether it passed, what it said,
 // and how long it took.
 func runIn(ctx context.Context, dir string, cmd []string) (bool, string, time.Duration) {
+	release, err := machine.Hold(ctx)
+	if err != nil {
+		return false, err.Error(), 0
+	}
+	defer release()
 	c := exec.CommandContext(ctx, cmd[0], cmd[1:]...)
 	c.Dir, c.Env = dir, sandbox.Env()
 	began := time.Now()
