@@ -181,6 +181,9 @@ type Run struct {
 	// again is, for a tests unit carried again, what the code that could
 	// not pass its tests found wrong with them.
 	again map[string]string
+	// leftBy is, for a unit carried again, the files its tests left in the
+	// estate when its check ran them: the tests' to mend.
+	leftBy map[string][]string
 	// testsToMend is, for a tests unit whose tests were found wrong, its
 	// tests as it wrote them, kept aside: it mends them, not writes anew.
 	testsToMend map[string]string
@@ -618,7 +621,7 @@ func (r *Run) mendFrom(rf *refused) error {
 	}
 	_ = r.record("execution", r.id("SPEC"), note+rf.why)
 	r.say(5, r.id("SPEC"), "carried again from admission, with what %s said", who)
-	r.from, r.mend, r.mendBy, r.cands, r.again = 3, rf.why, rf.by, map[string]string{}, nil
+	r.from, r.mend, r.mendBy, r.cands, r.again, r.leftBy = 3, rf.why, rf.by, map[string]string{}, nil, nil
 	for n := 3; n <= 6; n++ {
 		r.set(n, Idle)
 	}
@@ -654,7 +657,7 @@ func (r *Run) sendBack(sb *sentBack) error {
 	r.say(sb.area, sb.unit, "sent back to area %d: %s", sb.area, sb.why)
 	// A specification sent back is written again, even in a run that was
 	// resumed with the one written before.
-	r.from, r.reopened, r.units, r.cands, r.again, r.resumed = sb.area, reopened, nil, map[string]string{}, nil, false
+	r.from, r.reopened, r.units, r.cands, r.again, r.leftBy, r.resumed = sb.area, reopened, nil, map[string]string{}, nil, nil, false
 	for n := sb.area; n <= 6; n++ {
 		r.set(n, Idle)
 	}

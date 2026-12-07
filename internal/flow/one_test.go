@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/igannytskyi/iflow/internal/agent/harness"
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/estate"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
@@ -232,5 +233,50 @@ func TestGoTestIsToldTheFrameworksBound(t *testing.T) {
 		if got := languages[0].bounded(c.in, 20*time.Minute); !slices.Equal(got, c.want) {
 			t.Errorf("%q bounded is %q, want %q", c.in, got, c.want)
 		}
+	}
+}
+
+// leaving is one agent whose test, the first time, writes a file where it
+// runs — left in the workspace by the check the agent ran — and, told so,
+// writes it under its own temporary folder.
+type leaving struct {
+	stubExecutor
+	goals *[]string
+}
+
+func (l leaving) Run(ctx context.Context, t harness.Task, emit func(harness.Event)) (harness.Result, error) {
+	*l.goals = append(*l.goals, t.Goal)
+	files := map[string]string{"greet.go": shoutFiles["greet.go"], "shout_test.go": shoutFiles["shout_test.go"]}
+	told := strings.Contains(t.Goal, "leftover.txt")
+	if !told {
+		files["shout_test.go"] = "package greet\n\nimport (\n\t\"os\"\n\t\"testing\"\n)\n\nfunc TestShout(t *testing.T) {\n\t_ = os.WriteFile(\"leftover.txt\", []byte(\"x\"), 0o644)\n\tif Shout(\"a\") != \"HELLO, A\" {\n\t\tt.Fatal()\n\t}\n}\n"
+	}
+	l.stubExecutor.files = files
+	res, err := l.stubExecutor.Run(ctx, t, emit)
+	if !told && err == nil {
+		// The agent's own check ran the test, which left its file.
+		_ = os.WriteFile(filepath.Join(t.Workspace, "leftover.txt"), []byte("x"), 0o644)
+	}
+	return res, err
+}
+
+// A file a test writes where it runs, left by the check, is the test's
+// doing: the unit is carried again, told so, and not refused for an edit
+// outside its scope.
+func TestAFileATestLeavesIsTheTestsToMend(t *testing.T) {
+	t.Parallel()
+	est := estate.NewLocal()
+	var goals []string
+	cfg := Config{Model: stubModel{answer: spec}, Executor: leaving{goals: &goals},
+		Estate: est, Gate: gate.New(est), Person: "a test", One: true}
+	_, repo, err := carry(t, cfg)
+	if err != nil {
+		t.Fatalf("the task stopped: %v", err)
+	}
+	if len(goals) != 2 || !strings.Contains(goals[1], "wrote leftover.txt into the estate") {
+		t.Fatalf("the agent was not told what its tests left: %d goals, the last %q", len(goals), goals[len(goals)-1])
+	}
+	if _, err := os.Stat(filepath.Join(repo, "leftover.txt")); err == nil {
+		t.Error("what the test left landed")
 	}
 }

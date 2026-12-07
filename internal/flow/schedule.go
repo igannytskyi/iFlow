@@ -45,6 +45,7 @@ const (
 	outHolds
 	outContractActs
 	outTestsWrong
+	outTestsLeave
 	outCannot
 	outSentBack
 	outFailed
@@ -270,6 +271,9 @@ type scheduler struct {
 	// disputed is the code units whose claim that tests are wrong was
 	// arbitrated: once each.
 	disputed map[int]bool
+	// leaves is the units carried again because their tests left files in
+	// the estate: once each.
+	leaves map[int]bool
 }
 
 func (r *Run) execute(ctx context.Context) error {
@@ -277,7 +281,7 @@ func (r *Run) execute(ctx context.Context) error {
 	prof, ok := detect(r.repo)
 	n := len(r.units)
 	s := &scheduler{r: r, prof: prof, ok: ok, deps: r.dependencies(), state: make([]unitState, n), gen: make([]int, n),
-		stale: make([]bool, n), results: make([]carried, n), ends: make(chan finished), again: map[int]bool{}, disputed: map[int]bool{},
+		stale: make([]bool, n), results: make([]carried, n), ends: make(chan finished), again: map[int]bool{}, disputed: map[int]bool{}, leaves: map[int]bool{},
 		doc: meta.Execution{Schema: meta.SchemaVersion, Name: r.slug}}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -432,6 +436,22 @@ func (s *scheduler) next(ctx context.Context, f finished) error {
 		s.redo(blamed)
 		s.redo(i)
 		return nil
+	case outTestsLeave:
+		var tl *testsLeave
+		errors.As(f.err, &tl)
+		if s.leaves[i] {
+			return r.fail(4, "%v, carried again to mend them", f.err)
+		}
+		s.leaves[i] = true
+		r.say(4, r.units[i].id, "%s is carried again: %v, which is its tests' to mend", r.units[i].id, f.err)
+		r.mu.Lock()
+		if r.leftBy == nil {
+			r.leftBy = map[string][]string{}
+		}
+		r.leftBy[r.units[i].id] = tl.files
+		r.mu.Unlock()
+		s.redo(i)
+		return nil
 	case outSentBack:
 		var sb *sentBack
 		errors.As(f.err, &sb)
@@ -466,6 +486,8 @@ func (s *scheduler) outcomeOf(i int, f finished) (outcome, int) {
 		return outHolds, -1
 	case errors.As(f.err, &b):
 		return outContractActs, -1
+	case errors.As(f.err, new(*testsLeave)):
+		return outTestsLeave, -1
 	}
 	if j := s.r.blamed(f.carried, s.results); j >= 0 {
 		return outTestsWrong, j
@@ -549,6 +571,14 @@ func (r *Run) carriedAgainFor(unit, why string) {
 		r.again = map[string]string{}
 	}
 	r.again[unit] = why
+}
+
+// leftOf is what a unit's tests left in the estate when it was last
+// carried, if it is carried again for that.
+func (r *Run) leftOf(unit string) []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.leftBy[unit]
 }
 
 // againFor is why a unit is carried again, if it is.

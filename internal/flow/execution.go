@@ -54,6 +54,49 @@ func (b *behaves) Error() string {
 	return "the contract carries behaviour: the tests " + strings.Join(b.tests, ", ") + " already pass on its declarations"
 }
 
+// testsLeave is a unit whose tests, run by its check, wrote files into the
+// estate outside its scope: the tests' doing, to be mended, not the unit's
+// edits.
+type testsLeave struct {
+	unit  string
+	files []string
+}
+
+func (t *testsLeave) Error() string {
+	return t.unit + "'s tests leave " + strings.Join(t.files, ", ") + " in the estate when they run"
+}
+
+// leftByTests is those of outside — files new since before — that running
+// the unit's checks in ws again makes again: what its tests write where
+// they run. Each is taken away first; what the run makes is taken away
+// after, as it is not the change's.
+func (r *Run) leftByTests(ctx context.Context, ws string, before map[string][32]byte, outside []string, checks [][]string) []string {
+	if len(checks) == 0 {
+		return nil
+	}
+	for _, p := range outside {
+		if _, was := before[p]; was {
+			return nil // an edit of what was there is the agent's
+		}
+	}
+	for _, p := range outside {
+		_ = os.Remove(filepath.Join(ws, filepath.FromSlash(p)))
+	}
+	bounded, cancel := context.WithTimeout(ctx, r.cfg.Bounds.Agent.Filled().SuiteTime.D())
+	defer cancel()
+	for _, cmd := range checks {
+		_, _, _ = runIn(bounded, ws, cmd)
+	}
+	var left []string
+	for _, p := range outside {
+		if _, err := os.Stat(filepath.Join(ws, filepath.FromSlash(p))); err == nil {
+			left = append(left, p)
+			_ = os.Remove(filepath.Join(ws, filepath.FromSlash(p)))
+		}
+	}
+	return left
+}
+
 // sentBack is a decision a later step cannot build on: the change goes back
 // to the area that made it — its specification (1) or its plan (2) — with
 // why, once a run for each.
@@ -109,6 +152,8 @@ type carried struct {
 	res       harness.Result
 	paths     []string
 	tests     []meta.TestRecord // a tests unit's part of the ledger
+	// checks is what its agent's check ran, in order.
+	checks [][]string
 }
 
 // carry hands one unit to its agent in a copy of the estate holding the
@@ -177,7 +222,7 @@ func (r *Run) carry(ctx context.Context, i int, on []onto, prof profile, ok bool
 		}
 		c.res = res
 	} else {
-		res, err := r.byAgent(ctx, i, ws, on, scope, prof, ok, c)
+		res, err := r.byAgent(ctx, i, ws, on, scope, prof, ok, &c)
 		c.res = res
 		if err != nil {
 			return c, err
@@ -215,6 +260,11 @@ func (r *Run) carry(ctx context.Context, i int, on []onto, prof profile, ok bool
 		c.paths = append(c.paths, ch.Path)
 	}
 	if len(outside) > 0 {
+		// Files its check's run makes again are its tests' doing, not its
+		// edits: a test that writes where it runs, to be mended.
+		if left := r.leftByTests(ctx, ws, before, outside, c.checks); len(left) == len(outside) {
+			return c, &testsLeave{unit: u.id, files: left}
+		}
 		return c, fmt.Errorf("%s changed %s, outside its scope; the candidate is refused", u.id, strings.Join(outside, ", "))
 	}
 	// A unit that finds its work done already — a contract whose names are
@@ -314,7 +364,7 @@ func (r *Run) carry(ctx context.Context, i int, on []onto, prof profile, ok bool
 
 // byAgent hands a unit to the executor's agent in ws, handed what its copy
 // of the estate holds, and says what came of it.
-func (r *Run) byAgent(ctx context.Context, i int, ws string, on []onto, scope []string, prof profile, ok bool, c carried) (harness.Result, error) {
+func (r *Run) byAgent(ctx context.Context, i int, ws string, on []onto, scope []string, prof profile, ok bool, c *carried) (harness.Result, error) {
 	u := r.units[i]
 	// What the agent is handed, and what it asks of the estate as it works,
 	// is the copy it works in: the estate with exactly the candidates it is
@@ -371,6 +421,11 @@ func (r *Run) byAgent(ctx context.Context, i int, ws string, on []onto, scope []
 		task.Check = resolve(ws, prof.only(r.criterionTests(i)))
 	case len(prof.build) > 0:
 		task.Check = resolve(ws, prof.build) // an earlier one leaves the estate building
+	}
+	for _, cmd := range [][]string{task.First, task.Check} {
+		if len(cmd) > 0 {
+			c.checks = append(c.checks, cmd)
+		}
 	}
 	if !u.isTests() {
 		provides := u.provides
@@ -573,6 +628,10 @@ func (r *Run) goal(u unit) string {
 	if why := r.againFor(u.id); !u.isTests() && !u.isContract() && why != "" {
 		brief += "\n\n## Why you are asked again\n\nYou found the tests written before you wrong. An arbiter who wrote neither them nor you held them against their criteria, and they stand:\n\n" + why +
 			"\nPass them as they are; they are not yours to change, and saying again that they are wrong ends the unit."
+	}
+	if left := r.leftOf(u.id); len(left) > 0 {
+		brief += "\n\n## Why you are asked again\n\nWhen your check ran your tests, they wrote " + strings.Join(left, ", ") +
+			" into the estate, outside what this unit may change, and left them there. A test makes what it needs under its own temporary folder (in Go, t.TempDir()) and leaves nothing where it runs: write the tests so."
 	}
 	if r.mend != "" && !u.isTests() {
 		who := r.cfg.Person
