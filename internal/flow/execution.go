@@ -348,7 +348,16 @@ func (r *Run) byAgent(ctx context.Context, i int, ws string, on []onto, scope []
 		// Without a runner to vet with, tests written first are judged
 		// afterwards, by failing against the estate as it stands.
 	case i == len(r.units)-1:
-		task.Check = resolve(ws, prof.suite) // the last unit completes the change
+		// The last unit completes the change: it checks the packages the
+		// change touches, where its language has them — the whole suite runs
+		// once, in assurance, and what it finds comes back to be mended —
+		// and the whole suite where not.
+		task.Check = resolve(ws, prof.suite)
+		if prof.packages != nil {
+			if cmd := prof.packages(ws, r.touched()); cmd != nil {
+				task.Check = resolve(ws, cmd)
+			}
+		}
 		task.CheckTime = r.cfg.Bounds.Agent.Filled().SuiteTime.D()
 		// The change's own tests run first: seconds, where the whole suite
 		// takes minutes, and most of what fails fails there.
@@ -866,4 +875,19 @@ func (r *Run) judgesSomething(ctx context.Context, u unit, c carried, ws string,
 	}
 	r.say(4, c.ca, "the tests %s fail against the estate as it stood, as they must", strings.Join(names, ", "))
 	return nil
+}
+
+// touched is every path the change may write: the specification's scope,
+// its new tests, and what any unit was let widen to.
+func (r *Run) touched() []string {
+	out := append(slices.Clone(r.spec.Scope), r.spec.NewTests...)
+	for _, u := range r.units {
+		out = append(out, u.scope...)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, w := range r.widened {
+		out = append(out, w...)
+	}
+	return out
 }

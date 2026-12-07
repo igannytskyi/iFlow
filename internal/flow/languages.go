@@ -33,8 +33,12 @@ type language struct {
 	// suite runs every test; only, the tests named; focus, the tests
 	// matching a pattern under a folder, each said to pass or fail.
 	suite []string
-	only  func(names []string) []string
-	focus func(pattern, path string) []string
+	// packages, where the language divides an estate into packages, runs
+	// the tests of those the paths named lie in, in the estate at dir — a
+	// folder, every package under it; nil where nothing names any.
+	packages func(dir string, paths []string) []string
+	only     func(names []string) []string
+	focus    func(pattern, path string) []string
 	// build builds the whole estate, running nothing; vet builds the tests
 	// of the files named, running none; check checks the files named, in a
 	// moment, running nothing; format writes them in the one form.
@@ -85,7 +89,8 @@ type language struct {
 var languages = []language{
 	{
 		name: "go test", probe: []string{"go", "version"}, marks: []string{"go.mod"}, exts: []string{".go"},
-		suite: []string{"go", "test", "-count=1", "./..."},
+		suite:    []string{"go", "test", "-count=1", "./..."},
+		packages: goPackagesNamed,
 		only: func(n []string) []string {
 			return []string{"go", "test", "-count=1", "-run", "^(" + strings.Join(n, "|") + ")$", "./..."}
 		},
@@ -398,4 +403,50 @@ func nothingRan(out string, names []string) bool {
 		return false
 	}
 	return slices.ContainsFunc(languages, func(l language) bool { return l.noneRan != nil && l.noneRan.MatchString(out) })
+}
+
+// goPackagesNamed is go test of the packages the paths lie in, in the
+// estate at dir: a .go file's folder, and a folder's — a path ending in
+// "/", as a scope names one — every package, where it holds Go; nil where
+// no path is Go's.
+func goPackagesNamed(dir string, paths []string) []string {
+	var pkgs []string
+	for _, p := range paths {
+		folder := strings.HasSuffix(filepath.ToSlash(p), "/")
+		p = filepath.ToSlash(filepath.Clean(p))
+		var pkg string
+		switch {
+		case strings.HasSuffix(p, ".go"):
+			pkg = "./" + filepath.ToSlash(filepath.Dir(p))
+		case folder && holdsGo(filepath.Join(dir, filepath.FromSlash(p))):
+			pkg = "./" + p + "/..."
+		default:
+			continue
+		}
+		pkg = strings.Replace(pkg, "/./", "/", 1)
+		if pkg == "./." {
+			pkg = "."
+		}
+		if !slices.Contains(pkgs, pkg) {
+			pkgs = append(pkgs, pkg)
+		}
+	}
+	if len(pkgs) == 0 {
+		return nil
+	}
+	slices.Sort(pkgs)
+	return append([]string{"go", "test", "-count=1"}, pkgs...)
+}
+
+// holdsGo says whether a .go file lies anywhere under folder.
+func holdsGo(folder string) bool {
+	found := false
+	_ = filepath.WalkDir(folder, func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(p, ".go") {
+			found = true
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	return found
 }

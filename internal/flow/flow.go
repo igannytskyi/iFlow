@@ -499,6 +499,15 @@ func (r *Run) Start(ctx context.Context) error {
 		// A new change starts from the estate as its origin holds it.
 		r.bringUp(ctx, 1)
 	}
+	if err := r.ready(ctx); err != nil {
+		// Nothing is spent on a run that could not be carried: what is
+		// missing is said, and the run is resumed once it is there.
+		area := max(r.from, 1)
+		err = r.fail(area, "what the run is carried with cannot be used — the environment's to mend, not a model's: %v", err)
+		r.halted(area)
+		r.stopped(area, err)
+		return err
+	}
 	areas := []func(context.Context) error{r.intent, r.plan, r.admit, r.execute, r.assure, r.land}
 	for i := 0; i < len(areas); i++ {
 		if i+1 < r.from {
