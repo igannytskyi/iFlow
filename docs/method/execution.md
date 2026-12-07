@@ -75,7 +75,7 @@ What comes of each carrying is one outcome, and the outcome decides what happens
 | holds — the tests pass before any code | the change is closed: nothing to do |
 | contract acts — the tests pass only with the contract | contract and tests carried again, once; it cannot happen where the framework declares the contract |
 | the contract cannot be declared as the plan states it | the plan goes back to its planner, with why, once |
-| tests wrong — a code unit blames a test file | that tests unit and the blaming unit carried again, once; wrong again, the specification goes back to its author with why, once, and the person accepts it again |
+| tests wrong — a code unit blames a test file | its first claim goes to an arbiter who wrote neither, who holds it against the criteria the tests judge: where the tests stand, the code unit is carried again, told so and what they ask of it, and the tests are not touched; where they are wrong, that tests unit is carried again to mend what the arbiter found, and the blaming unit after it, once; wrong again, the specification goes back to its author with why, once, and the person accepts it again |
 | a file beyond the unit — the agent writes a file of the specification's scope its unit was not given | given it, where nothing judges it and no unit carried apart from it writes it; recorded in the execution (`widened`) and shown to the person; refused otherwise, with why |
 | cannot — the unit cannot be done as planned | the plan goes back to its planner, once; where what must change is a file outside the specification's scope, the specification goes back to its author, once |
 | failed | area 4 stops and says why; the change can be resumed |
