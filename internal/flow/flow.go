@@ -495,10 +495,11 @@ func (r *Run) Start(ctx context.Context) error {
 		r.set(6, Done)
 		return nil
 	}
-	if r.from == 0 && r.dir == "" {
-		// A new change starts from the estate as its origin holds it.
-		r.bringUp(ctx, 1)
-	}
+	// A change starts, and is resumed, from the estate as its origin holds
+	// it: what was merged there while a resumed one waited — the fix it
+	// waited for, it may be — is under it as under a new one, and the
+	// landing lays it on what moved as on any change landed meanwhile.
+	r.bringUp(ctx, max(r.from, 1))
 	if err := r.ready(ctx); err != nil {
 		// Nothing is spent on a run that could not be carried: what is
 		// missing is said, and the run is resumed once it is there.
