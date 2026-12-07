@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -177,5 +178,42 @@ func TestTestsThatPassBeforeTheChangeHoldAlready(t *testing.T) {
 	c, _ := artifact.Load(run.View().Dir)
 	if rep := cfg.Gate.Check(context.Background(), c); !rep.Passed() {
 		t.Errorf("it does not pass the gate: %v", rep.Problems())
+	}
+}
+
+// The unit that completes a change checks the packages the change touches,
+// not the whole suite: that runs once, in assurance.
+func TestTheLastUnitChecksThePackagesItTouches(t *testing.T) {
+	t.Parallel()
+	est := estate.NewLocal()
+	var checks []string
+	cfg := Config{Model: stubModel{answer: spec}, Executor: stubExecutor{checks: &checks, files: shoutFiles},
+		Estate: est, Gate: gate.New(est), Person: "a test", One: true}
+	run, _, err := carry(t, cfg)
+	if err != nil {
+		t.Fatalf("the task stopped: %v", err)
+	}
+	if len(checks) != 1 || !strings.HasSuffix(checks[0], "go test -count=1 .") {
+		t.Errorf("the change unit checked %q", checks)
+	}
+	c, _ := artifact.Load(run.View().Dir)
+	if !slices.ContainsFunc(c.Meta.Assurance.Evidence, func(e meta.Evidence) bool { return strings.Contains(e.Producer, "./...") }) {
+		t.Error("the whole suite was not run in assurance")
+	}
+}
+
+func TestGoPackagesAreThoseThePathsLieIn(t *testing.T) {
+	dir := t.TempDir()
+	for _, f := range []string{"internal/ui/deep/a.go", "docs/a.md"} {
+		_ = os.MkdirAll(filepath.Join(dir, filepath.Dir(f)), 0o755)
+		_ = os.WriteFile(filepath.Join(dir, f), nil, 0o644)
+	}
+	got := goPackagesNamed(dir, []string{"greet.go", "internal/ui/", "internal/flow/plan.go", "internal/flow/x_test.go", "README.md", "mise-tasks/deploy", "docs/"})
+	want := []string{"go", "test", "-count=1", ".", "./internal/flow", "./internal/ui/..."}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q", got)
+	}
+	if goPackagesNamed(dir, []string{"README.md", "docs/"}) != nil {
+		t.Error("paths of no package named one")
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/sandbox"
 )
 
@@ -72,4 +73,19 @@ func probe(ctx context.Context, dir string, cmd []string) string {
 		return said
 	}
 	return err.Error()
+}
+
+// ready asks every model and executor the run is carried with whether it
+// can be used — its program installed, its key there, credit left — before
+// anything is spent: what one lacks is the environment's to mend, and says
+// which.
+func (r *Run) ready(ctx context.Context) error {
+	for _, x := range []any{r.cfg.Model, r.cfg.Reviewer, r.cfg.Planner, r.cfg.Executor} {
+		if rd, ok := x.(llm.Readier); ok {
+			if err := rd.Ready(ctx); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

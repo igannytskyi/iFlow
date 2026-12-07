@@ -79,9 +79,10 @@ var humanPlan = strings.Replace(plan, `"criteria":["CR-001-01","CR-001-02"]`, `"
 // stubExecutor writes what each unit's scope asks for: the test first, then
 // the repair; and keeps the pack each unit was handed where asked to.
 type stubExecutor struct {
-	files map[string]string
-	packs *[]string
-	goals *[]string
+	files  map[string]string
+	packs  *[]string
+	goals  *[]string
+	checks *[]string // each unit's check, as it was handed
 	// meanwhile, where set, is written into the estate itself while a code
 	// unit runs: another change landing on the same ground.
 	meanwhile func()
@@ -95,6 +96,9 @@ func (s stubExecutor) Run(_ context.Context, t harness.Task, emit func(harness.E
 	}
 	if s.goals != nil {
 		*s.goals = append(*s.goals, t.Goal)
+	}
+	if s.checks != nil {
+		*s.checks = append(*s.checks, strings.Join(t.Check, " "))
 	}
 	if s.meanwhile != nil && !strings.HasSuffix(t.Scope[0], "_test.go") {
 		s.meanwhile()

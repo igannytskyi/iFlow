@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/igannytskyi/iflow/internal/estate"
+	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/method/meta"
 )
 
@@ -67,5 +69,28 @@ func TestTheEstatesToolIsFoundNotToRunBeforeAModelIsPaid(t *testing.T) {
 	why := r.environment(context.Background(), here)
 	if !strings.Contains(why, "a copy of it, where its agents work") || !strings.Contains(why, "not trusted here") {
 		t.Errorf("a tool that does not run in a copy was said: %q", why)
+	}
+}
+
+// unready is a model that cannot be used: its account has no credit.
+type unready struct{ stubModel }
+
+func (unready) Ready(context.Context) error { return errors.New("no credit left") }
+
+// A run carried with a model that cannot be used stops before anything is
+// spent, saying it is the environment's to mend.
+func TestARunWithAModelThatCannotBeUsedStopsBeforeSpending(t *testing.T) {
+	t.Parallel()
+	repo := estateFixture(t)
+	est := estate.NewLocal()
+	var prompts []string
+	cfg := Config{Model: unready{stubModel{spec, &prompts}}, Executor: stubExecutor{}, Estate: est, Gate: gate.New(est), Person: "a test"}
+	run := New(cfg, repo, "make it possible to shout the greeting", func() {})
+	err := run.Start(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "the environment's to mend") || !strings.Contains(err.Error(), "no credit left") {
+		t.Fatalf("ended %v", err)
+	}
+	if len(prompts) > 0 {
+		t.Errorf("the model was asked %d time(s)", len(prompts))
 	}
 }
