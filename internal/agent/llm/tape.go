@@ -44,6 +44,11 @@ type Take struct {
 	Message *Message `json:"message,omitempty"`
 	Usage   Usage    `json:"usage"`
 	Err     string   `json:"error,omitempty"`
+	// Ran is the command a check ran, as Tape.Ran keys it, where the take
+	// is that run's outcome rather than an answer: Passed, and Answer
+	// what it said.
+	Ran    string `json:"ran,omitempty"`
+	Passed bool   `json:"passed,omitempty"`
 }
 
 // Tape records answers to a file, or replays them from one.
@@ -205,4 +210,45 @@ func (m taped) Chat(ctx context.Context, msgs []Message, tools []Tool) (Message,
 		return Message{}, tk.Usage, err
 	}
 	return *tk.Message, tk.Usage, err
+}
+
+type tapeKey struct{}
+
+// WithTape is ctx carrying t, for the checks run within it to go through.
+func WithTape(ctx context.Context, t *Tape) context.Context {
+	return context.WithValue(ctx, tapeKey{}, t)
+}
+
+// TapeIn is the tape ctx carries, or nil.
+func TapeIn(ctx context.Context) *Tape {
+	t, _ := ctx.Value(tapeKey{}).(*Tape)
+	return t
+}
+
+// Ran is the outcome of a check who runs — its command as cmd says it —
+// recorded as the answers are, and replayed: a run of the estate's own
+// tests may come out otherwise on a loaded machine (a test that measures
+// time), and the agent's next turn, answered from the tape, would not
+// fit it. Replayed, a run the tape holds under the same command is not
+// run again; one it does not — the framework runs another command now —
+// is run.
+func (t *Tape) Ran(ctx context.Context, cmd string, run func() (bool, string)) (bool, string) {
+	who := "ran " + whoOf(ctx)
+	n := t.next(who)
+	if t.replay {
+		t.mu.Lock()
+		tk, ok := t.takes[key(who, n)]
+		t.mu.Unlock()
+		if ok && tk.Ran == cmd {
+			return tk.Passed, tk.Answer
+		}
+		return run()
+	}
+	passed, out := run()
+	if b, err := json.Marshal(Take{Who: who, N: n, Ran: cmd, Passed: passed, Answer: out}); err == nil {
+		t.mu.Lock()
+		_, _ = t.file.Write(append(b, '\n'))
+		t.mu.Unlock()
+	}
+	return passed, out
 }

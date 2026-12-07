@@ -64,3 +64,44 @@ func TestATapeReplaysWhatWasRecorded(t *testing.T) {
 		t.Errorf("a question the tape has no answer for was answered: %v", err)
 	}
 }
+
+// A check's run is recorded on the tape as an answer is, and replayed
+// without running where the command is the same: a test that measures time
+// cannot make a replay go otherwise than the run it was recorded in. One
+// the tape does not hold, or under another command, is run.
+func TestATapeReplaysWhatAChecksRunSaid(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "run.jsonl")
+	rec, err := Record(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := WithTape(Within(context.Background(), "unit WU-1"), rec)
+	if TapeIn(ctx) != rec {
+		t.Fatal("the tape is not carried")
+	}
+	runs := 0
+	run := func(passed bool, said string) func() (bool, string) {
+		return func() (bool, string) { runs++; return passed, said }
+	}
+	TapeIn(ctx).Ran(ctx, "go test ./...", run(false, "FAIL: TestFrame took too long"))
+	TapeIn(ctx).Ran(ctx, "go test ./...", run(true, "ok"))
+	if err := rec.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	play, err := Replay(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx = WithTape(Within(context.Background(), "unit WU-1"), play)
+	runs = 0
+	if ok, said := play.Ran(ctx, "go test ./...", run(true, "ok on a quiet machine")); ok || said != "FAIL: TestFrame took too long" {
+		t.Errorf("the first run replayed as %v %q", ok, said)
+	}
+	if ok, _ := play.Ran(ctx, "go test -run X ./...", run(true, "ran")); !ok || runs != 1 {
+		t.Errorf("a run under another command was not run: %v, %d runs", ok, runs)
+	}
+	if _, said := play.Ran(ctx, "go test ./...", run(true, "ran again")); said != "ran again" || runs != 2 {
+		t.Errorf("a run the tape does not hold was not run: %q", said)
+	}
+}
