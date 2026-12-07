@@ -229,9 +229,10 @@ mise run server:destroy   # the droplet and the record, once its name is typed
 
 - A server's project it shows as one of its own: it keeps a copy of each one's changes (in the user's cache folder), brought to how they stand there once a second, and asks the server for what it does not copy — diffs, agents' traces, what the estate says.
 - Changes to one project are carried side by side, each unit in a copy of its own; one at a time enters the project, as a merge queue lets one at a time onto its branch.
-- Where the project's origin is on GitHub, the server keeps its clone a checkout of it: a new change starts from it brought up to origin (what was merged there taken, what landed here and is not merged yet kept on it).
-- What lands is committed there, then laid alone on origin's branch in a worktree of its own, pushed to a branch of its own, `iflow/<change>`, and opened as a pull request — so each intent's pull request holds that change alone, whichever is merged first.
-- One that cannot stand without an earlier one not merged yet is offered on it, and says so.
+- Where the project's origin is on GitHub, the server keeps its clone a checkout of it: a new change starts from it brought up to origin, taking what was merged there.
+- What lands is committed on a branch of its own, `iflow/<change>`, and the clone is put back on its branch as it was: that branch moves only by a merge, so a change refused or closed is under no run after it.
+- The commit is laid alone on origin's branch in a worktree of its own, pushed, and opened as a pull request — so each intent's pull request holds that change alone, whichever is merged first.
+- One that cannot stand on origin's branch alone is offered on what is under it, and says so.
 - The landing names the pull request. Merging it is the person's.
 
 ### The certificate and the firewall

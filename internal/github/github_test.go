@@ -103,9 +103,11 @@ func fixture(t *testing.T) (c *Client, bare, repo string, asked *[]map[string]st
 	return &Client{Token: "secret", API: api.URL}, bare, repo, asked
 }
 
-// Two intents landed one after the other on one checkout are offered
-// apart: each pull request holds its own change alone, laid on origin's
-// main, and the checkout is left as it was.
+// Two intents landed one after the other on one checkout are each
+// committed on a branch of their own and offered apart: each pull request
+// holds its own change alone, laid on origin's main, and the checkout is
+// put back on main as it was. Main moves only by a merge: the change
+// merged on GitHub is brought into it, the one closed unmerged never is.
 func TestEachLandedChangeIsOfferedApart(t *testing.T) {
 	c, bare, repo, asked := fixture(t)
 	ctx := context.Background()
@@ -115,12 +117,21 @@ func TestEachLandedChangeIsOfferedApart(t *testing.T) {
 	offer := func(file, body, branch string) Offered {
 		t.Helper()
 		write(t, repo, file, body)
-		commit, err := c.Commit(ctx, repo, branch, "why", []string{file})
+		commit, was, err := c.Commit(ctx, repo, branch, "why", "why", []string{file})
 		if err != nil {
 			t.Fatal(err)
 		}
-		o, err := c.Offer(ctx, Change{Repo: repo, Commit: commit, Branch: branch, Title: branch, Body: "why"})
+		if was != "main" {
+			t.Fatalf("the checkout was on %q, not main", was)
+		}
+		if on := git(t, repo, "symbolic-ref", "--short", "HEAD"); on != branch {
+			t.Fatalf("committed on %q, not the change's own %s", on, branch)
+		}
+		o, err := c.Offer(ctx, Change{Repo: repo, Commit: commit, Branch: branch, Base: was, Title: branch, Body: "why"})
 		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Switch(ctx, repo, was); err != nil {
 			t.Fatal(err)
 		}
 		return o
@@ -139,14 +150,6 @@ func TestEachLandedChangeIsOfferedApart(t *testing.T) {
 	if b := git(t, bare, "show", "iflow/b:b.txt"); b != "two" {
 		t.Errorf("b's pull request lacks its own change: b.txt is %q", b)
 	}
-	// A change on a's own lines cannot be laid on origin's main without a:
-	// it is offered on a, and says so.
-	if o := offer("a.txt", "three\n", "iflow/c"); !o.Stacked {
-		t.Errorf("c, which needs a, was offered alone: %+v", o)
-	}
-	if !strings.Contains((*asked)[2]["body"], "not merged yet") {
-		t.Errorf("c's pull request does not say what it stands on: %q", (*asked)[2]["body"])
-	}
 	for _, a := range *asked {
 		if a["base"] != "main" {
 			t.Errorf("a pull request into %q", a["base"])
@@ -158,6 +161,9 @@ func TestEachLandedChangeIsOfferedApart(t *testing.T) {
 	if main := git(t, bare, "log", "--format=%s", "main"); main != "first" {
 		t.Errorf("origin's main moved: %q", main)
 	}
+	if main := git(t, repo, "log", "--format=%s", "main"); main != "first" {
+		t.Errorf("the checkout's main moved before any merge: %q", main)
+	}
 	if st := git(t, repo, "status", "--porcelain"); st != "?? stray.txt" {
 		t.Errorf("the checkout was left with %q", st)
 	}
@@ -165,9 +171,9 @@ func TestEachLandedChangeIsOfferedApart(t *testing.T) {
 		t.Errorf("a worktree was left behind:\n%s", wt)
 	}
 
-	// a is merged on GitHub, and someone else's change after it: brought
-	// up to origin, the checkout drops its own commit of a, takes theirs,
-	// and keeps b and c on them.
+	// a is merged on GitHub, and someone else's change after it; b's pull
+	// request is closed. Brought up to origin, the checkout takes a and
+	// theirs, and holds nothing of b.
 	git(t, bare, "update-ref", "refs/heads/main", "refs/heads/iflow/a")
 	other := t.TempDir()
 	git(t, other, "clone", "--quiet", bare, ".")
@@ -179,8 +185,23 @@ func TestEachLandedChangeIsOfferedApart(t *testing.T) {
 	if err != nil || !moved {
 		t.Fatalf("brought up to origin: moved %v, %v", moved, err)
 	}
-	if log := git(t, repo, "log", "--format=%s", "origin/main..HEAD"); log != "iflow/c\niflow/b" {
-		t.Errorf("left on top of origin: %q", log)
+	if head, origin := git(t, repo, "rev-parse", "HEAD"), git(t, repo, "rev-parse", "origin/main"); head != origin {
+		t.Errorf("the checkout is not origin's main: %s, %s", head, origin)
+	}
+	if b := git(t, repo, "show", "HEAD:b.txt"); b != "one" {
+		t.Errorf("the closed change is under the checkout: b.txt is %q", b)
+	}
+
+	// A commit made on the checkout's main that origin does not hold — as
+	// a landing made before landings had branches of their own — is under
+	// a change on its own lines: that change is offered on it, and says so.
+	write(t, repo, "a.txt", "local\n")
+	git(t, repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-am", "local")
+	if o := offer("a.txt", "three\n", "iflow/c"); !o.Stacked {
+		t.Errorf("c, which needs the local commit, was offered alone: %+v", o)
+	}
+	if !strings.Contains((*asked)[len(*asked)-1]["body"], "not merged yet") {
+		t.Errorf("c's pull request does not say what it stands on: %q", (*asked)[len(*asked)-1]["body"])
 	}
 
 	write(t, repo, "b.txt", "uncommitted\n")
@@ -235,9 +256,9 @@ func TestAnEmptyOriginTakesTheFirstLandingAsItsBranch(t *testing.T) {
 		t.Fatalf("an empty origin: moved %v, %v", moved, err)
 	}
 	write(t, repo, "a.txt", "one\n")
-	commit, err := c.Commit(ctx, repo, "first", "why", []string{"a.txt"})
-	if err != nil {
-		t.Fatal(err)
+	commit, was, err := c.Commit(ctx, repo, "iflow/a", "first", "why", []string{"a.txt"})
+	if err != nil || was != "" {
+		t.Fatalf("committed on a repository with no commit yet: was on %q, %v", was, err)
 	}
 	o, err := c.Offer(ctx, Change{Repo: repo, Commit: commit, Branch: "iflow/a", Title: "first", Body: "why"})
 	if err != nil {

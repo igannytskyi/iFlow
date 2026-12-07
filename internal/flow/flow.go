@@ -487,7 +487,7 @@ func (r *Run) Start(ctx context.Context) error {
 			r.set(n, Done)
 		}
 		r.set(6, Working)
-		if err := r.offer(ctx, *r.reoffer, r.reoffer.Commit); err != nil {
+		if err := r.offer(ctx, *r.reoffer, r.reoffer.Commit, ""); err != nil {
 			r.halted(6)
 			r.stopped(6, err)
 			return err

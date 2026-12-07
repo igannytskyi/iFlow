@@ -12,8 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/igannytskyi/iflow/internal/estate"
 	"github.com/igannytskyi/iflow/internal/github"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
+	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/method/meta"
 )
 
@@ -31,7 +33,7 @@ func TestALandingNotCommittedSaysWhy(t *testing.T) {
 	if !r.published(context.Background()) {
 		t.Fatal("an estate whose origin is on GitHub is not published")
 	}
-	if c := r.commit(context.Background(), meta.Landing{Schema: meta.SchemaVersion, Name: "greet"}, []string{"a.txt"}); c != "" {
+	if c, _ := r.commit(context.Background(), meta.Landing{Schema: meta.SchemaVersion, Name: "greet"}, []string{"a.txt"}); c != "" {
 		t.Fatalf("committed %s without GitHub saying whose the token is", c)
 	}
 	cs, err := artifact.ReadRecord(dir)
@@ -160,5 +162,85 @@ func TestALandingNotOfferedIsOfferedWhenResumed(t *testing.T) {
 	}
 	if _, err := Resume(cfg, repo, dir, func() {}); err == nil {
 		t.Error("a change offered already is resumed again")
+	}
+}
+
+// A change carried on an estate whose origin is on GitHub is committed on
+// its own branch and offered from there: the estate is put back on main as
+// it was, and main moves only when the change is merged, so a change closed
+// unmerged is under no run after it.
+func TestALandingLeavesTheEstatesBranchAsItWas(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	repo, bare := estateFixture(t), t.TempDir()
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git(bare, "init", "--quiet", "--bare", "--initial-branch=main")
+	git(repo, "init", "--quiet", "--initial-branch=main")
+	const origin = "https://github.com/acme/tool.git"
+	git(repo, "remote", "add", "origin", origin)
+	git(repo, "config", "url."+bare+".insteadOf", origin)
+	git(repo, "add", ".")
+	git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "first")
+	git(repo, "push", "--quiet", "origin", "main")
+	first := git(repo, "rev-parse", "HEAD")
+
+	var pulls []string
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /user":
+			w.Write([]byte(`{"id": 7, "login": "ada"}`))
+		case "POST /repos/acme/tool/pulls":
+			pulls = append(pulls, r.URL.Path)
+			w.WriteHeader(http.StatusCreated)
+			w.Write([]byte(`{"html_url": "https://github.com/acme/tool/pull/1"}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer api.Close()
+
+	est := estate.NewLocal()
+	var prompts []string
+	cfg := Config{Model: stubModel{spec, &prompts}, Executor: stubExecutor{files: shoutFiles},
+		Estate: est, Gate: gate.New(est), Person: "a test", One: true,
+		GitHub: &github.Client{Token: "t", API: api.URL}}
+	var run *Run
+	run = New(cfg, repo, "make it possible to shout the greeting", func() {
+		if v := run.View(); v.Question != "" {
+			go run.Accept()
+		}
+	})
+	if err := run.Start(context.Background()); err != nil {
+		for _, s := range run.View().Steps {
+			t.Logf("%d %s", s.Area, s.Text)
+		}
+		t.Fatalf("the task stopped: %v", err)
+	}
+	branch := "iflow/" + run.slug
+	if on := git(repo, "symbolic-ref", "--short", "HEAD"); on != "main" {
+		t.Errorf("the estate was left on %s", on)
+	}
+	if main := git(repo, "rev-parse", "main"); main != first {
+		t.Errorf("the estate's main moved to %s before any merge", main)
+	}
+	if b, err := os.ReadFile(filepath.Join(repo, "greet.go")); err != nil || strings.Contains(string(b), "Shout") {
+		t.Errorf("the estate holds the change unmerged: %q (%v)", b, err)
+	}
+	if got := git(bare, "show", branch+":greet.go"); !strings.Contains(got, "Shout") {
+		t.Errorf("the change's branch lacks it: %q", got)
+	}
+	if len(pulls) != 1 {
+		t.Errorf("pull requests asked for: %v", pulls)
+	}
+	var doc meta.Landing
+	if ok, err := artifact.LoadJSON(run.View().Dir, artifact.Landing, &doc); !ok || err != nil || doc.Commit != git(repo, "rev-parse", branch) {
+		t.Errorf("the landing says %+v (%v), not the branch's commit", doc, err)
 	}
 }
