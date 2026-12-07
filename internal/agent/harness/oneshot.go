@@ -434,6 +434,23 @@ func allowed(p string, scope []string) bool {
 
 // check runs cmd in dir, for within at most.
 func check(ctx context.Context, within time.Duration, dir string, cmd []string) (bool, string) {
+	if t := llm.TapeIn(ctx); t != nil {
+		// Recorded and replayed as the answers are: the same in a replay
+		// whatever the machine's load.
+		return t.Ran(ctx, said(dir, cmd), func() (bool, string) { return runCheck(ctx, within, dir, cmd) })
+	}
+	return runCheck(ctx, within, dir, cmd)
+}
+
+// said is cmd as a tape keys it: its program by name and the workspace
+// it ran in left out, which are another machine's or another run's.
+func said(dir string, cmd []string) string {
+	parts := append([]string{filepath.Base(cmd[0])}, cmd[1:]...)
+	return strings.ReplaceAll(strings.Join(parts, " "), dir, "<workspace>")
+}
+
+// runCheck runs cmd in dir, for within at most.
+func runCheck(ctx context.Context, within time.Duration, dir string, cmd []string) (bool, string) {
 	// Its share of the machine first: its bound is its own run's, not the
 	// wait behind other runs' suites.
 	release, err := machine.Hold(ctx)

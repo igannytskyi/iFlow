@@ -99,10 +99,14 @@ type Config struct {
 	FullSpec bool
 	// GitHub, where given and the estate's origin is on GitHub, keeps the
 	// estate a checkout of its origin: a new change starts from it brought
-	// up to origin, a landing is entered on it so brought up and committed,
-	// and what entered is offered for review as a pull request of its own,
-	// laid alone on origin's branch. Nil leaves the estate as it is.
+	// up to origin, a landing is entered on it so brought up and committed
+	// on the change's own branch, and what entered is offered for review as
+	// a pull request of its own, laid alone on origin's branch; the estate's
+	// branch moves only by the merge. Nil leaves the estate as it is.
 	GitHub *github.Client
+	// Tape, where the run's answers are recorded or replayed, takes the
+	// outcomes of the checks its agents run too.
+	Tape *llm.Tape
 }
 
 func (c Config) reviewer() llm.Model { return orModel(c.Reviewer, c.Model) }
@@ -468,6 +472,9 @@ func (r *Run) ask(ctx context.Context, area int, question string) (decision, err
 func (r *Run) Start(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	if r.cfg.Tape != nil {
+		ctx = llm.WithTape(ctx, r.cfg.Tape)
+	}
 	r.mu.Lock()
 	r.stopRun = cancel
 	r.mu.Unlock()

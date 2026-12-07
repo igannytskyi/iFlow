@@ -121,7 +121,7 @@ func taped(cfg flow.Config, t *llm.Tape) (flow.Config, error) {
 	if err != nil {
 		return cfg, err
 	}
-	cfg.Executor = ex
+	cfg.Executor, cfg.Tape = ex, t
 	return cfg, nil
 }
 
