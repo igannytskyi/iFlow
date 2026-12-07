@@ -46,6 +46,7 @@ iflow service status                    # the service: which build, since when, 
 - The first screen opened starts the service; a screen of a later build replaces it, stopping its runs where they can be carried on and carrying them on in the new one — so a new build never needs the service killed by hand.
 - A service carrying the bench's runs, which are not carried on, is left as it is until they end; a build is its code, so the copy signed into the app bundle is the same build as `bin/iflow`.
 - `iflow service status`, `iflow service start`, `iflow service stop`, `iflow service restart`, and `iflow service log` do the same by hand.
+- A service systemd keeps (`IFLOW_KEEPER=systemd`, as on a server) is never started, ended or replaced by a screen: one that finds it not listening, as while a deploy restarts it, waits for it (`tuning.service.kept`, 3 minutes) and reconnects.
 - The workbench shows each area as the task passes through it, every object it hands on, what the gate said at each boundary, what the agent did step by step, and what each step cost — model, tokens and money.
 
 ### One run of a task

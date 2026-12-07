@@ -12,6 +12,9 @@ Group=iflow
 WorkingDirectory=/home/iflow
 Environment=IFLOW_LISTEN=127.0.0.1:7433
 Environment=IFLOW_TOKEN_FILE=/etc/iflow/token
+# Kept by systemd: a screen on the server waits for it across a restart,
+# and never starts one of its own beside it.
+Environment=IFLOW_KEEPER=systemd
 # The providers' keys and GitHub's token, written by mise run server:setup
 # from the Mac's keychain: root's, readable by iflow alone.
 EnvironmentFile=/etc/iflow/keys.env

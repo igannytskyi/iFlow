@@ -2,10 +2,13 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/igannytskyi/iflow/internal/service/protocol"
@@ -20,7 +23,10 @@ import (
 //
 // A remote service (a ws:// or wss:// address) is spoken to as it is: a
 // screen neither starts one there nor replaces it — the server is deployed
-// to — and one speaking another version of the protocol is refused.
+// to — and one speaking another version of the protocol is refused. So is
+// one another keeps on this machine (systemd, see Keeper): where it does
+// not listen, as while a deploy restarts it, it is waited for, never
+// started beside it.
 func Connect(ctx context.Context, b tuning.Service, socket, client string, changed func(run string)) (*Client, error) {
 	if protocol.Remote(socket) {
 		c, err := Dial(ctx, socket, client, changed)
@@ -34,6 +40,9 @@ func Connect(ctx context.Context, b tuning.Service, socket, client string, chang
 		}
 		return c, nil
 	}
+	if keeper := Keeper(socket); keeper != "" {
+		return await(ctx, b.Filled().Kept.D(), socket, client, changed, keeper)
+	}
 	if c, err := Dial(ctx, socket, client, changed); err == nil {
 		if speaksTo(c.Server()) {
 			return c, nil
@@ -46,21 +55,39 @@ func Connect(ctx context.Context, b tuning.Service, socket, client string, chang
 }
 
 // Start starts a service at socket, apart from the screen, and connects to
-// it as client, waiting for it as long as b says.
+// it as client, waiting for it as long as b says. A service another keeps
+// is not started here: its keeper starts it.
 func Start(ctx context.Context, b tuning.Service, socket, client string, changed func(run string)) (*Client, error) {
+	if keeper := Keeper(socket); keeper != "" {
+		return nil, keptError(socket, keeper)
+	}
 	if err := spawn(socket); err != nil {
 		return nil, err
 	}
-	// The service comes up in a few milliseconds: it is looked for at once
+	c, err := await(ctx, b.Filled().Start.D(), socket, client, changed, "")
+	if err != nil {
+		return nil, fmt.Errorf("the service did not come up at %s: %w", socket, err)
+	}
+	return c, nil
+}
+
+// await connects to the service at socket as client once it listens,
+// waiting for it at most within; a service keeper keeps is said to be
+// waited for, where it does not come.
+func await(ctx context.Context, within time.Duration, socket, client string, changed func(run string), keeper string) (*Client, error) {
+	// A service comes up in a few milliseconds: it is looked for at once
 	// and then less and less often, not once every tenth of a second.
-	deadline, wait := time.Now().Add(b.Filled().Start.D()), 2*time.Millisecond
+	deadline, wait := time.Now().Add(within), 2*time.Millisecond
 	for {
 		c, err := Dial(ctx, socket, client, changed)
 		if err == nil {
 			return c, nil
 		}
 		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("the service did not come up at %s: %w", socket, err)
+			if keeper != "" {
+				return nil, fmt.Errorf("%w, and did not listen within %s: %v", keptError(socket, keeper), within, err)
+			}
+			return nil, err
 		}
 		select {
 		case <-ctx.Done():
@@ -71,9 +98,53 @@ func Start(ctx context.Context, b tuning.Service, socket, client string, changed
 	}
 }
 
+// keeperFile is where a service another keeps says so, beside its socket.
+// It stays when the service stops — that is when it is read — and a
+// service run by no keeper takes it away.
+func keeperFile(socket string) string { return filepath.Join(filepath.Dir(socket), "keeper") }
+
+// KeeperEnv names what keeps the service a process runs, where something
+// does: systemd's unit sets it.
+const KeeperEnv = "IFLOW_KEEPER"
+
+// Keeper is what keeps the service at socket, as the last one to listen
+// there said: "" where it was started by a screen or by hand, which a
+// screen may start and replace.
+func Keeper(socket string) string {
+	b, err := os.ReadFile(keeperFile(socket))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
+// Keep says that keeper keeps the service at socket; "" says nothing does.
+func Keep(socket, keeper string) error {
+	if keeper == "" {
+		if err := os.Remove(keeperFile(socket)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	return os.WriteFile(keeperFile(socket), []byte(keeper+"\n"), 0o600)
+}
+
+// ErrKept is a service another keeps, which a screen neither starts,
+// ends nor replaces.
+var ErrKept = errors.New("the service is kept by another")
+
+func keptError(socket, keeper string) error {
+	return fmt.Errorf("%w: %s keeps the service at %s, and a screen neither starts one beside it nor ends it (%s); a service run by hand with %s unset no longer is", ErrKept, keeper, socket, keeperFile(socket), KeeperEnv)
+}
+
 // Replace asks the service c speaks to to end, keeping its runs, and waits
-// until it no longer listens at socket, as long as b says.
+// until it no longer listens at socket, as long as b says. A service
+// another keeps is not ended here: its keeper ends it.
 func Replace(ctx context.Context, b tuning.Service, c *Client, socket string) error {
+	if keeper := Keeper(socket); keeper != "" {
+		_ = c.Close()
+		return keptError(socket, keeper)
+	}
 	b = b.Filled()
 	_, err := c.Shutdown(ctx, true)
 	_ = c.Close()

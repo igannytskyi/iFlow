@@ -269,15 +269,17 @@ func (s Screen) Filled() Screen {
 type Service struct {
 	// Start is how long a service just started is waited for to listen;
 	// End, how long one asked to end is waited for to keep its runs and
-	// go.
+	// go; Kept, how long one another keeps (systemd) is waited for to
+	// listen again, as across a deploy.
 	Start Duration `json:"start,omitzero"`
 	End   Duration `json:"end,omitzero"`
+	Kept  Duration `json:"kept,omitzero"`
 }
 
 // Filled is s with every zero field its default.
 func (s Service) Filled() Service {
 	d := Default().Service
-	return Service{Start: or(s.Start, d.Start), End: or(s.End, d.End)}
+	return Service{Start: or(s.Start, d.Start), End: or(s.End, d.End), Kept: or(s.Kept, d.Kept)}
 }
 
 // Default is every bound as it is where the person set none, and why each
@@ -324,7 +326,9 @@ func Default() Set {
 		},
 		Screen: Screen{Notice: Duration(5 * time.Second), Looked: Duration(time.Second), Relist: Duration(3 * time.Second),
 			Redial: Duration(time.Second), Refresh: Duration(5 * time.Second)},
-		Service: Service{Start: Duration(5 * time.Second), End: Duration(90 * time.Second)},
+		// A deploy builds first and restarts the service last: systemd
+		// stops it within its own 90 seconds and starts the next at once.
+		Service: Service{Start: Duration(5 * time.Second), End: Duration(90 * time.Second), Kept: Duration(3 * time.Minute)},
 	}
 }
 
