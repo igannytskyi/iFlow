@@ -19,8 +19,9 @@ type talk struct {
 	mu       sync.Mutex
 	threads  map[string]*chat.Thread
 	watchers map[string]map[*protocol.Conn]bool
-	// explaining is the tasks whose stop is being explained now, by folder.
-	explaining map[string]bool
+	// explaining is the tasks whose stop is being explained now, by folder;
+	// briefing, those whose question is being summed up now.
+	explaining, briefing map[string]bool
 	// bounds is what a conversation is held to now: the person's tuning.
 	bounds func() tuning.Set
 }
@@ -210,4 +211,45 @@ func (s *Service) carries(dir string) bool {
 		}
 	}
 	return false
+}
+
+// brief has the model say, in the conversation of the task run carries,
+// what the person is to confirm, once for each question the task waits on:
+// the question alone does not say what to look at.
+func (s *Service) brief(run Run) {
+	v := run.View()
+	if v.Question == "" || v.Dir == "" || s.model == nil {
+		return
+	}
+	rec, _ := artifact.ReadRecord(v.Dir)
+	q := chat.Question{Key: fmt.Sprintf("%d %s", len(rec), v.Question), Text: v.Question}
+	r := protocol.ChatRef{Project: v.Repo, Dir: v.Dir}
+	th := s.talk.thread(r)
+	if th.Briefed(q.Key) {
+		return
+	}
+	s.talk.mu.Lock()
+	if s.talk.briefing == nil {
+		s.talk.briefing = map[string]bool{}
+	}
+	if s.talk.briefing[v.Dir] {
+		s.talk.mu.Unlock()
+		return
+	}
+	s.talk.briefing[v.Dir] = true
+	s.talk.mu.Unlock()
+	defer func() {
+		s.talk.mu.Lock()
+		delete(s.talk.briefing, v.Dir)
+		s.talk.mu.Unlock()
+	}()
+	m := s.model()
+	if m == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, s.talk.bounds().Filled().Chat.Explain.D())
+	defer cancel()
+	if th.Brief(ctx, m, q) == nil {
+		s.talk.told(r)
+	}
 }
