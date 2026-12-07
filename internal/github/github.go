@@ -1,7 +1,7 @@
 // Package github reaches the repositories a service's projects are kept
 // in on GitHub, with a person's token: a private one cloned, a checkout
-// brought up to its origin, and a landed change committed, laid alone on
-// origin's branch in a worktree of its own, pushed to a branch of its own
+// brought up to its origin, and a landed change committed on a branch of
+// its own, laid alone on origin's branch in a worktree of its own, pushed
 // and offered as a pull request.
 package github
 
@@ -119,23 +119,48 @@ func (c *Client) Sync(ctx context.Context, repo string) (moved bool, err error) 
 	return now != was, nil
 }
 
-// Commit commits files, relative to repo, on the branch it is on, as the
-// account the token is GitHub's for, and answers with the commit.
-func (c *Client) Commit(ctx context.Context, repo, title, body string, files []string) (string, error) {
+// Commit commits files, relative to repo, as the account the token is
+// GitHub's for, on branch: the change's own, started where the repository
+// is, so that the branch the repository was on moves only when the change
+// is merged into it. A change refused or closed leaves that branch as it
+// was. The repository is left on branch, holding the change, and Commit
+// answers with the commit and the branch it was on, which Switch puts it
+// back on. A repository with no commit yet has no ground to start a branch
+// from: the files are committed on the branch it is on, which the first
+// landing becomes, and the branch it was on is "".
+func (c *Client) Commit(ctx context.Context, repo, branch, title, body string, files []string) (commit, was string, err error) {
 	if len(files) == 0 {
-		return "", errors.New("there is no file to commit")
+		return "", "", errors.New("there is no file to commit")
 	}
 	me, err := c.user(ctx)
 	if err != nil {
-		return "", err
+		return "", "", err
+	}
+	if _, err := c.output(ctx, repo, "rev-parse", "--verify", "--quiet", "HEAD"); err == nil {
+		if was, err = c.branch(ctx, repo); err != nil {
+			return "", "", err
+		}
+		// Carried again, the change's branch is started anew.
+		if _, err := c.output(ctx, repo, "switch", "--quiet", "--force-create", branch); err != nil {
+			return "", "", fmt.Errorf("the change's branch %s could not be started: %w", branch, err)
+		}
 	}
 	if _, err := c.output(ctx, repo, append([]string{"add", "--"}, files...)...); err != nil {
-		return "", err
+		return "", was, err
 	}
 	if _, err := c.output(ctx, repo, me.as(append([]string{"commit", "--quiet", "--no-verify", "-m", title, "-m", body, "--"}, files...)...)...); err != nil {
-		return "", fmt.Errorf("it could not be committed: %w", err)
+		return "", was, fmt.Errorf("it could not be committed: %w", err)
 	}
-	return c.output(ctx, repo, "rev-parse", "HEAD")
+	commit, err = c.output(ctx, repo, "rev-parse", "HEAD")
+	return commit, was, err
+}
+
+// Switch puts the repository in repo on branch, as Commit found it.
+func (c *Client) Switch(ctx context.Context, repo, branch string) error {
+	if _, err := c.output(ctx, repo, "switch", "--quiet", branch); err != nil {
+		return fmt.Errorf("it could not be put back on %s: %w", branch, err)
+	}
+	return nil
 }
 
 // Change is a commit to offer for review, and what its pull request says.
@@ -143,7 +168,10 @@ type Change struct {
 	// Repo is the repository's folder; Commit the commit in it.
 	Repo, Commit string
 	// Branch is the change's own, which the pull request is of.
-	Branch      string
+	Branch string
+	// Base is the branch the pull request is into: the one the repository
+	// is on, where "".
+	Base        string
 	Title, Body string
 }
 
@@ -178,9 +206,11 @@ func (c *Client) Offer(ctx context.Context, ch Change) (Offered, error) {
 	if !ok {
 		return Offered{}, fmt.Errorf("its origin %s is not on GitHub", origin)
 	}
-	base, err := c.branch(ctx, ch.Repo)
-	if err != nil {
-		return Offered{}, err
+	base := ch.Base
+	if base == "" {
+		if base, err = c.branch(ctx, ch.Repo); err != nil {
+			return Offered{}, err
+		}
 	}
 	me, err := c.user(ctx)
 	if err != nil {

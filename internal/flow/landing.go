@@ -95,13 +95,18 @@ func (r *Run) land(ctx context.Context) error {
 			StillValid: "yes", EnteredAt: today(), Invalidated: "nothing the evidence relies on"})
 		r.say(6, u.id, "%s entered", u.id)
 	}
-	// What entered is committed at once, whatever the checks below find:
-	// it is in the estate either way, and a checkout left holding it
-	// uncommitted could not be brought up to its origin again.
-	var commit string
+	// What entered is committed at once, whatever the checks below find,
+	// on the change's own branch: the checks run on it there, and the
+	// estate is put back on its branch once the landing is done. That
+	// branch moves only when the change is merged into it, so a change
+	// refused or closed leaves it as it was, under every run after it.
+	var commit, was string
 	if published {
-		commit = r.commit(ctx, doc, entered)
+		commit, was = r.commit(ctx, doc, entered)
 		doc.Commit = commit
+		if was != "" {
+			defer r.putBack(ctx, was)
+		}
 	}
 	if err := artifact.Save(r.dir, artifact.Landing, doc); err != nil {
 		return r.fail(6, "the landing could not be written: %v", err)
@@ -149,7 +154,7 @@ func (r *Run) land(ctx context.Context) error {
 		return r.fail(6, "the landing does not pass the gate")
 	}
 	if commit != "" {
-		_ = r.offer(ctx, doc, commit) // said and recorded; the landing stands
+		_ = r.offer(ctx, doc, commit, was) // said and recorded; the landing stands
 	}
 	r.set(6, Done)
 	return nil
@@ -172,31 +177,47 @@ func (r *Run) described(doc meta.Landing) (title, body string) {
 	return title, body
 }
 
-// commit commits what the landing entered on the branch the estate is on,
-// and answers with the commit; "" where it could not be, which is said and
-// recorded.
-func (r *Run) commit(ctx context.Context, doc meta.Landing, entered []string) string {
+// commit commits what the landing entered on the change's own branch,
+// started where the estate is, and leaves the estate on it; it answers
+// with the commit and the branch the estate was on. The commit is "" where
+// it could not be made, which is said and recorded.
+func (r *Run) commit(ctx context.Context, doc meta.Landing, entered []string) (commit, was string) {
 	slices.Sort(entered)
 	entered = slices.Compact(entered)
 	title, body := r.described(doc)
-	c, err := r.cfg.GitHub.Commit(ctx, r.repo, title, body, entered)
+	c, was, err := r.cfg.GitHub.Commit(ctx, r.repo, r.branch(), title, body, entered)
 	if err != nil {
 		r.say(6, r.id("SPEC"), "what entered could not be committed: %v", err)
 		_ = r.record("landing", r.id("SPEC"), "not committed: "+err.Error())
-		return ""
+		return "", was
 	}
-	return c
+	return c, was
 }
+
+// putBack puts the estate back on the branch it was on before the landing
+// committed on the change's own; where it cannot be, that is said, as the
+// next change would otherwise start on this one.
+func (r *Run) putBack(ctx context.Context, was string) {
+	if err := r.cfg.GitHub.Switch(context.WithoutCancel(ctx), r.repo, was); err != nil {
+		r.say(6, r.id("SPEC"), "the estate is left on %s: %v", r.branch(), err)
+		_ = r.record("landing", r.id("SPEC"), "the estate is left on "+r.branch()+": "+err.Error())
+	}
+}
+
+// branch is the change's own branch, which its landing is committed on and
+// its pull request is of.
+func (r *Run) branch() string { return "iflow/" + r.slug }
 
 // offer offers the landing's commit for review as a pull request of its
 // own, and writes the pull request's address into the landing. What entered
 // stays entered whether or not it can be offered: a failure here is said
 // and recorded, and the landing stands; the error says it for a run that
-// does nothing but offer it again.
-func (r *Run) offer(ctx context.Context, doc meta.Landing, commit string) error {
+// does nothing but offer it again. The pull request is into base: the
+// branch the estate is on, where "".
+func (r *Run) offer(ctx context.Context, doc meta.Landing, commit, base string) error {
 	title, body := r.described(doc)
 	began := time.Now()
-	o, err := r.cfg.GitHub.Offer(ctx, github.Change{Repo: r.repo, Commit: commit, Branch: "iflow/" + r.slug, Title: title, Body: body})
+	o, err := r.cfg.GitHub.Offer(ctx, github.Change{Repo: r.repo, Commit: commit, Branch: r.branch(), Base: base, Title: title, Body: body})
 	r.cost(artifact.Cost{Area: 6, What: "what entered, offered as a pull request", Actor: "git"}, llm.Usage{}, time.Since(began))
 	if err != nil {
 		r.say(6, r.id("SPEC"), "what entered could not be offered as a pull request: %v", err)
