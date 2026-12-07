@@ -232,7 +232,7 @@ func TestATaskThatStoppedSaysWhyInItsConversation(t *testing.T) {
 	if err := service.Explain(context.Background(), chatting{&sent}, stop); err != nil {
 		t.Fatal(err)
 	}
-	if last := sent[len(sent)-1].Content; !strings.Contains(last, "the landing's tests failed") || !strings.Contains(last, "theirs to decide") {
+	if last := sent[len(sent)-1].Content; !strings.Contains(last, "the landing's tests failed") || !strings.Contains(last, "two short sentences at most") {
 		t.Errorf("the model was not handed why the task stopped:\n%s", last)
 	}
 	got := service.Messages()
