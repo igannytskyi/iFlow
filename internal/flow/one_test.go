@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/estate"
@@ -193,7 +194,7 @@ func TestTheLastUnitChecksThePackagesItTouches(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the task stopped: %v", err)
 	}
-	if len(checks) != 1 || !strings.HasSuffix(checks[0], "go test -count=1 .") {
+	if len(checks) != 1 || !strings.HasSuffix(checks[0], "go test -timeout=20m0s -count=1 .") {
 		t.Errorf("the change unit checked %q", checks)
 	}
 	c, _ := artifact.Load(run.View().Dir)
@@ -215,5 +216,21 @@ func TestGoPackagesAreThoseThePathsLieIn(t *testing.T) {
 	}
 	if goPackagesNamed(dir, []string{"README.md", "docs/"}) != nil {
 		t.Error("paths of no package named one")
+	}
+}
+
+// A go test run is told the framework's bound, not stopped at go test's
+// own ten minutes; one told already, and any other command, is left as it
+// is.
+func TestGoTestIsToldTheFrameworksBound(t *testing.T) {
+	for _, c := range []struct{ in, want []string }{
+		{[]string{"go", "test", "-count=1", "./..."}, []string{"go", "test", "-timeout=20m0s", "-count=1", "./..."}},
+		{[]string{"go", "test", "-timeout=1m", "./..."}, []string{"go", "test", "-timeout=1m", "./..."}},
+		{[]string{"go", "build", "./..."}, []string{"go", "build", "./..."}},
+		{[]string{"test.sh"}, []string{"test.sh"}},
+	} {
+		if got := languages[0].bounded(c.in, 20*time.Minute); !slices.Equal(got, c.want) {
+			t.Errorf("%q bounded is %q, want %q", c.in, got, c.want)
+		}
 	}
 }

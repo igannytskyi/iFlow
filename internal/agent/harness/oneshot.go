@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/igannytskyi/iflow/internal/agent/llm"
+	"github.com/igannytskyi/iflow/internal/machine"
 	"github.com/igannytskyi/iflow/internal/sandbox"
 	"github.com/igannytskyi/iflow/internal/tuning"
 )
@@ -433,6 +434,13 @@ func allowed(p string, scope []string) bool {
 
 // check runs cmd in dir, for within at most.
 func check(ctx context.Context, within time.Duration, dir string, cmd []string) (bool, string) {
+	// Its share of the machine first: its bound is its own run's, not the
+	// wait behind other runs' suites.
+	release, err := machine.Hold(ctx)
+	if err != nil {
+		return false, err.Error()
+	}
+	defer release()
 	bounded, cancel := context.WithTimeout(ctx, within)
 	defer cancel()
 	c := exec.CommandContext(bounded, cmd[0], cmd[1:]...)

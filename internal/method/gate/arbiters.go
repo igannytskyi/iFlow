@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/igannytskyi/iflow/internal/machine"
 	"github.com/igannytskyi/iflow/internal/method/ledger"
 	"github.com/igannytskyi/iflow/internal/method/meta"
 	"github.com/igannytskyi/iflow/internal/sandbox"
@@ -57,11 +58,16 @@ func Arbiters(ctx context.Context, home string) (ArbiterRun, error) {
 		_ = os.WriteFile(marker, []byte(key), 0o644)
 		defer os.Remove(marker)
 	}
+	release, err := machine.Hold(ctx)
+	if err != nil {
+		return ArbiterRun{}, err
+	}
+	defer release()
 	cmd := exec.CommandContext(ctx, "go", "test", "-count=1", "./...")
 	cmd.Dir, cmd.Env = home, sandbox.Env()
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
-	err := cmd.Run()
+	err = cmd.Run()
 	if _, ok := err.(*exec.ExitError); err != nil && !ok {
 		return ArbiterRun{}, err
 	}

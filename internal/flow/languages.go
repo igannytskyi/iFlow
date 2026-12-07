@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/igannytskyi/iflow/internal/agent/harness"
 	"github.com/igannytskyi/iflow/internal/estate/reader"
@@ -37,8 +38,11 @@ type language struct {
 	// the tests of those the paths named lie in, in the estate at dir — a
 	// folder, every package under it; nil where nothing names any.
 	packages func(dir string, paths []string) []string
-	only     func(names []string) []string
-	focus    func(pattern, path string) []string
+	// timeout, where the language's runner stops a run of its own sooner
+	// than the framework would, is cmd told to run as long as within.
+	timeout func(cmd []string, within time.Duration) []string
+	only    func(names []string) []string
+	focus   func(pattern, path string) []string
 	// build builds the whole estate, running nothing; vet builds the tests
 	// of the files named, running none; check checks the files named, in a
 	// moment, running nothing; format writes them in the one form.
@@ -91,6 +95,7 @@ var languages = []language{
 		name: "go test", probe: []string{"go", "version"}, marks: []string{"go.mod"}, exts: []string{".go"},
 		suite:    []string{"go", "test", "-count=1", "./..."},
 		packages: goPackagesNamed,
+		timeout:  goTimeout,
 		only: func(n []string) []string {
 			return []string{"go", "test", "-count=1", "-run", "^(" + strings.Join(n, "|") + ")$", "./..."}
 		},
@@ -409,6 +414,26 @@ func nothingRan(out string, names []string) bool {
 // estate at dir: a .go file's folder, and a folder's — a path ending in
 // "/", as a scope names one — every package, where it holds Go; nil where
 // no path is Go's.
+// goTimeout is a go test command told to run as long as within: go test
+// stops a package's tests after ten minutes of its own, and this
+// framework's took longer on the server's one core (12-06), failing a unit
+// on the suite and not on its work.
+func goTimeout(cmd []string, within time.Duration) []string {
+	if len(cmd) < 2 || cmd[0] != "go" || cmd[1] != "test" || slices.ContainsFunc(cmd, func(a string) bool { return strings.HasPrefix(a, "-timeout") }) {
+		return cmd
+	}
+	return slices.Concat(cmd[:2], []string{"-timeout=" + within.String()}, cmd[2:])
+}
+
+// bounded is cmd told to run as long as within, where the language's
+// runner would stop it sooner.
+func (l language) bounded(cmd []string, within time.Duration) []string {
+	if l.timeout == nil {
+		return cmd
+	}
+	return l.timeout(cmd, within)
+}
+
 func goPackagesNamed(dir string, paths []string) []string {
 	var pkgs []string
 	for _, p := range paths {

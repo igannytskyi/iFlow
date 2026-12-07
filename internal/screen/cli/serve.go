@@ -14,6 +14,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/estate"
 	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/github"
+	"github.com/igannytskyi/iflow/internal/machine"
 	"github.com/igannytskyi/iflow/internal/screen/home"
 	"github.com/igannytskyi/iflow/internal/service"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
@@ -130,6 +131,8 @@ func (app *App) Serve(ctx context.Context) int {
 		_ = l.Close()
 		return app.fatal(err)
 	}
+	// The suites its runs carry share the machine as the person bounds it.
+	machine.Share(app.bounds().Service.Filled().Heavy)
 	ls, where := []net.Listener{l}, socket
 	if addr := os.Getenv("IFLOW_LISTEN"); addr != "" {
 		token, err := readToken(os.Getenv("IFLOW_TOKEN_FILE"))

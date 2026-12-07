@@ -107,15 +107,16 @@ func (r *Run) assure(ctx context.Context) error {
 		}
 		r.say(5, ev, "%s: %s %s", ev, shown(cmd), verdictWord(ok))
 	}
-	ok2, out, took := runIn(ctx, ws, resolve(ws, prof.suite))
+	whole := prof.bounded(prof.suite, r.cfg.Bounds.Agent.Filled().SuiteTime.D())
+	ok2, out, took := runIn(ctx, ws, resolve(ws, whole))
 	suite := r.id("EV", len(r.units), 1)
 	r.cost(artifact.Cost{Area: 5, What: suite + ": the whole suite", Actor: prof.name}, llm.Usage{}, took)
 	passed[suite] = ok2
 	r.keepOutput(suite, out)
-	doc.Evidence = append(doc.Evidence, meta.Evidence{ID: suite, Subject: meta.OfCandidate, Kind: meta.TestRun, Producer: shown(prof.suite),
+	doc.Evidence = append(doc.Evidence, meta.Evidence{ID: suite, Subject: meta.OfCandidate, Kind: meta.TestRun, Producer: shown(whole),
 		Independence: meta.ByExecutor, How: "the estate's own suite, written before this change and outside everything it touched",
 		Repeatable: meta.Yes, ObtainedAt: today(), ValidUntil: "next change to the estate"})
-	r.say(5, suite, "%s: %s %s", suite, shown(prof.suite), verdictWord(ok2))
+	r.say(5, suite, "%s: %s %s", suite, shown(whole), verdictWord(ok2))
 	// What only a person can see, the person affirms, reading the finished
 	// change before it lands: one question, every such criterion in it.
 	var byPerson []string

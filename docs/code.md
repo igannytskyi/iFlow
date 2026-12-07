@@ -35,6 +35,7 @@ internal/
     workspace/        what a viewer needs to know about a set of changes
     home/  icon/  notify/
   sandbox/            the environment a project's own commands run in
+  machine/            the machine shared between the heavy commands runs carry: how many suites at once
   testrun/            a test runner's report, read
   textdiff/           a unified diff of two texts
   atomicfile/         a file written so that no reader sees half of it
@@ -59,7 +60,7 @@ Imports run downward only, in this order. The table is read by [`layout_test.go`
 | Level | Packages | What it knows |
 |---|---|---|
 | 1 bounds | `tuning` | What a person may tune, as data |
-| 2 tools | `iflow` `atomicfile` `keychain` `fswatch` `lsp` `markdown` `sandbox` `testrun` `textdiff` `github` `estate/reader` `agent/llm` `method/meta` `method/adopt` `screen/icon` `screen/notify` | Nothing of the method |
+| 2 tools | `iflow` `atomicfile` `keychain` `fswatch` `lsp` `markdown` `sandbox` `machine` `testrun` `textdiff` `github` `estate/reader` `agent/llm` `method/meta` `method/adopt` `screen/icon` `screen/notify` | Nothing of the method |
 | 3 documents | `method/artifact` `service/protocol` | The documents of a change, the messages of a screen |
 | 4 what is known | `method` `method/ledger` `estate` `agent/harness` `agent/models` `screen/home` | The method as data, the system, who works in it, the person's settings and projects |
 | 5 judgement | `method/gate` `estate/measure` | What a change's evidence decides |

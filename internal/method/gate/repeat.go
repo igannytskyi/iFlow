@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/igannytskyi/iflow/internal/machine"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/testrun"
 )
@@ -45,6 +46,11 @@ func keptOutput(kept func(string) (string, bool), id string) (string, bool) {
 }
 
 func runOnce(ctx context.Context, dir string, argv []string) outcome {
+	release, err := machine.Hold(ctx)
+	if err != nil {
+		return outcome{-1, err.Error(), err.Error()}
+	}
+	defer release()
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = dir
 	var out, errb bytes.Buffer
