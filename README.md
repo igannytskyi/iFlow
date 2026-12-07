@@ -34,7 +34,7 @@ iflow desk <project>...                 # the same in a window
 iflow run [--accept|--ask] <project> <task>  # carry a task, printing each step
 iflow models [--try]                    # which model does each piece of work; --try asks each one
 iflow stop <change>                     # stop the run carrying a change, wherever it was started
-iflow resume [--accept|--ask] <change>  # carry a stopped change on from where it stopped
+iflow resume [--accept|--ask] <change>  # carry a stopped change on from where it stopped; one carried now is watched, its question shown
 iflow reopen [--accept|--ask] <change> <1|2> <what is to change>  # carry a change again in its own
                                         # folder, from its specification (1) or its plan (2)
 iflow close <change> <why>              # close a change that will not be finished

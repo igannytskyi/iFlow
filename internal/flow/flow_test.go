@@ -848,6 +848,9 @@ func TestAStoppedChangeIsResumed(t *testing.T) {
 		if rep := cfg.Gate.Check(context.Background(), c); !rep.Passed() {
 			t.Errorf("it does not pass the gate: %v", rep.Problems())
 		}
+		if !slices.ContainsFunc(c.Meta.Record, func(e meta.Crossing) bool { return strings.HasPrefix(e.Note, acceptedNote) }) {
+			t.Error("the record does not say the criteria were accepted")
+		}
 	}
 	t.Run("at the specification", func(t *testing.T) {
 		t.Parallel()
@@ -877,6 +880,54 @@ func TestAStoppedChangeIsResumed(t *testing.T) {
 		for _, p := range prompts[written:] {
 			if strings.HasPrefix(p, "The task, as a person wrote it") {
 				t.Error("the specification was written again")
+			}
+		}
+	})
+	t.Run("after the criteria were accepted", func(t *testing.T) {
+		t.Parallel()
+		repo := estateFixture(t)
+		est := estate.NewLocal()
+		var prompts []string
+		cfg := Config{Model: stubModel{spec, &prompts}, Executor: stubExecutor{files: files}, Estate: est, Gate: gate.New(est), Person: "a test"}
+		ctx, stop := context.WithCancel(context.Background())
+		var first *Run
+		first = New(cfg, repo, "make it possible to shout the greeting", func() {
+			if first.View().Question != "" {
+				stop()
+			}
+		})
+		if err := first.Start(ctx); err == nil {
+			t.Fatal("the run did not stop")
+		}
+		// Accepted, and stopped before the plan was kept.
+		if err := first.record("specification", first.id("SPEC"), acceptedNote+"a test"); err != nil {
+			t.Fatal(err)
+		}
+		run, err := Resume(cfg, repo, first.View().Dir, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if run.from != 2 || run.resumed {
+			t.Fatalf("resumed from %d, the specification put to the person again: %v", run.from, run.resumed)
+		}
+		var asked []string
+		var mu sync.Mutex
+		run.changed = func() {
+			if v := run.View(); v.Question != "" {
+				mu.Lock()
+				asked = append(asked, v.Question)
+				mu.Unlock()
+				go run.Accept()
+			}
+		}
+		if err := run.Start(context.Background()); err != nil {
+			t.Fatalf("it did not land: %v", err)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		for _, q := range asked {
+			if strings.HasPrefix(q, "Is this the change you want") {
+				t.Errorf("the criteria accepted were put to the person again: %q", q)
 			}
 		}
 	})
