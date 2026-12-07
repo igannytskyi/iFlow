@@ -394,9 +394,8 @@ func (t *Thread) Explain(ctx context.Context, m llm.Model, stop Stop) error {
 	}
 	brief := Message{Role: "person", Text: "The task has stopped and cannot go on by itself. Its record says:\n\n" + stop.Why +
 		"\n\nWrite to the person, unasked, in plain words a person reads at a glance, with no markup, no tool calls and no file contents:" +
-		" first what happened — which step stopped and why, in terms of the work and not of the machinery;" +
-		" then what is now theirs to decide, among the ways they have: " + stoppedWays + "." +
-		" Name the way you would take, and why. Three short paragraphs at most." +
+		" two short sentences at most — what went wrong, in terms of the work and not of the machinery, and the one way you would take among theirs: " + stoppedWays + "." +
+		" Nothing else." +
 		" Write in the language the person has written in in this conversation, in English if they have not written."}
 	b := t.bounds()
 	answer, _, u, err := ask(ctx, m, b, about, "", append(recent(history, b.Chat.HistoryRunes), brief), nil)
@@ -455,10 +454,9 @@ func (t *Thread) Brief(ctx context.Context, m llm.Model, q Question) error {
 	}
 	brief := Message{Role: "person", Text: "The task waits for the person's answer. It asks them:\n\n" + q.Text +
 		"\n\nWrite to the person, unasked, in plain words a person reads at a glance, with no markup, no tool calls and no file contents:" +
-		" first, in one or two sentences, what the change does;" +
-		" then exactly what they are to confirm, one short line for each thing — what to look at (a file, a command to run, a screen) and what should be true there;" +
-		" then how to answer: accept, or send it back saying which does not hold." +
-		" Ten lines at most. Say only what the task's documents say; where they do not say what to look at, say so." +
+		" two short sentences at most — what exactly they are to confirm, and where to look (a file, a command, a screen) to see it holds." +
+		" Nothing else: no summary of the change beyond what the confirming needs, no list, no advice on how to answer." +
+		" Say only what the task's documents say." +
 		" Write in the language the person has written in in this conversation, in English if they have not written."}
 	b := t.bounds()
 	answer, _, u, err := ask(ctx, m, b, about, "", append(recent(history, b.Chat.HistoryRunes), brief), nil)
