@@ -106,3 +106,25 @@ func (h heldProject) show(sel string, c *workspace.Change) {
 	}
 	h.p.show(sel, c)
 }
+
+// A conversation watched on one connection is watched again on the next:
+// a service started again — a deploy — knows of no watch asked of the one
+// before it, and the window would show the conversation empty.
+func TestAConversationIsWatchedAgainOnANewConnection(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "greeting")
+	if err := exec.Command("cp", "-R", filepath.Join(gate.Home(), "examples", "greeting"), dir).Run(); err != nil {
+		t.Fatal(err)
+	}
+	u := testUI(t, &flow.Config{Model: cannedModel{}}, dir)
+	p := u.cur
+	key := u.subject(p)
+	u.chatOf(p, key)
+	waitFor(t, "the conversation to be told", func() bool { _, ok := u.here().client().Chat(chatRef(p, key)); return ok })
+	again, err := u.here().Connect(func(string) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.here().connected(again)
+	u.chatOf(p, key)
+	waitFor(t, "the conversation to be told on the new connection", func() bool { _, ok := again.Chat(chatRef(p, key)); return ok })
+}

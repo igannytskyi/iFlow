@@ -9,6 +9,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
+	"github.com/igannytskyi/iflow/internal/service"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
@@ -16,8 +17,10 @@ import (
 // one about each task, each its own, opened when first shown.
 type talk struct {
 	// watched is the conversations the service has been asked to tell the
-	// window about, by the folder of what each is about; "" is the project.
-	watched map[string]bool
+	// window about, by the folder of what each is about ("" is the
+	// project), and the connection each was asked on: a service started
+	// again — a deploy — knows of no watch the one before it was asked for.
+	watched map[string]*service.Client
 	box     widget.Editor
 	// intent says the box at the foot starts a task rather than asks; it is
 	// chosen per subject, and a new task's view starts in it.
@@ -80,11 +83,11 @@ func (u *UI) chatOf(p *project, key string) protocol.ChatState {
 		return protocol.ChatState{}
 	}
 	ref := chatRef(p, key)
-	if !p.talk.watched[key] {
+	if p.talk.watched[key] != svc {
 		if p.talk.watched == nil {
-			p.talk.watched = map[string]bool{}
+			p.talk.watched = map[string]*service.Client{}
 		}
-		p.talk.watched[key] = true
+		p.talk.watched[key] = svc
 		go func() { _ = svc.Talk(u.ctx, ref) }()
 	}
 	s, _ := svc.Chat(ref)
