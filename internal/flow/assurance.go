@@ -200,7 +200,14 @@ func (r *Run) assure(ctx context.Context) error {
 	if !allMet && refusal != "" && r.refusals < r.cfg.Bounds.Flow.Filled().Refusals {
 		return &refused{why: refusal}
 	}
-	if !allMet {
+	switch {
+	case !allMet && testsWrong != "":
+		// Not a test that failed: the tests, mended as often as a change is
+		// carried again, still do not judge what the criteria say.
+		return r.fail(5, "the tests pass, but %s still finds them not judging the criteria after %d rounds of mending, so nothing enters: %s", testsReviewer, r.refusals, testsWrong)
+	case !allMet && refusal != "":
+		return r.fail(5, "%s did not affirm the change after %d rounds of mending, so nothing enters: %s", r.cfg.Person, r.refusals, refusal)
+	case !allMet:
 		return r.fail(5, "a criterion failed, so nothing enters")
 	}
 	r.set(5, Done)
