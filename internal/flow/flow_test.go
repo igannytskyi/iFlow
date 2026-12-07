@@ -2124,10 +2124,10 @@ func TestTheAuthorIsToldWhatTheProjectIsFor(t *testing.T) {
 	}
 }
 
-// A plan that leaves a criterion to no code unit is sent back to its
-// planner, as every plan that breaks the method is; it is never mended in
-// the planner's place.
-func TestAPlanLeavingACriterionIsSentBack(t *testing.T) {
+// A plan that leaves a criterion to no code unit has it served by the unit
+// that completes the change: which unit makes it true is the method's to
+// say, not a model's (backlog 116), and the planner is not asked again.
+func TestAPlanLeavingACriterionHasItServed(t *testing.T) {
 	t.Parallel()
 	repo := estateFixture(t)
 	est := estate.NewLocal()
@@ -2139,9 +2139,14 @@ func TestAPlanLeavingACriterionIsSentBack(t *testing.T) {
 			go run.Accept()
 		}
 	})
-	err := run.Start(context.Background())
-	if err == nil || !strings.Contains(err.Error(), "no code unit serves CR-001-02") {
-		t.Fatalf("a plan leaving a criterion to no unit was not sent back: %v", err)
+	_ = run.Start(context.Background()) // carried by nothing here; the plan is what is judged
+	var p meta.Plan
+	if ok, err := artifact.LoadJSON(run.View().Dir, artifact.Plan, &p); !ok || err != nil {
+		t.Fatalf("no plan was made: %v", err)
+	}
+	last := p.Units[len(p.Units)-1]
+	if last.Kind != meta.CodeUnit || !slices.Contains(last.Criteria, "CR-001-02") {
+		t.Errorf("the criterion left to no unit is not served by the last code unit: %+v", last)
 	}
 }
 

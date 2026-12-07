@@ -370,6 +370,9 @@ func (r *Run) planned(ctx context.Context, byTests []string, feedback string, fr
 				strings.Join(outside, ", ") + ", which the specification's scope does not hold; the plan it made: " + p.Approach.Summary}
 			return nil, nil, "the specification's scope is too narrow for the change", nil
 		}
+		if mended := r.tidy(&p); len(mended) > 0 {
+			r.say(2, "", "the framework mended the plan where the method decides: %s", strings.Join(mended, "; "))
+		}
 		units, problem := r.unitsOf(p)
 		r.mu.Lock()
 		fault := r.envFault
