@@ -118,7 +118,7 @@ Leave every other key of "document" out. A task said in a sentence is a short sp
 - "existing_tests" lists the estate's existing test files that judge that nothing else moves.
 - Say what the change is to do and how it is judged; how the code does it is the plan's and the agents', who read the code. Name an existing function, type or file only where the task itself names it, or where the change cannot be stated without it.
 - "scope" is what the change may touch, as narrow as is true and as wide as the work may need: a whole package's folder ("internal/ui/") where the change belongs to that package and its files are not known one by one, a file where it is. An agent that finds it must touch something outside the scope sends the specification back.
-- "route" is "short" for a small change — every criterion decided by the person or by the existing tests, no new test file, at most three files in "scope", each named — so that one agent carries it whole from a plan derived from this specification; otherwise "full". A change to what a person reads — a document, a wording — whose criteria the person affirms is the short route's.
+- "route" is "short" for a small change — of class C1P, C1T, C2 or C5, never C3 or C4, every criterion decided by the person or by the existing tests (a change to code has at least one criterion its existing tests judge), no new test file, at most three files in "scope", each named — so that one agent carries it whole from a plan derived from this specification; otherwise "full". A change to what a person reads — a document, a wording — whose criteria the person affirms is the short route's.
 - "slug" is a few lowercase words joined by hyphens.
 
 The JSON object has exactly these keys: slug, name, statement, class, route, prose, document (the keys above), later, criteria (criterion, when, then, plan, threshold, judged_by_new_tests, procedure), scope, new_tests, existing_tests, termination (condition, action: stop or escalate).`
@@ -572,12 +572,17 @@ func (d draft) problems() []string {
 	}
 	short := d.Route == string(meta.ShortRoute)
 	if short {
-		s := meta.Specification{Route: meta.ShortRoute, NewTests: d.NewTests, Scope: meta.Scope{Included: d.Scope}}
+		s := meta.Specification{Route: meta.ShortRoute, Class: meta.Class(d.Class), NewTests: d.NewTests, Scope: meta.Scope{Included: d.Scope}}
 		for i, c := range d.Criteria {
 			s.Criteria = append(s.Criteria, meta.Criterion{ID: fmt.Sprintf("criterion %d", i+1), New: c.New})
 		}
 		for _, b := range meta.ShortBreaches(s) {
 			out = append(out, "on the short route "+b+": mend it, or take the full route")
+		}
+		// Code whose behaviour no test judges is not the short route's: what
+		// the code does is judged by tests, the estate's or new ones.
+		if code := sourceFiles(d.Scope); len(code) > 0 && !slices.ContainsFunc(d.Criteria, func(c draftCriterion) bool { return c.Procedure != "human" }) {
+			out = append(out, "on the short route it changes code ("+strings.Join(code, ", ")+") and no criterion is judged by a test — every one is left to the person: what code does is judged by the estate's tests on the short route, by new tests on the full one; mend it, or take the full route")
 		}
 	}
 	for _, group := range []struct {
@@ -753,6 +758,18 @@ func terms(d draft) []string {
 	var out []string
 	for _, t := range d.Termination {
 		out = append(out, t.Action+" when "+t.Condition)
+	}
+	return out
+}
+
+// sourceFiles is those of paths written in a language the framework knows:
+// code, where the rest is what a person reads or configures.
+func sourceFiles(paths []string) []string {
+	var out []string
+	for _, p := range paths {
+		if _, ok := languageOfFile(p); ok {
+			out = append(out, p)
+		}
 	}
 	return out
 }

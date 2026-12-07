@@ -2443,6 +2443,17 @@ func TestTheShortRouteIsOnlyForASmallChange(t *testing.T) {
 			t.Errorf("%q is not said: %s", want, said)
 		}
 	}
+	// Code no test judges is not the short route's, nor new behaviour.
+	d.NewTests, d.Class = nil, "C3"
+	for i := range d.Criteria {
+		d.Criteria[i].New, d.Criteria[i].Procedure = false, "human"
+	}
+	said = strings.Join(d.problems(), "; ")
+	for _, want := range []string{"class C3", "changes code (greet.go) and no criterion is judged by a test"} {
+		if !strings.Contains(said, want) {
+			t.Errorf("%q is not said: %s", want, said)
+		}
+	}
 	d.Route = "quick"
 	if !strings.Contains(strings.Join(d.problems(), "; "), `route "quick"`) {
 		t.Error("a route that is none is not refused")
