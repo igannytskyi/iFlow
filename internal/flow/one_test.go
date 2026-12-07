@@ -280,3 +280,43 @@ func TestAFileATestLeavesIsTheTestsToMend(t *testing.T) {
 		t.Error("what the test left landed")
 	}
 }
+
+// The intent is what the person asked, in their words, wherever it is
+// shown: the author's restatement never takes its place.
+func TestTheIntentIsThePersonsOwnWords(t *testing.T) {
+	t.Parallel()
+	est := estate.NewLocal()
+	cfg := Config{Model: stubModel{answer: spec}, Executor: stubExecutor{files: shoutFiles},
+		Estate: est, Gate: gate.New(est), Person: "a test", One: true}
+	run, _, err := carry(t, cfg)
+	if err != nil {
+		t.Fatalf("the task stopped: %v", err)
+	}
+	const asked = "make it possible to shout the greeting"
+	c, err := artifact.Load(run.View().Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Meta.Intent.Statement; got != asked {
+		t.Errorf("the intent says %q, not what was asked", got)
+	}
+	if b, err := os.ReadFile(filepath.Join(run.View().Dir, artifact.ChangeFile)); err != nil || !strings.Contains(string(b), "## Intent\n\n"+asked+"\n") {
+		t.Errorf("the change described does not open with what was asked:\n%s", b)
+	}
+}
+
+// The intent keeps the person's words with their spelling and grammar
+// mended, and never a restatement: where the author did more than mend,
+// their words stand as they wrote them.
+func TestTheIntentIsMendedNotRewritten(t *testing.T) {
+	r := New(Config{}, t.TempDir(), "make it posible to shout the greting", func() {})
+	for _, c := range []struct{ asked, want string }{
+		{"Make it possible to shout the greeting.", "Make it possible to shout the greeting."},
+		{"The greeting can be shouted, in capitals, by a new function.", "make it posible to shout the greting"},
+		{"", "make it posible to shout the greting"},
+	} {
+		if got := r.askedIn(draft{Asked: c.asked}); got != c.want {
+			t.Errorf("mended as %q, the intent keeps %q, want %q", c.asked, got, c.want)
+		}
+	}
+}

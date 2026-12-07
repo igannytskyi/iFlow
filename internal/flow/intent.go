@@ -37,7 +37,10 @@ type draft struct {
 	Slug      string `json:"slug"`
 	Name      string `json:"name"`
 	Statement string `json:"statement"`
-	Class     string `json:"class"`
+	// Asked is what the person wrote, its spelling, punctuation and
+	// grammar mended and nothing else: the intent as it is kept.
+	Asked string `json:"asked"`
+	Class string `json:"class"`
 	// Route is the way the change is carried: "full", or "short" for a
 	// small one (meta.ShortBreaches).
 	Route string `json:"route"`
@@ -121,7 +124,8 @@ Leave every other key of "document" out. A task said in a sentence is a short sp
 - "route" is "short" for a small change — of class C1P, C1T, C2 or C5, never C3 or C4, every criterion decided by the person or by the existing tests (a change to code has at least one criterion its existing tests judge), no new test file, at most three files in "scope", each named — so that one agent carries it whole from a plan derived from this specification; otherwise "full". A change to what a person reads — a document, a wording — whose criteria the person affirms is the short route's.
 - "slug" is a few lowercase words joined by hyphens.
 
-The JSON object has exactly these keys: slug, name, statement, class, route, prose, document (the keys above), later, criteria (criterion, when, then, plan, threshold, judged_by_new_tests, procedure), scope, new_tests, existing_tests, termination (condition, action: stop or escalate).`
+"asked" is the task exactly as the person wrote it, with only its spelling, punctuation and grammar mended: the same words in the same order and the same language — nothing reworded, added, dropped or explained. It is the intent the person reads as theirs.
+The JSON object has exactly these keys: slug, name, statement, asked, class, route, prose, document (the keys above), later, criteria (criterion, when, then, plan, threshold, judged_by_new_tests, procedure), scope, new_tests, existing_tests, termination (condition, action: stop or escalate).`
 )
 
 // intentSystem is the author's instructions in the short form, and
@@ -659,7 +663,9 @@ func (r *Run) writeIntent(d draft) error {
 	first := !fileExists(filepath.Join(dir, "00-intent.md"))
 	err := artifact.Save(dir, artifact.Intent, meta.Intent{Schema: meta.SchemaVersion,
 		Name: r.slug, ID: r.id("INT"), StatedBy: r.cfg.Person, Authority: r.cfg.Person,
-		Priority: "normal", Deadline: "none", Statement: d.Statement, Status: meta.Open})
+		// The intent is what the person asked, in their words: the
+		// author's restatement is the specification's, never in its place.
+		Priority: "normal", Deadline: "none", Statement: r.askedIn(d), Status: meta.Open})
 	if err != nil {
 		return err
 	}
@@ -729,7 +735,7 @@ func (r *Run) writeIntent(d draft) error {
 	parts := append(d.Document.parts(), artifact.Part{Title: "Acceptance criteria", Points: crit},
 		artifact.Part{Title: "Termination", Points: terms(d)},
 		artifact.Part{Title: "What comes after", Points: d.Later})
-	if err := os.WriteFile(filepath.Join(dir, artifact.ChangeFile), []byte(artifact.ChangeDoc{Name: r.slug, Statement: d.Statement, Summary: d.Prose, Parts: parts}.Markdown()), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, artifact.ChangeFile), []byte(artifact.ChangeDoc{Name: r.slug, Statement: r.askedIn(d), Summary: d.Prose, Parts: parts}.Markdown()), 0o644); err != nil {
 		return err
 	}
 	if first {
@@ -792,4 +798,42 @@ func sourceFiles(paths []string) []string {
 		}
 	}
 	return out
+}
+
+// askedIn is the intent as it is kept: what the person wrote, as the
+// author mended its spelling and grammar where that is all it did — its
+// letters within a typo's reach of theirs — and their words exactly where
+// it did more.
+func (r *Run) askedIn(d draft) string {
+	mended := strings.TrimSpace(d.Asked)
+	if mended == "" {
+		return r.statement
+	}
+	a, b := []rune(strings.ToLower(r.statement)), []rune(strings.ToLower(mended))
+	if distance(a, b) > max(3, len(a)*15/100) {
+		return r.statement
+	}
+	return mended
+}
+
+// distance is how many runes must be put in, taken out or changed to make
+// a into b.
+func distance(a, b []rune) int {
+	prev := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		cur := make([]int, len(b)+1)
+		cur[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev = cur
+	}
+	return prev[len(b)]
 }
