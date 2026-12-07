@@ -175,7 +175,7 @@ func Resume(cfg Config, repo, dir string, changed func()) (*Run, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the intent's id %q names no number", m.Intent.ID)
 	}
-	r := New(cfg, repo, m.Intent.Statement, changed)
+	r := New(cfg, repo, asked(c.Meta.Record, m.Intent.Statement), changed)
 	r.dir, r.slug, r.n = c.Dir, c.Name(), n
 	if abs, err := filepath.Abs(r.dir); err == nil {
 		r.dir = abs
@@ -344,4 +344,16 @@ func Close(dir, person, why string) error {
 	}
 	return artifact.Record{Name: c.Name(), Dir: c.Dir}.Append(artifact.Crossing{At: today(), Stage: "closed", Object: object,
 		Note: "closed by " + person + ": " + why})
+}
+
+// asked is what the person asked for, in their words: the intent's first
+// crossing of the record, which keeps them where an intent written before
+// 12-07 holds the author's restatement; else the intent's statement.
+func asked(rec []meta.Crossing, statement string) string {
+	for _, c := range rec {
+		if c.Stage == "intent" && strings.TrimSpace(c.Note) != "" {
+			return c.Note
+		}
+	}
+	return statement
 }
