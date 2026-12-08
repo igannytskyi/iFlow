@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/igannytskyi/iflow/internal/language"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/method/meta"
 )
@@ -324,5 +325,5 @@ func (r *Run) outsideScope(files []string) []string {
 // language's own form: a file that judges, which no scope holds.
 func (r *Run) declaresTests(file string) bool {
 	b, err := os.ReadFile(filepath.Join(r.repo, file))
-	return err == nil && len(declaredTests(file, b)) > 0
+	return err == nil && len(language.TestsDeclared(file, b)) > 0
 }

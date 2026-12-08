@@ -2,7 +2,6 @@ package flow
 
 import (
 	"context"
-	"os/exec"
 	"strings"
 	"sync"
 
@@ -23,16 +22,6 @@ type diagnoser struct {
 	mu     sync.Mutex
 	server *lsp.Server
 	failed error // why the server could not be had; the build is asked instead
-}
-
-// serverFor is the first of a language's servers installed here, or nil.
-func serverFor(l language) []string {
-	for _, s := range l.servers {
-		if p, err := exec.LookPath(s[0]); err == nil {
-			return append([]string{p}, s[1:]...)
-		}
-	}
-	return nil
 }
 
 // diagnose is what the server finds wrong with files: whether any is an

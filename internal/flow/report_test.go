@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/igannytskyi/iflow/internal/language"
 	"github.com/igannytskyi/iflow/internal/testrun"
 )
 
@@ -46,7 +47,7 @@ func TestPanicsInAGoroutine(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	prof := profile{language: languages[0]}
+	prof := profile{Language: goLanguage(t)}
 	names := []string{"TestPanicsFirst", "TestPasses", "TestFails", "TestSub", "TestReachedAfterAPanic", "TestPanicsInAGoroutine", "TestNowhere"}
 	run := runTests(context.Background(), dir, prof, names)
 	if !run.Reported {
@@ -129,3 +130,13 @@ func TestAJUnitReportIsReadCaseByCase(t *testing.T) {
 }
 
 func contains(s, sub string) bool { return strings.Contains(s, sub) }
+
+// goLanguage is Go, as the framework knows it.
+func goLanguage(t *testing.T) language.Language {
+	t.Helper()
+	l, ok := language.OfFile("a.go")
+	if !ok {
+		t.Fatal("Go is not known")
+	}
+	return l
+}

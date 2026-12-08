@@ -12,6 +12,7 @@ import (
 
 	"github.com/igannytskyi/iflow/internal/agent/harness"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
+	"github.com/igannytskyi/iflow/internal/sandbox"
 )
 
 // rebased is what a landing enters where the estate moved under the change
@@ -32,7 +33,7 @@ func (r *Run) rebased(ctx context.Context) (merged map[string][]byte, moved []st
 		return nil, moved, ""
 	}
 	prof, ok := detect(r.repo)
-	if !ok || len(prof.suite) == 0 {
+	if !ok || len(prof.Suite) == 0 {
 		return nil, moved, "the estate moved under it and no test runner can say whether the merged change holds"
 	}
 	if failed := r.holds(ctx, prof, merged); failed != "" {
@@ -110,7 +111,7 @@ func (r *Run) holds(ctx context.Context, prof profile, merged map[string][]byte)
 			return err.Error()
 		}
 	}
-	passed, out, _ := runIn(ctx, ws, resolve(ws, prof.bounded(prof.suite, r.cfg.Bounds.Agent.Filled().SuiteTime.D())))
+	passed, out, _ := sandbox.Run(ctx, ws, sandbox.Resolve(ws, prof.Bounded(prof.Suite, r.cfg.Bounds.Agent.Filled().SuiteTime.D())))
 	if passed {
 		return ""
 	}

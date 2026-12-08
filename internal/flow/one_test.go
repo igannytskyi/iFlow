@@ -9,7 +9,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/igannytskyi/iflow/internal/agent/harness"
 	"github.com/igannytskyi/iflow/internal/agent/llm"
@@ -200,38 +199,6 @@ func TestTheLastUnitChecksThePackagesItTouches(t *testing.T) {
 	c, _ := artifact.Load(run.View().Dir)
 	if !slices.ContainsFunc(c.Meta.Assurance.Evidence, func(e meta.Evidence) bool { return strings.Contains(e.Producer, "./...") }) {
 		t.Error("the whole suite was not run in assurance")
-	}
-}
-
-func TestGoPackagesAreThoseThePathsLieIn(t *testing.T) {
-	dir := t.TempDir()
-	for _, f := range []string{"internal/ui/deep/a.go", "docs/a.md"} {
-		_ = os.MkdirAll(filepath.Join(dir, filepath.Dir(f)), 0o755)
-		_ = os.WriteFile(filepath.Join(dir, f), nil, 0o644)
-	}
-	got := goPackagesNamed(dir, []string{"greet.go", "internal/ui/", "internal/flow/plan.go", "internal/flow/x_test.go", "README.md", "mise-tasks/deploy", "docs/"})
-	want := []string{"go", "test", "-count=1", ".", "./internal/flow", "./internal/ui/..."}
-	if !slices.Equal(got, want) {
-		t.Errorf("got %q", got)
-	}
-	if goPackagesNamed(dir, []string{"README.md", "docs/"}) != nil {
-		t.Error("paths of no package named one")
-	}
-}
-
-// A go test run is told the framework's bound, not stopped at go test's
-// own ten minutes; one told already, and any other command, is left as it
-// is.
-func TestGoTestIsToldTheFrameworksBound(t *testing.T) {
-	for _, c := range []struct{ in, want []string }{
-		{[]string{"go", "test", "-count=1", "./..."}, []string{"go", "test", "-timeout=20m0s", "-count=1", "./..."}},
-		{[]string{"go", "test", "-timeout=1m", "./..."}, []string{"go", "test", "-timeout=1m", "./..."}},
-		{[]string{"go", "build", "./..."}, []string{"go", "build", "./..."}},
-		{[]string{"test.sh"}, []string{"test.sh"}},
-	} {
-		if got := languages[0].bounded(c.in, 20*time.Minute); !slices.Equal(got, c.want) {
-			t.Errorf("%q bounded is %q, want %q", c.in, got, c.want)
-		}
 	}
 }
 

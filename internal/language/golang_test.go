@@ -1,10 +1,11 @@
-package flow
+package language
 
 import (
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 )
 
 // A run of named Go tests is a run of the packages that declare them, as
@@ -54,5 +55,37 @@ func TestNamedGoTestsRunInTheirPackagesAlone(t *testing.T) {
 	write("b/broken_test.go", "package b\nfunc (\n")
 	if got, all := goPackagesOf(dir, []string{"TestA"}); all || !slices.Equal(got, []string{"./..."}) {
 		t.Errorf("a test file that does not parse left the run at %v", got)
+	}
+}
+
+func TestGoPackagesAreThoseThePathsLieIn(t *testing.T) {
+	dir := t.TempDir()
+	for _, f := range []string{"internal/ui/deep/a.go", "docs/a.md"} {
+		_ = os.MkdirAll(filepath.Join(dir, filepath.Dir(f)), 0o755)
+		_ = os.WriteFile(filepath.Join(dir, f), nil, 0o644)
+	}
+	got := goPackagesNamed(dir, []string{"greet.go", "internal/ui/", "internal/flow/plan.go", "internal/flow/x_test.go", "README.md", "mise-tasks/deploy", "docs/"})
+	want := []string{"go", "test", "-count=1", ".", "./internal/flow", "./internal/ui/..."}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q", got)
+	}
+	if goPackagesNamed(dir, []string{"README.md", "docs/"}) != nil {
+		t.Error("paths of no package named one")
+	}
+}
+
+// A go test run is told the framework's bound, not stopped at go test's
+// own ten minutes; one told already, and any other command, is left as it
+// is.
+func TestGoTestIsToldTheFrameworksBound(t *testing.T) {
+	for _, c := range []struct{ in, want []string }{
+		{[]string{"go", "test", "-count=1", "./..."}, []string{"go", "test", "-timeout=20m0s", "-count=1", "./..."}},
+		{[]string{"go", "test", "-timeout=1m", "./..."}, []string{"go", "test", "-timeout=1m", "./..."}},
+		{[]string{"go", "build", "./..."}, []string{"go", "build", "./..."}},
+		{[]string{"test.sh"}, []string{"test.sh"}},
+	} {
+		if got := golang.Bounded(c.in, 20*time.Minute); !slices.Equal(got, c.want) {
+			t.Errorf("%q bounded is %q, want %q", c.in, got, c.want)
+		}
 	}
 }

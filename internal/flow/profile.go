@@ -1,25 +1,22 @@
 package flow
 
 import (
-	"github.com/igannytskyi/iflow/internal/machine"
-	"github.com/igannytskyi/iflow/internal/method/artifact"
-	"github.com/igannytskyi/iflow/internal/sandbox"
-
-	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/igannytskyi/iflow/internal/language"
+	"github.com/igannytskyi/iflow/internal/method/artifact"
 )
 
 // profile is the estate's language as an estate runs it: its tests run by
 // the estate's own test.sh where it keeps one — which then names it — and
 // by the language's own runner where not; everything else the language's.
 type profile struct {
-	language
+	language.Language
 	// quick checks the files named after an edit, each in its own
 	// language: an estate may hold more than one.
 	quick func(files []string) []string
@@ -28,14 +25,14 @@ type profile struct {
 // detect reads off the estate how its tests are run and what its language
 // gives an agent. The second value says whether its tests can be run.
 func detect(repo string) (profile, bool) {
-	l, _ := languageOfEstate(repo)
-	p := profile{language: l, quick: quickCheck}
+	l, _ := language.OfEstate(repo)
+	p := profile{Language: l, quick: language.QuickCheck}
 	if fileExists(filepath.Join(repo, "test.sh")) {
 		// The estate's own runner: with no arguments it runs every test,
 		// with names it runs the tests of those names, one a name — each a
 		// regular expression that matches the name it stands for.
-		p.name, p.suite, p.report = "test.sh", []string{"test.sh"}, nil // a script of the estate's own reports as it pleases
-		p.only = func(n []string) []string {
+		p.Name, p.Suite, p.Report = "test.sh", []string{"test.sh"}, nil // a script of the estate's own reports as it pleases
+		p.Only = func(n []string) []string {
 			out := []string{"test.sh"}
 			for _, name := range n {
 				out = append(out, regexp.QuoteMeta(name))
@@ -43,19 +40,7 @@ func detect(repo string) (profile, bool) {
 			return out
 		}
 	}
-	return p, len(p.suite) > 0
-}
-
-// resolve turns a command as a record names it into one that can be run in
-// dir: a file the estate keeps by its path there, anything else from PATH.
-func resolve(dir string, cmd []string) []string {
-	out := append([]string(nil), cmd...)
-	if p := filepath.Join(dir, cmd[0]); fileExists(p) {
-		out[0] = p
-	} else if p, err := exec.LookPath(cmd[0]); err == nil {
-		out[0] = p
-	}
-	return out
+	return p, len(p.Suite) > 0
 }
 
 func fileExists(p string) bool { st, err := os.Stat(p); return err == nil && st.Mode().IsRegular() }
@@ -70,21 +55,6 @@ func shown(cmd []string) string {
 		}
 	}
 	return "`" + strings.Join(parts, " ") + "`"
-}
-
-// runIn runs a command in dir and returns whether it passed, what it said,
-// and how long it took.
-func runIn(ctx context.Context, dir string, cmd []string) (bool, string, time.Duration) {
-	release, err := machine.Hold(ctx)
-	if err != nil {
-		return false, err.Error(), 0
-	}
-	defer release()
-	c := exec.CommandContext(ctx, cmd[0], cmd[1:]...)
-	c.Dir, c.Env = dir, sandbox.Env()
-	began := time.Now()
-	out, err := c.CombinedOutput()
-	return err == nil, string(out), time.Since(began)
 }
 
 // shelter keeps the estate's own test runner out of the change folders. They
@@ -154,41 +124,6 @@ func decisions(repo string, budget int) string {
 		used += len(lines[i]) / 4
 	}
 	return strings.Join(out, "\n")
-}
-
-// gofmt writes the Go files named in gofmt's form; nil where none is Go.
-func gofmt(files []string) []string {
-	var goFiles []string
-	for _, f := range files {
-		if strings.HasSuffix(f, ".go") {
-			goFiles = append(goFiles, f)
-		}
-	}
-	if len(goFiles) == 0 {
-		return nil
-	}
-	return append([]string{"gofmt", "-w"}, goFiles...)
-}
-
-// goBuild builds the packages holding the Go files named, their tests
-// apart — which may wait on what a later unit provides — and has the
-// compiler say every error it finds; nil where none is Go.
-func goBuild(files []string) []string {
-	cmd := []string{"go", "build", "-gcflags=-e"}
-	seen := map[string]bool{}
-	for _, f := range files {
-		if !strings.HasSuffix(f, ".go") || strings.HasSuffix(f, "_test.go") {
-			continue
-		}
-		if d := "./" + filepath.ToSlash(filepath.Dir(f)); !seen[d] {
-			seen[d] = true
-			cmd = append(cmd, d)
-		}
-	}
-	if len(seen) == 0 {
-		return nil
-	}
-	return cmd
 }
 
 // Settle closes an escalation of the change in dir by the person's decision,

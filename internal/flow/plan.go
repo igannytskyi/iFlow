@@ -158,7 +158,7 @@ func (r *Run) byTests() []string {
 
 func (r *Run) plan(ctx context.Context) error {
 	r.set(2, Working)
-	if prof, _ := detect(r.repo); prof.probe != nil {
+	if prof, _ := detect(r.repo); prof.Probe != nil {
 		if why := r.environment(ctx, prof); why != "" {
 			return r.fail(2, "the estate's tools cannot be run where the framework runs them — the environment's to mend, not a model's: %s", why)
 		}

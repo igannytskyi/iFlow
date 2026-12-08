@@ -12,6 +12,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/method/meta"
+	"github.com/igannytskyi/iflow/internal/sandbox"
 )
 
 // refused is a finished change the person read and did not affirm: its
@@ -58,11 +59,11 @@ func (r *Run) assure(ctx context.Context) error {
 		}
 		ca := r.id("CA", i+1)
 		names := r.ledgerTests(prep.id)
-		cmd := prof.only(names)
+		cmd := prof.Only(names)
 		run := runTests(ctx, ws, prof, names)
 		ok, out, took := len(run.failed(names)) == 0, run.Out, run.Took
 		ev := r.id("EV", i+1, 1)
-		r.cost(artifact.Cost{Area: 5, Unit: prep.id, What: ev + ": the change's tests", Actor: prof.name}, llm.Usage{}, took)
+		r.cost(artifact.Cost{Area: 5, Unit: prep.id, What: ev + ": the change's tests", Actor: prof.Name}, llm.Usage{}, took)
 		passed[ev] = ok
 		r.keepOutput(ev, out)
 		if run.Reported && run.Cmd != nil && len(run.Results) > 0 {
@@ -103,10 +104,10 @@ func (r *Run) assure(ctx context.Context) error {
 		}
 		r.say(5, ev, "%s: %s %s", ev, shown(cmd), verdictWord(ok))
 	}
-	whole := prof.bounded(prof.suite, r.cfg.Bounds.Agent.Filled().SuiteTime.D())
-	ok2, out, took := runIn(ctx, ws, resolve(ws, whole))
+	whole := prof.Bounded(prof.Suite, r.cfg.Bounds.Agent.Filled().SuiteTime.D())
+	ok2, out, took := sandbox.Run(ctx, ws, sandbox.Resolve(ws, whole))
 	suite := r.id("EV", len(r.units), 1)
-	r.cost(artifact.Cost{Area: 5, What: suite + ": the whole suite", Actor: prof.name}, llm.Usage{}, took)
+	r.cost(artifact.Cost{Area: 5, What: suite + ": the whole suite", Actor: prof.Name}, llm.Usage{}, took)
 	passed[suite] = ok2
 	r.keepOutput(suite, out)
 	doc.Evidence = append(doc.Evidence, meta.Evidence{ID: suite, Subject: meta.OfCandidate, Kind: meta.TestRun, Producer: shown(whole),
