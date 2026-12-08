@@ -48,3 +48,6 @@ func Env(getenv func(string) string, goos string) map[string]string {
 	}
 	return out
 }
+
+// Known is every tool the framework hands on, each its own copy.
+func Known() []Tool { return slices.Clone(known) }

@@ -9,6 +9,7 @@ package language
 
 import (
 	"context"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -70,6 +71,10 @@ type Language struct {
 	// asked of it and read: what every step that must know which test
 	// failed reads, in place of the runner's prose.
 	Report *Report
+	// Shelter is the files, by name, that keep the language's runner out
+	// of a folder of the estate holding what is not the estate's own: the
+	// change folders, with copies of every candidate, tests among them.
+	Shelter map[string]string
 	// Servers are the language servers that may say what is wrong with a
 	// file of it, the first installed taken: each the command that starts
 	// it speaking on its standard streams.
@@ -204,3 +209,17 @@ func (l Language) Server() []string {
 	}
 	return nil
 }
+
+// Shelters is the files of every language that keep its runner out of a
+// folder: an estate may hold more than one language, and a folder kept
+// from one runner is kept from all.
+func Shelters() map[string]string {
+	out := map[string]string{}
+	for _, l := range known {
+		maps.Copy(out, l.Shelter)
+	}
+	return out
+}
+
+// Known is every language the framework knows, each its own copy.
+func Known() []Language { return slices.Clone(known) }

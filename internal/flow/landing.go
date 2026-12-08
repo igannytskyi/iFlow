@@ -34,7 +34,7 @@ func (r *Run) arbitrate(ctx context.Context) {
 	r.say(6, r.id("SPEC"), "the framework changed, so its own tests are run against it as it is now (R22)")
 	began := time.Now()
 	run, err := gate.Arbiters(ctx, home)
-	r.cost(artifact.Cost{Area: 6, What: "the framework's own tests, run against it as it is now", Actor: "go test"}, llm.Usage{}, time.Since(began))
+	r.cost(artifact.Cost{Area: 6, What: "the framework's own tests, run against it as it is now", Actor: "the framework's arbiters"}, llm.Usage{}, time.Since(began))
 	switch {
 	case err != nil:
 		r.say(6, r.id("SPEC"), "the framework's tests could not be run: %v", err)

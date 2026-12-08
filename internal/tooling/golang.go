@@ -8,7 +8,7 @@ import (
 )
 
 var goToolchain = Tool{
-	Name: "go",
+	Name: "Go toolchain",
 	Env: func(getenv func(string) string, goos string) map[string]string {
 		dirs := goDirs(getenv, goos)
 		if out, err := exec.Command("go", "env", "GOPATH", "GOMODCACHE", "GOCACHE").Output(); err == nil {

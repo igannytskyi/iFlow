@@ -50,6 +50,10 @@ var golang = Language{
 	NoneRan:   regexp.MustCompile(`\[no tests to run\]|\[no test files\]`),
 	Libraries: goLibraries,
 	Servers:   [][]string{{"gopls"}},
+	// A module of its own is outside the estate's ./... .
+	Shelter: map[string]string{"go.mod": "// The records of changes carried through iFlow, with copies of their\n" +
+		"// candidates. A module of its own, so that the estate's go test ./...\n" +
+		"// does not build what is kept here.\nmodule iflow.changes\n"},
 }
 
 // goTests is the tests a Go file declares, by go/parser: every top-level

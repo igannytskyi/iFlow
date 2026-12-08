@@ -30,4 +30,7 @@ var python = Language{
 	},
 	Servers: [][]string{{"pyright-langserver", "--stdio"}, {"basedpyright-langserver", "--stdio"}, {"pylsp"}},
 	NoneRan: regexp.MustCompile(`(?m)^Ran 0 tests|no tests ran`),
+	// pytest collects nothing below a conftest that ignores everything.
+	Shelter: map[string]string{"conftest.py": "# The records of changes carried through iFlow, with copies of their\n" +
+		"# candidates: nothing here is the estate's to collect.\ncollect_ignore_glob = [\"*\"]\n"},
 }

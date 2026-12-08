@@ -57,21 +57,13 @@ func shown(cmd []string) string {
 	return "`" + strings.Join(parts, " ") + "`"
 }
 
-// shelter keeps the estate's own test runner out of the change folders. They
-// hold copies of every candidate, tests among them, which a runner walking
-// the estate would build and run as if they were the estate's — failing on
-// tests written to fail before their change existed. Each runner is told in
-// its own way; what is written is written once and never overwritten.
+// shelter keeps the estate's own test runners out of the change folders.
+// They hold copies of every candidate, tests among them, which a runner
+// walking the estate would build and run as if they were the estate's.
+// Each language says how its runner is told; what is written is written
+// once and never overwritten.
 func shelter(changes string) error {
-	for name, body := range map[string]string{
-		// A module of its own is outside the estate's ./... in Go.
-		"go.mod": "// The records of changes carried through iFlow, with copies of their\n" +
-			"// candidates. A module of its own, so that the estate's go test ./...\n" +
-			"// does not build what is kept here.\nmodule iflow.changes\n",
-		// pytest collects nothing below a conftest that ignores everything.
-		"conftest.py": "# The records of changes carried through iFlow, with copies of their\n" +
-			"# candidates: nothing here is the estate's to collect.\ncollect_ignore_glob = [\"*\"]\n",
-	} {
+	for name, body := range language.Shelters() {
 		p := filepath.Join(changes, name)
 		if fileExists(p) {
 			continue
