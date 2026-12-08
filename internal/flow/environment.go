@@ -11,27 +11,28 @@ import (
 
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/sandbox"
+	"github.com/igannytskyi/iflow/internal/tooling"
 )
 
-// The estate's tools run in two places: the project itself, where the
-// framework declares a plan's names, and a copy of it in a folder of its
-// own, where each unit's agent works and its checks run. A tool that does
-// not run in either stops every change that needs it, and not for anything
-// a model did — on 12-06 the go of mise's shims knew no version outside a
-// project it trusted, and a planner was blamed three times for it. It is
-// found here, before a model is paid, and said as the environment's.
-
-// toolConfigs are the files by which a tool manager picks the version of a
-// tool for a folder: copied into the probe's folder, as a copy of the
-// estate carries them.
-var toolConfigs = []string{"mise.toml", ".mise.toml", ".tool-versions"}
+// The estate's tools run in two places: the project itself, and a copy of
+// it in a folder of its own, where each unit's agent works and its checks
+// run. A tool that is not installed, or does not run in either, stops
+// every change that needs it, and not for anything a model did — on 12-06
+// a toolchain's version was set only in a project its manager trusted, and
+// a planner was blamed three times for it. It is found here, before a
+// model is paid, and said as the environment's.
 
 // probeTime bounds one probe: asking a tool its version takes a moment.
 const probeTime = time.Minute
 
-// environment says where the estate's language's own tool does not run,
-// or "" where it runs in both places.
+// environment says which of the estate's language's tools is not
+// installed, or where its own tool does not run; "" where all is well.
 func (r *Run) environment(ctx context.Context, prof profile) string {
+	for _, tool := range prof.Tools {
+		if _, err := exec.LookPath(tool); err != nil {
+			return fmt.Sprintf("%s, which the estate's %s calls, is not installed here", tool, prof.Name)
+		}
+	}
 	if len(prof.Probe) == 0 {
 		return ""
 	}
@@ -40,7 +41,7 @@ func (r *Run) environment(ctx context.Context, prof profile) string {
 		return fmt.Sprintf("a folder for a copy of the estate could not be made: %v", err)
 	}
 	defer os.RemoveAll(copied)
-	for _, name := range toolConfigs {
+	for _, name := range tooling.Configs() {
 		if b, err := os.ReadFile(filepath.Join(r.repo, name)); err == nil {
 			if err := os.WriteFile(filepath.Join(copied, name), b, 0o644); err != nil {
 				return fmt.Sprintf("a copy of the estate could not be made: %v", err)

@@ -37,6 +37,12 @@ func TestTheEstatesToolIsFoundNotToRunBeforeAModelIsPaid(t *testing.T) {
 	if !strings.Contains(why, "a copy of it, where its agents work") || !strings.Contains(why, "not trusted here") {
 		t.Errorf("a tool that does not run in a copy was said: %q", why)
 	}
+	// A tool the language's commands call that is not installed is said
+	// before anything is run.
+	missing := profile{Language: language.Language{Name: "x test", Tools: []string{"sh", "iflow-no-such-tool"}}}
+	if why := r.environment(context.Background(), missing); !strings.Contains(why, "iflow-no-such-tool, which the estate's x test calls, is not installed") {
+		t.Errorf("a tool not installed was said: %q", why)
+	}
 }
 
 // unready is a model that cannot be used: its account has no credit.

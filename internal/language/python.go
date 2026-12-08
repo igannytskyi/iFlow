@@ -8,7 +8,7 @@ import (
 )
 
 var python = Language{
-	Name: "pytest", Probe: []string{"python3", "--version"}, Marks: []string{"pyproject.toml", "pytest.ini", "setup.py"}, Exts: []string{".py"},
+	Name: "pytest", Probe: []string{"python3", "--version"}, Tools: []string{"python3"}, Marks: []string{"pyproject.toml", "pytest.ini", "setup.py"}, Exts: []string{".py"},
 	Suite: []string{"python3", "-m", "pytest", "-q"},
 	Only: func(n []string) []string {
 		return []string{"python3", "-m", "pytest", "-q", "-k", strings.Join(n, " or ")}
