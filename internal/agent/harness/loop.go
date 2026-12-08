@@ -89,7 +89,7 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 	if t.CheckTime > 0 {
 		b.CheckTime = tuning.Duration(t.CheckTime)
 	}
-	ws := &workspace{bounds: b, dir: t.Workspace, tests: t.Tests, widen: t.Widen, faults: t.Faults, libraries: t.Libraries, scope: slices.Clone(t.Scope), check: t.Check, first: t.First, graph: t.Graph, judge: t.Judge, quick: t.Quick, diagnose: t.Diagnose, focus: t.Focus, ctx: ctx}
+	ws := &workspace{bounds: b, dir: t.Workspace, tests: t.Tests, widen: t.Widen, faults: t.Faults, libraries: t.Libraries, scope: slices.Clone(t.Scope), check: t.Check, first: t.First, graph: t.Graph, judge: t.Judge, quick: t.Quick, diagnose: t.Diagnose, focus: t.Focus, keep: t.Keep, ctx: ctx}
 	msgs := []llm.Message{{Role: "system", Content: loopSystem}, {Role: "user", Content: prompt(t) + libraryNote(t.Libraries)}}
 	// What the agent was handed stays in every turn, whole: the tests it
 	// must pass, what it reads, the declarations around them — handed once
