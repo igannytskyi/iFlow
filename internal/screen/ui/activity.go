@@ -86,11 +86,7 @@ func (u *UI) activityRows() []W {
 		if len(rows) > 0 {
 			rows = append(rows, layout.Spacer{Height: 6}.Layout)
 		}
-		col := u.p.Fail
-		if g.state != stateUnreadable {
-			col = u.stateColor(g.state)
-		}
-		rows = append(rows, inset(4, 8, u.text(sizeSmall, col, g.name+" · "+itoa(len(in)))))
+		rows = append(rows, inset(4, 8, u.text(sizeSmall, u.stateColor(g.state), g.name+" · "+itoa(len(in)))))
 		for _, e := range in {
 			rows = append(rows, u.activityRow(e))
 		}
@@ -110,15 +106,9 @@ func (u *UI) activityRow(e entry) W {
 			u.showIn(e.p, e.key, e.c)
 		}
 		on := u.cur == e.p && e.p.selected == e.key && !u.preferring
-		// A change that will not read has a state the palette may not know:
-		// its dot is drawn in the failure colour.
-		col := u.p.Fail
-		if e.c == nil || e.c.Unreadable == "" {
-			col = u.stateColor(e.state)
-		}
 		return u.pressable(gtx, btn, on, 5, stretch(inset(4, 8, func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(8)}.Layout(gtx,
-				layout.Rigid(dot(col, 7)),
+				layout.Rigid(dot(u.stateColor(e.state), 7)),
 				layout.Flexed(1, u.oneLine(sizeBody, u.p.Text, e.title)),
 				layout.Rigid(u.oneLine(sizeSmall, u.p.Faint, e.p.name)),
 			)
