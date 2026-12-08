@@ -7,15 +7,20 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/method/meta"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // admit is area 3: conflict, allowance and permission settled together, the
 // evidence plan fixed from the area of effect, the prior state captured.
 func (r *Run) admit(ctx context.Context) error {
 	r.set(3, Working)
+	if err := r.awaitAhead(ctx); err != nil {
+		return err
+	}
 	// The specification as admitted is its JSON: R1 compares against this
 	// digest ever after.
 	digest, err := artifact.DigestFile(artifact.JSONFile(r.dir, artifact.Specification))
@@ -128,8 +133,11 @@ func (r *Run) observed() (string, error) {
 // flight is another change in flight in the same estate, and the paths it
 // may change that this one may too.
 type flight struct {
-	name   string
-	shared []string
+	name, dir string
+	shared    []string
+	// ahead is whether it was admitted already and a run carries it now:
+	// a change that meets its files waits for it.
+	ahead bool
 }
 
 // inFlight is every other change of the estate not yet landed nor closed
@@ -156,8 +164,48 @@ func (r *Run) inFlight() []flight {
 			}
 		}
 		if len(shared) > 0 {
-			out = append(out, flight{filepath.Base(dir), shared})
+			out = append(out, flight{name: filepath.Base(dir), dir: dir, shared: shared, ahead: c.Has(artifact.Admission) && artifact.Running(dir)})
 		}
 	}
 	return out
+}
+
+// awaitAhead waits, before anything of this change is admitted, for every
+// change ahead of it — admitted first and carried now, with files they
+// share — to land or stop; then brings the estate up to its origin, so
+// that this change is laid on what that one left. A change admitted
+// beside it, or one nobody carries, is not waited for: whichever lands
+// second merges onto the ground it finds. Admission is what orders them:
+// this change writes its own only after it waited, so no two wait on each
+// other.
+func (r *Run) awaitAhead(ctx context.Context) error {
+	told := map[string]bool{}
+	waited := false
+	for {
+		var ahead []flight
+		for _, f := range r.inFlight() {
+			if f.ahead {
+				ahead = append(ahead, f)
+			}
+		}
+		if len(ahead) == 0 {
+			break
+		}
+		for _, f := range ahead {
+			if !told[f.name] {
+				told[f.name] = true
+				r.say(3, "", "waits for %s, carried now and admitted first, which also changes %s: this change is laid on what it leaves", f.name, strings.Join(f.shared, ", "))
+			}
+		}
+		waited = true
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(tuning.Timings().Ahead.D()):
+		}
+	}
+	if waited {
+		r.bringUp(ctx, 3)
+	}
+	return nil
 }

@@ -22,6 +22,7 @@ type Timing struct {
 	Grace     Duration `json:"grace"`
 	Told      Duration `json:"told"`
 	Login     Duration `json:"login"`
+	Ahead     Duration `json:"ahead"`
 }
 
 // Timings is the framework's pacing, read once.
