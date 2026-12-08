@@ -101,6 +101,18 @@ func Older(res protocol.InitializeResult) bool {
 	return id != "" && res.Build != "" && res.Build != id && at.After(res.BuiltAt)
 }
 
+// Later says whether the service that answered res runs a later program than
+// this one: the same version of the protocol, and another build written after
+// this one. A service of another version, or one whose build either side
+// cannot name, is not a later build of this one, and nothing is said of it.
+func Later(res protocol.InitializeResult) bool {
+	if res.Version != protocol.Version {
+		return false
+	}
+	id, at := Build()
+	return id != "" && res.Build != "" && res.Build != id && res.BuiltAt.After(at)
+}
+
 // identity is what the service says of itself.
 func (s *Service) identity() protocol.InitializeResult {
 	id, at := Build()
