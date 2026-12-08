@@ -12,7 +12,7 @@ source deploy/lib.sh
 deploy_here() {
 	"$(dirname "$0")/build"
 	./bin/iflow service restart
-	local bundle="${IFLOW_BUNDLE:-/Applications/iFlow.app}"
+	local bundle="${APP:-$HOME/Applications/iFlow.app}"
 	if [ -d "$bundle" ]; then
 		"$(dirname "$0")/install"
 	else
