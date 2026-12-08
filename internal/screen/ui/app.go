@@ -134,8 +134,12 @@ func newUI(ctx context.Context, o Options, s *settings) *UI {
 		services = []Service{{Name: "this Mac"}}
 	}
 	for _, o := range services {
-		t := newSite(o)
-		u.sites = append(u.sites, t)
+		u.sites = append(u.sites, newSite(o))
+	}
+	// Every site is in place before any is overheard: what is overheard
+	// reads the sites.
+	for i, o := range services {
+		t := u.sites[i]
 		if o.Connect == nil {
 			continue
 		}
