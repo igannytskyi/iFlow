@@ -9,7 +9,10 @@ package tuning
 import (
 	"fmt"
 	"runtime"
+	"sync"
 	"time"
+
+	"github.com/igannytskyi/iflow/config"
 )
 
 // Set is every bound, by who is held to it.
@@ -69,6 +72,17 @@ type Agent struct {
 	WholeLines  int `json:"whole_lines,omitempty"`
 	SearchLines int `json:"search_lines,omitempty"`
 	CheckLines  int `json:"check_lines,omitempty"`
+	// HeadLines and TailLines are how much of the start and the end of an
+	// output longer than CheckLines is kept; MarkedLines, how many of the
+	// lines between that say what failed.
+	HeadLines   int `json:"head_lines,omitempty"`
+	TailLines   int `json:"tail_lines,omitempty"`
+	MarkedLines int `json:"marked_lines,omitempty"`
+	// FailedLines is how much of the end of a failing check an agent is
+	// told when it is sent back; NudgeLines, when it is reminded of it
+	// mid-work, or told its code does not build.
+	FailedLines int `json:"failed_lines,omitempty"`
+	NudgeLines  int `json:"nudge_lines,omitempty"`
 	// RecentReads is how many steps back a read is still in the
 	// conversation, so that reading it again is answered by pointing at it.
 	RecentReads int `json:"recent_reads,omitempty"`
@@ -108,6 +122,11 @@ func (a Agent) Filled() Agent {
 		WholeLines:   or(a.WholeLines, d.WholeLines),
 		SearchLines:  or(a.SearchLines, d.SearchLines),
 		CheckLines:   or(a.CheckLines, d.CheckLines),
+		HeadLines:    or(a.HeadLines, d.HeadLines),
+		TailLines:    or(a.TailLines, d.TailLines),
+		MarkedLines:  or(a.MarkedLines, d.MarkedLines),
+		FailedLines:  or(a.FailedLines, d.FailedLines),
+		NudgeLines:   or(a.NudgeLines, d.NudgeLines),
 		RecentReads:  or(a.RecentReads, d.RecentReads),
 		CheckTime:    or(a.CheckTime, d.CheckTime),
 		DiagnoseTime: or(a.DiagnoseTime, d.DiagnoseTime),
@@ -188,6 +207,9 @@ type Flow struct {
 	// together, for one agent to carry it whole; a larger change is
 	// divided by the planner.
 	OneLines int `json:"one_lines,omitempty"`
+	// ProbeTime bounds one probe of a tool the estate's commands call,
+	// before a run.
+	ProbeTime Duration `json:"probe_time,omitzero"`
 }
 
 // Filled is f with every zero field its default.
@@ -202,6 +224,7 @@ func (f Flow) Filled() Flow {
 		StudyShare:   or(f.StudyShare, d.StudyShare),
 		StopLooked:   or(f.StopLooked, d.StopLooked),
 		OneLines:     or(f.OneLines, d.OneLines),
+		ProbeTime:    or(f.ProbeTime, d.ProbeTime),
 	}
 }
 
@@ -213,11 +236,8 @@ type Models struct {
 	Backoff Duration `json:"backoff,omitzero"`
 	// Timeout bounds one request; MaxTokens, what one answer says, where
 	// the role does not say; ThinkTokens, what a reasoning model may think
-	// before it, apart. The two were one bound, and a model that thinks
-	// long thought most of it away: asked for a file of 350 lines, DeepSeek
-	// V4.1 Flash thought 25 thousand tokens of 32 and the file was cut
-	// (12-06). Thinking is held to its own share, and the answer keeps all
-	// of MaxTokens.
+	// before it, apart, so that a model that thinks long does not think
+	// away the room its answer needs.
 	Timeout     Duration `json:"timeout,omitzero"`
 	MaxTokens   int      `json:"max_tokens,omitempty"`
 	ThinkTokens int      `json:"think_tokens,omitempty"`
@@ -228,6 +248,9 @@ type Models struct {
 	// KeyHeld is how long a key read from the keychain is held before it
 	// is read again.
 	KeyHeld Duration `json:"key_held,omitzero"`
+	// ReadyTime bounds the question of whether a server can be paid,
+	// asked before a run.
+	ReadyTime Duration `json:"ready_time,omitzero"`
 }
 
 // Filled is m with every zero field its default.
@@ -242,6 +265,7 @@ func (m Models) Filled() Models {
 		PricesFresh: or(m.PricesFresh, d.PricesFresh),
 		PricesTime:  or(m.PricesTime, d.PricesTime),
 		KeyHeld:     or(m.KeyHeld, d.KeyHeld),
+		ReadyTime:   or(m.ReadyTime, d.ReadyTime),
 	}
 }
 
@@ -286,59 +310,22 @@ func (s Service) Filled() Service {
 	return Service{Start: or(s.Start, d.Start), End: or(s.End, d.End), Kept: or(s.Kept, d.Kept), Heavy: or(s.Heavy, d.Heavy)}
 }
 
-// Default is every bound as it is where the person set none, and why each
-// is what it is.
-func Default() Set {
-	return Set{
-		Agent: Agent{
-			Attempts: 2,
-			// A cheap model buys many turns with a quarter of its budget —
-			// on 11-28 one spent fifty minutes and ten cents reading — and
-			// the person waits on time, not on cents; fifteen minutes is
-			// many times the turns a unit making progress takes between
-			// two changes, its checks among them.
-			MaxSteps: 80, StallTime: Duration(15 * time.Minute), StallShare: 0.25,
-			IdleNudge: 6, IdleStop: 12, ReadNudge: 30, ReadStop: 50, Repeats: 3,
-			// Frontier models hold near parity up to about 128k (MRCR v2,
-			// 2026); to be measured per model (backlog 82).
-			TurnTokens: 100_000, KeepWhole: 4, YoursTokens: 12_000,
-			StudySteps: 16, MendSteps: 4,
-			WholeLines: 250, SearchLines: 40, CheckLines: 120, RecentReads: 6,
-			CheckTime: Duration(5 * time.Minute), DiagnoseTime: Duration(30 * time.Second),
-			// This framework's own suite takes nine minutes on the server's
-			// one core (12-06), where five stopped every run of it.
-			SuiteTime: Duration(20 * time.Minute),
-			CallRunes: 240, AnswerRunes: 2000, ReaderRunes: 12_000,
-		},
-		Chat: Chat{
-			HistoryRunes: 24_000, LookRounds: 12,
-			AboutTask: 40_000, AboutProject: 24_000,
-			Spec: 16_000, Plan: 8000, Unit: 2500, Record: 6000, Trace: 2000, TraceLines: 6,
-			Document: 6000, Decisions: 4000, Tasks: 8000,
-			Explain: Duration(2 * time.Minute),
-		},
-		Flow: Flow{BudgetUSD: 2, ReviewRounds: 1, PackTokens: 16_000, PersonRounds: 5, Refusals: 2, StudyShare: 0.15,
-			StopLooked: Duration(time.Second),
-			// About 80k tokens of code, within what an agent's turns are
-			// held to (agent.turn_tokens, 100k), its own writing beside it.
-			OneLines: 6000},
-		Models: Models{
-			Retries: 5, Backoff: Duration(time.Minute),
-			Timeout: Duration(10 * time.Minute), MaxTokens: 32_000, ThinkTokens: 32_000,
-			PricesFresh: Duration(10 * time.Minute), PricesTime: Duration(20 * time.Second),
-			KeyHeld: Duration(time.Minute),
-		},
-		Screen: Screen{Notice: Duration(5 * time.Second), Looked: Duration(time.Second), Relist: Duration(3 * time.Second),
-			Redial: Duration(time.Second), Refresh: Duration(5 * time.Second)},
-		// A deploy builds first and restarts the service last: systemd
-		// stops it within its own 90 seconds and starts the next at once.
-		// A suite spreads its packages over every core already: five at
-		// once on the server's one core took tens of minutes each, past
-		// every bound, where one after another each took its own (12-06).
-		Service: Service{Start: Duration(5 * time.Second), End: Duration(90 * time.Second), Kept: Duration(3 * time.Minute),
-			Heavy: max(1, runtime.NumCPU()/2)},
+// Default is every bound as it is where the person set none: the values
+// of config/tuning.json, which says why each is what it is, and the one a
+// file cannot know — how many heavy commands run at once, half the cores
+// of the machine the program runs on.
+func Default() Set { return defaults() }
+
+var defaults = sync.OnceValue(func() Set {
+	var d Set
+	if _, err := config.Read("tuning.json", &d); err != nil {
+		// The file is built into the program; one that does not read is a
+		// defect of the build, which its tests fail on, never of a run.
+		panic("config/tuning.json: " + err.Error())
 	}
-}
+	d.Service.Heavy = max(1, runtime.NumCPU()/2)
+	return d
+})
 
 // Duration is a time.Duration written as people write one: "15m", "2s".
 type Duration time.Duration

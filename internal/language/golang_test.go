@@ -84,8 +84,18 @@ func TestGoTestIsToldTheFrameworksBound(t *testing.T) {
 		{[]string{"go", "build", "./..."}, []string{"go", "build", "./..."}},
 		{[]string{"test.sh"}, []string{"test.sh"}},
 	} {
-		if got := golang.Bounded(c.in, 20*time.Minute); !slices.Equal(got, c.want) {
+		if got := goLang(t).Bounded(c.in, 20*time.Minute); !slices.Equal(got, c.want) {
 			t.Errorf("%q bounded is %q, want %q", c.in, got, c.want)
 		}
 	}
+}
+
+// goLang is Go, as the configuration and its code make it.
+func goLang(t *testing.T) Language {
+	t.Helper()
+	l, ok := OfFile("a.go")
+	if !ok {
+		t.Fatal("Go is not known")
+	}
+	return l
 }

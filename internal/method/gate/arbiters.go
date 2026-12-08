@@ -49,13 +49,16 @@ func IsFramework(root string) bool {
 	return false
 }
 
-// Arbiters runs every test of the framework at home.
-func Arbiters(ctx context.Context, home string) (ArbiterRun, error) {
+// Arbiters runs every test of the framework at home, for as long as
+// within.
+func Arbiters(ctx context.Context, home string, within time.Duration) (ArbiterRun, error) {
 	// While they run, the gate says so rather than that they were never run.
 	key := ArbitersKey(home)
 	marker := arbitersRunning(home)
+	ctx, cancel := context.WithTimeout(ctx, within)
+	defer cancel()
 	if err := os.MkdirAll(filepath.Dir(marker), 0o755); err == nil {
-		_ = os.WriteFile(marker, []byte(key), 0o644)
+		_ = os.WriteFile(marker, []byte(runningNote(key, time.Now().Add(within))), 0o644)
 		defer os.Remove(marker)
 	}
 	release, err := machine.Hold(ctx)
@@ -85,20 +88,35 @@ func Arbiters(ctx context.Context, home string) (ArbiterRun, error) {
 func arbitersRunning(home string) string { return filepath.Join(home, ".estate", "arbiters.running") }
 
 // ArbitersRunning reports whether the arbiters are being run now against
-// the framework at home as it is: started within the last quarter hour,
-// against this very state of it.
+// the framework at home as it is: a run against this very state of it,
+// whose bound has not yet passed.
 func ArbitersRunning(home string) bool { return arbitersRunningAs(home, ArbitersKey(home)) }
 
 // arbitersRunningAs is ArbitersRunning, against the framework's key as
 // already known.
 func arbitersRunningAs(home, key string) bool {
-	p := arbitersRunning(home)
-	st, err := os.Stat(p)
-	if err != nil || time.Since(st.ModTime()) > 15*time.Minute {
+	b, err := os.ReadFile(arbitersRunning(home))
+	if err != nil {
 		return false
 	}
-	b, err := os.ReadFile(p)
-	return err == nil && string(b) == key
+	was, until, ok := readRunning(string(b))
+	return ok && was == key && time.Now().Before(until)
+}
+
+// runningNote is what the file that says the arbiters are running holds:
+// the framework's key, and the time by which the run will have ended.
+func runningNote(key string, until time.Time) string {
+	return key + "\n" + until.UTC().Format(time.RFC3339Nano) + "\n"
+}
+
+// readRunning reads a runningNote; false where it is not one.
+func readRunning(note string) (key string, until time.Time, ok bool) {
+	key, rest, ok := strings.Cut(note, "\n")
+	if !ok {
+		return "", time.Time{}, false
+	}
+	until, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(rest))
+	return key, until, err == nil
 }
 
 // The packages whose source the gate reads of itself, by their import

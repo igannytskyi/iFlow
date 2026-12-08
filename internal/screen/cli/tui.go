@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 
 	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/igannytskyi/iflow/internal/screen/tui"
 	"github.com/igannytskyi/iflow/internal/service"
 	"github.com/igannytskyi/iflow/internal/service/protocol"

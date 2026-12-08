@@ -1,9 +1,8 @@
 // Package sandbox is the environment a project's own commands run in when
 // the framework runs them — its tests, its build, an agent's check: the
 // person's own, but with a home of its own, so that nothing those commands
-// write lands in the person's configuration. Tests written by an agent can
-// write anywhere their home leads; on 11-23 one wrote the person's
-// models.json.
+// write lands in the person's configuration: a test written by an agent
+// may write anywhere its home leads.
 package sandbox
 
 import (

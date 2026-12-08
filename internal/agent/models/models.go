@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/igannytskyi/iflow/config"
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/atomicfile"
 	"github.com/igannytskyi/iflow/internal/keychain"
@@ -108,30 +109,22 @@ func File() string {
 	return filepath.Join(dir, "iflow", "models.json")
 }
 
-// Default is what a first start writes: the author and the planner on GLM
-// 5.3, the rest on GLM 5.3 Flash, through OpenRouter, and DeepSeek beside it
-// to compare, both by one key.
+// Default is what a first start writes: the models, providers and routes
+// of config/models.json, which says why each is chosen. Each call reads it
+// anew, so that what a caller changes is its own.
 func Default() Config {
-	return Config{
-		Providers: map[string]Provider{
-			"openrouter": {Base: "https://openrouter.ai/api/v1", KeyEnv: "OPENROUTER_API_KEY", Keychain: "iflow.openrouter"},
-			"deepseek": {Base: "https://api.deepseek.com/v1", KeyEnv: "DEEPSEEK_API_KEY", Keychain: "iflow.deepseek",
-				Prices: map[string]llm.Price{"deepseek-chat": {In: 0.30, Cached: 0.03, Out: 1.20}}},
-		},
-		// The author and the planner decide what every later step builds
-		// on, reading the code first: on GLM 5.3, which wrote specifications
-		// of real size at once where Flash wrote none usable (bench, 11-23).
-		// The units are carried by Flash, with GLM 5.3 as the agent.
-		Roles: Roles{Author: "openrouter:z-ai/glm-5.3", Reviewer: "openrouter:z-ai/glm-5.3-flash",
-			Planner: "openrouter:z-ai/glm-5.3", Executor: "openrouter:z-ai/glm-5.3-flash", Stronger: "openrouter:z-ai/glm-5.3"},
-		Effort: Roles{Author: "medium", Reviewer: "medium", Planner: "medium", Executor: "low"},
-		Route:  llm.Cheapest,
+	var c Config
+	if _, err := config.Read("models.json", &c); err != nil {
+		// The file is built into the program; one that does not read is a
+		// defect of the build, which its tests fail on, never of a run.
+		panic("config/models.json: " + err.Error())
 	}
+	return c
 }
 
 // FallbackModel is the Claude Code model that takes a role whose own
-// model cannot be had: what Fallback says, or Sonnet.
-func (m Config) FallbackModel() string { return cmp.Or(m.Fallback, "sonnet") }
+// model cannot be had: what Fallback says, or the default's.
+func (m Config) FallbackModel() string { return cmp.Or(m.Fallback, Default().Fallback) }
 
 // ByOpenRouter is the route that leaves the provider to OpenRouter.
 const ByOpenRouter = "openrouter"
@@ -281,18 +274,29 @@ func (m Config) Save() error {
 // Choice is a model one can pick for a role; what it costs is PriceOf its
 // spec, read from OpenRouter's catalogue.
 type Choice struct {
-	Spec, Label string
+	Spec  string `json:"spec"`
+	Label string `json:"label"`
 }
 
-// Catalogue is the models offered for picking.
-var Catalogue = []Choice{
-	{"openrouter:z-ai/glm-5.3-flash", "GLM 5.3 Flash"},
-	{"openrouter:z-ai/glm-5.3", "GLM 5.3"},
-	{"openrouter:deepseek/deepseek-v4.1-flash", "DeepSeek V4.1 Flash"},
-	{"openrouter:amazon/ergo-1.0", "Amazon Ergo 1.0"},
-	{"claude-code:haiku", "Claude Haiku"},
-	{"claude-code:sonnet", "Claude Sonnet"},
+// catalogue is config/catalogue.json: the models offered for picking, and
+// where their prices are listed.
+type catalogue struct {
+	Prices string   `json:"prices"`
+	Models []Choice `json:"models"`
 }
+
+var offered = sync.OnceValue(func() catalogue {
+	var c catalogue
+	if _, err := config.Read("catalogue.json", &c); err != nil {
+		// The file is built into the program; one that does not read is a
+		// defect of the build, which its tests fail on, never of a run.
+		panic("config/catalogue.json: " + err.Error())
+	}
+	return c
+})
+
+// Catalogue is the models offered for picking.
+var Catalogue = offered().Models
 
 // Try asks each model named a one-word question, once, and says what the
 // answer cost — the proof that a key works, at the price of a few tokens.

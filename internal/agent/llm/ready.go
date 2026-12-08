@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os/exec"
 	"strings"
-	"time"
 )
 
 // Readier is a model, or an executor, that can say before it is asked
@@ -27,10 +26,6 @@ func (c ClaudeCode) Ready(context.Context) error {
 	return nil
 }
 
-// readyTime is the most the question of whether a server can be paid is
-// waited for; unanswered, the run is not stopped on it.
-const readyTime = 15 * time.Second
-
 // Ready says, of a model OpenRouter serves, whether its key is there and
 // is taken, and whether the account has credit left; of any other server,
 // nothing it cannot know without asking it a question.
@@ -41,7 +36,7 @@ func (o OpenAI) Ready(ctx context.Context) error {
 	if o.Key == "" {
 		return fmt.Errorf("%s: no OpenRouter key", o.Name())
 	}
-	ctx, cancel := context.WithTimeout(ctx, readyTime)
+	ctx, cancel := context.WithTimeout(ctx, o.Bounds.Filled().ReadyTime.D())
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(o.BaseURL, "/")+"/credits", nil)
 	if err != nil {

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"gioui.org/layout"
-
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
 )

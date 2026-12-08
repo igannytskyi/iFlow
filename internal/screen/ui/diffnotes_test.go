@@ -8,7 +8,6 @@ import (
 
 	"gioui.org/layout"
 	"gioui.org/op"
-
 	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/method/meta"
 	"github.com/igannytskyi/iflow/internal/service"

@@ -10,7 +10,6 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/widget/material"
-
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
 )
 

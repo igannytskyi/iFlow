@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/method/gate"
@@ -66,12 +67,13 @@ func frameworkState(project string) protocol.FrameworkState {
 }
 
 // verify runs the framework's own arbiters against project, which must be
-// the framework, as it is now: R22 holds every landing until they pass.
-func verify(ctx context.Context, project string) error {
+// the framework, as it is now, for as long as within: R22 holds every
+// landing until they pass.
+func verify(ctx context.Context, project string, within time.Duration) error {
 	if !frameworkState(project).Framework {
 		return &protocol.Error{Code: protocol.Refused, Message: project + " is not the framework this service judges by"}
 	}
-	run, err := gate.Arbiters(ctx, project)
+	run, err := gate.Arbiters(ctx, project, within)
 	switch {
 	case err != nil:
 		return errors.New("the framework's tests could not be run: " + err.Error())

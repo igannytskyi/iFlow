@@ -1,0 +1,271 @@
+{
+  "languages": [
+    {
+      "name": "go test",
+      "marks": [
+        "go.mod"
+      ],
+      "exts": [
+        ".go"
+      ],
+      "probe": [
+        "go",
+        "version"
+      ],
+      "tools": [
+        "go",
+        "gofmt"
+      ],
+      "suite": [
+        "go",
+        "test",
+        "-count=1",
+        "./..."
+      ],
+      "only": [
+        "go",
+        "test",
+        "-count=1",
+        "-run",
+        "^({names:|})$",
+        "./..."
+      ],
+      "focus": [
+        "go",
+        "test",
+        "-count=1",
+        "-v",
+        "-run",
+        "{pattern}",
+        "./{path}/..."
+      ],
+      "build": [
+        "go",
+        "build",
+        "./..."
+      ],
+      "format": [
+        "gofmt",
+        "-w",
+        "{files}"
+      ],
+      "test_decl": "(?m)^func ((?:Test|Fuzz)\\w*)\\(",
+      "none_ran": "\\[no tests to run\\]|\\[no test files\\]",
+      "report": {
+        "read": "go-json",
+        "text": "go-json"
+      },
+      "servers": [
+        [
+          "gopls"
+        ]
+      ],
+      "shelter": {
+        "go.mod": "// The records of changes carried through iFlow, with copies of their\n// candidates. A module of its own, so that the estate's go test ./...\n// does not build what is kept here.\nmodule iflow.changes\n"
+      }
+    },
+    {
+      "name": "pytest",
+      "marks": [
+        "pyproject.toml",
+        "pytest.ini",
+        "setup.py"
+      ],
+      "exts": [
+        ".py"
+      ],
+      "probe": [
+        "python3",
+        "--version"
+      ],
+      "tools": [
+        "python3"
+      ],
+      "suite": [
+        "python3",
+        "-m",
+        "pytest",
+        "-q"
+      ],
+      "only": [
+        "python3",
+        "-m",
+        "pytest",
+        "-q",
+        "-k",
+        "{names: or }"
+      ],
+      "focus": [
+        "python3",
+        "-m",
+        "pytest",
+        "-q",
+        "-k",
+        "{pattern}",
+        "{path}"
+      ],
+      "check": [
+        "python3",
+        "-m",
+        "py_compile",
+        "{files}"
+      ],
+      "none_ran": "(?m)^Ran 0 tests|no tests ran",
+      "report": {
+        "cmd": [
+          "python3",
+          "-m",
+          "pytest",
+          "-q",
+          "-p",
+          "no:cacheprovider",
+          "-k",
+          "{names: or }",
+          "--junitxml={file}"
+        ],
+        "all": [
+          "python3",
+          "-m",
+          "pytest",
+          "-q",
+          "-p",
+          "no:cacheprovider",
+          "--junitxml={file}"
+        ],
+        "read": "junit"
+      },
+      "servers": [
+        [
+          "pyright-langserver",
+          "--stdio"
+        ],
+        [
+          "basedpyright-langserver",
+          "--stdio"
+        ],
+        [
+          "pylsp"
+        ]
+      ],
+      "shelter": {
+        "conftest.py": "# The records of changes carried through iFlow, with copies of their\n# candidates: nothing here is the estate's to collect.\ncollect_ignore_glob = [\"*\"]\n"
+      }
+    },
+    {
+      "name": "node --test",
+      "marks": [
+        "package.json"
+      ],
+      "exts": [
+        ".js",
+        ".cjs",
+        ".mjs",
+        ".ts",
+        ".tsx",
+        ".jsx"
+      ],
+      "probe": [
+        "node",
+        "--version"
+      ],
+      "tools": [
+        "node"
+      ],
+      "suite": [
+        "node",
+        "--test"
+      ],
+      "only": [
+        "node",
+        "--test",
+        "--test-name-pattern={name:quote}"
+      ],
+      "focus": [
+        "node",
+        "--test",
+        "--test-name-pattern={pattern}",
+        "{path}"
+      ],
+      "none_ran": "(?m)^\\S*\\s*tests 0\\s*$",
+      "report": {
+        "cmd": [
+          "node",
+          "--test",
+          "--test-reporter=spec",
+          "--test-reporter-destination=stdout",
+          "--test-reporter=junit",
+          "--test-reporter-destination={file}",
+          "--test-name-pattern={name:quote}"
+        ],
+        "all": [
+          "node",
+          "--test",
+          "--test-reporter=spec",
+          "--test-reporter-destination=stdout",
+          "--test-reporter=junit",
+          "--test-reporter-destination={file}"
+        ],
+        "read": "junit"
+      },
+      "servers": [
+        [
+          "typescript-language-server",
+          "--stdio"
+        ]
+      ]
+    },
+    {
+      "name": "cargo test",
+      "marks": [
+        "Cargo.toml"
+      ],
+      "exts": [
+        ".rs"
+      ],
+      "probe": [
+        "cargo",
+        "--version"
+      ],
+      "tools": [
+        "cargo"
+      ],
+      "suite": [
+        "cargo",
+        "test"
+      ],
+      "none_ran": "(?m)^running 0 tests",
+      "servers": [
+        [
+          "rust-analyzer"
+        ]
+      ]
+    },
+    {
+      "name": "gradle test",
+      "marks": [
+        "build.gradle",
+        "build.gradle.kts",
+        "pom.xml"
+      ],
+      "exts": [
+        ".java",
+        ".kt",
+        ".kts"
+      ],
+      "probe": [
+        "gradle",
+        "--version"
+      ],
+      "tools": [
+        "gradle"
+      ],
+      "none_ran": "No tests found"
+    }
+  ],
+  "why": {
+    "languages.marks": "Tried in the order the languages are listed: the first whose mark is at an estate's root is its language.",
+    "languages.only": "A command is a template: {names:SEP} is the names joined by SEP, an element with {name} or {name:quote} is repeated for each name (quote: as a regular expression matches it literally), {files} is the files of the language one each, {file}, {pattern} and {path} one value; what a template cannot say — packages found by reading the estate — is the language's code, in internal/language.",
+    "languages.shelter": "Files that keep the language's runner out of the change folders, which hold copies of every candidate, tests among them.",
+    "languages.test_decl": "Read only where a test file does not parse, which its build then says; a test is otherwise read from the file's syntax tree."
+  }
+}

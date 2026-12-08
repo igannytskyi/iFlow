@@ -339,8 +339,8 @@ func Close(dir, person, why string) error {
 }
 
 // asked is what the person asked for, in their words: the intent's first
-// crossing of the record, which keeps them where an intent written before
-// 12-07 holds the author's restatement; else the intent's statement.
+// crossing of the record, which keeps them where the intent document holds
+// the author's restatement, as older ones do; else the intent's statement.
 func asked(rec []meta.Crossing, statement string) string {
 	for _, c := range rec {
 		if c.Stage == "intent" && strings.TrimSpace(c.Note) != "" {

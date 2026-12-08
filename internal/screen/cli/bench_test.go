@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
@@ -165,7 +166,7 @@ func TestWhatLandedIsJudgedByTheRightOutcome(t *testing.T) {
 		repo := t.TempDir()
 		put(repo, "go.mod", "module x\n\ngo 1.22\n")
 		put(repo, "x.go", "package x\n\nfunc Two() int { "+body+" }\n")
-		right, said := judge(context.Background(), home, repo, j)
+		right, said := judge(context.Background(), home, repo, j, time.Minute)
 		if right != want || (!right && !strings.Contains(said, "not two")) {
 			t.Errorf("%s judged %v: %s", body, right, said)
 		}

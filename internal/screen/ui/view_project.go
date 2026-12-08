@@ -5,11 +5,10 @@ import (
 	"image"
 
 	"gioui.org/font"
-	"gioui.org/widget/material"
-
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/unit"
+	"gioui.org/widget/material"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )

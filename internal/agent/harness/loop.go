@@ -58,9 +58,9 @@ How to work:
 // An agent is held to its progress, not to a count of its steps. Progress
 // is a change to its files; an agent that has spent StallShare of its
 // budget since it last changed anything is stopped, told first at half of
-// that. Steps say nothing of either: on 11-23 an agent stopped at twelve was
-// reading what it needed, and one let read on read 155 times and wrote
-// nothing. Where there is no budget — a model that costs nothing — steps
+// that. Steps say nothing of either: an agent may need many reads before
+// its first change, and another may read without end and change nothing.
+// Where there is no budget — a model that costs nothing — steps
 // are all there is to count: IdleStop of them asking again what was asked,
 // ReadStop of them without a change. And whatever it pays, an agent is held
 // to time without progress: StallTime with no change stops it, told first
@@ -185,7 +185,7 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 			}
 			why := judged
 			if why == "" {
-				why = tail(out, 60)
+				why = tail(out, b.FailedLines)
 			}
 			msgs = append(msgs, llm.Message{Role: "user", Content: "You are not done: the check `" + strings.Join(t.Check, " ") + "` fails.\n\n" + why + "\n\nFix it and run the check again."})
 			continue
@@ -247,9 +247,8 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 		}
 		// After the turn's answers, never between them: the protocol wants
 		// each call answered before anything else is said.
-		// Reads count whatever the agent pays: on 12-06–12-08 paid agents
-		// read 50–116 times without a change and were stopped at the stall
-		// bound, told once. A paid one is told when it reads ReadNudge times
+		// Reads count whatever the agent pays: a paid agent that reads on
+		// without a change reaches its stall bound told only once. A paid one is told when it reads ReadNudge times
 		// with no change, and again at ReadStop, before its time runs out.
 		stalling := paid && res.Usage.CostUSD-progressAt >= b.StallShare*t.BudgetUSD/2 || clock().Sub(progressWhen) >= b.StallTime.D()/2
 		again := paid && nudged && !renudged && unchanged >= b.ReadStop
@@ -260,7 +259,7 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 			nudged = true
 			nudge := "You have read a good while without changing anything. You have read enough: change the file that makes the check pass now, or say in one sentence why no change in your scope can."
 			if ws.last.out != "" && !ws.last.ok { // the check as it last ran
-				nudge += "\n\nThe check, as it last ran, ended:\n" + tail(ws.last.out, 12)
+				nudge += "\n\nThe check, as it last ran, ended:\n" + tail(ws.last.out, b.NudgeLines)
 			}
 			msgs = append(msgs, llm.Message{Role: "user", Content: nudge})
 		}

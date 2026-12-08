@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/igannytskyi/iflow/internal/estate"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
@@ -382,7 +383,7 @@ func TestR22WaitsForArbitersBeingRun(t *testing.T) {
 		t.Fatal("a landing with no arbiters run passed R22")
 	}
 	// The arbiters are those of the framework the change entered: its root.
-	write(t, arbitersRunning(root), ArbitersKey(root))
+	write(t, arbitersRunning(root), runningNote(ArbitersKey(root), time.Now().Add(time.Hour)))
 	if unrun() {
 		t.Error("R22 failed while the arbiters were being run")
 	}

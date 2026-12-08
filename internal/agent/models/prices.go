@@ -23,9 +23,9 @@ import (
 // What a run spent is another thing: each answer says its own cost, and
 // that is what every record keeps.
 
-// catalogueURL is where OpenRouter lists its models with their prices; it
-// asks for no key.
-var catalogueURL = "https://openrouter.ai/api/v1/models"
+// catalogueURL is where OpenRouter lists its models with their prices, as
+// config/catalogue.json says.
+var catalogueURL = offered().Prices
 
 // listed is what OpenRouter asks for a million tokens of a model, in and
 // out.

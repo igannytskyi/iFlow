@@ -332,7 +332,7 @@ var tools = []tool{
 					status += ": " + why
 				}
 			}
-			return status + "\n" + condense(out, w.bounds.CheckLines), nil
+			return status + "\n" + condense(out, w.bounds), nil
 		}, false},
 	{"find_definition", "Where a name — a function, type, method, constant — is defined in the repository as it stood before this change, with its first line: firmer than searching its text.",
 		`{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}`,
@@ -364,7 +364,7 @@ var tools = []tool{
 			if !ok {
 				status = "failed"
 			}
-			return status + "\n" + condense(out, w.bounds.CheckLines), nil
+			return status + "\n" + condense(out, w.bounds), nil
 		}, false},
 }
 
@@ -447,7 +447,7 @@ func (w *workspace) builds(rel string) string {
 	if ok {
 		return "; it builds"
 	}
-	return "\n\nThe code does not build now — mend this before going on:\n" + tail(out, 20)
+	return "\n\nThe code does not build now — mend this before going on:\n" + tail(out, w.bounds.NudgeLines)
 }
 
 // around is the lines of s around the first line of what was put in, with
@@ -471,31 +471,31 @@ func around(s, put string) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// condense keeps of an output longer than whole lines what an agent needs:
-// how it began, every line that says what failed and where, and how it
-// ended.
-func condense(out string, whole int) string {
+// condense keeps of an output longer than b.CheckLines what an agent
+// needs: how it began, every line that says what failed and where, and how
+// it ended, each as much as b says.
+func condense(out string, b tuning.Agent) string {
 	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
-	if len(lines) <= whole {
+	if len(lines) <= b.CheckLines {
 		return strings.Join(lines, "\n")
 	}
 	keep := make([]bool, len(lines))
-	for i := range min(15, len(lines)) {
+	for i := range min(b.HeadLines, len(lines)) {
 		keep[i] = true
 	}
-	for i := max(0, len(lines)-40); i < len(lines); i++ {
+	for i := max(0, len(lines)-b.TailLines); i < len(lines); i++ {
 		keep[i] = true
 	}
 	notable := 0
 	for i, l := range lines {
-		if notable < 60 && failing.MatchString(l) {
+		if notable < b.MarkedLines && failing.MatchString(l) {
 			for j := i; j < min(len(lines), i+3); j++ { // what failed, and the lines that say how
 				keep[j] = true
 			}
 			notable++
 		}
 	}
-	var b strings.Builder
+	var sb strings.Builder
 	skipped := 0
 	for i, l := range lines {
 		if !keep[i] {
@@ -503,12 +503,12 @@ func condense(out string, whole int) string {
 			continue
 		}
 		if skipped > 0 {
-			fmt.Fprintf(&b, "[%d lines]\n", skipped)
+			fmt.Fprintf(&sb, "[%d lines]\n", skipped)
 			skipped = 0
 		}
-		b.WriteString(l + "\n")
+		sb.WriteString(l + "\n")
 	}
-	return strings.TrimRight(b.String(), "\n")
+	return strings.TrimRight(sb.String(), "\n")
 }
 
 // failing is a line that says what failed, or where: a place in a file, or

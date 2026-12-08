@@ -352,7 +352,7 @@ func (o Oneshot) Run(ctx context.Context, t Task, emit func(Event)) (Result, err
 			res.Summary = "the check still failed after " + fmt.Sprint(n) + " agent(s)"
 			continue
 		}
-		said = "The check `" + strings.Join(t.Check, " ") + "` failed after your files were written:\n\n" + tail(out, 60)
+		said = "The check `" + strings.Join(t.Check, " ") + "` failed after your files were written:\n\n" + tail(out, b.FailedLines)
 		res.Summary = "the check still failed after " + fmt.Sprint(n) + " agent(s)"
 	}
 	if res.Terminal != Candidate && len(cut) > 0 {

@@ -16,8 +16,7 @@ func (s Specification) Short() bool { return s.Route == ShortRoute }
 // longClasses are the classes of change the short route never carries:
 // new behaviour bound by a contract (C3) and an effect only production
 // shows (C4) are judged by tests written for them or a baseline, which
-// the short route has none of (12-06: a C3 change to the deploy task, the
-// CLI and the service's lifecycle took it, with no test). What preserves
+// the short route has none of. What preserves
 // behaviour (C1), repairs a defect (C2) or a person judges (C5) it may.
 var longClasses = []Class{"C3", "C4"}
 
