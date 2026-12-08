@@ -80,17 +80,11 @@ type Config struct {
 	ReviewRounds int
 	Attempts     int
 	RepeatTwice  bool
-	// Whole carries a change as one tests unit and one code unit, whatever
-	// its size: what the bench sets against dividing it, to learn which
-	// lands more often.
+	// Whole carries a change as one unit, planned, whatever its size: what
+	// the bench sets against dividing it, to learn which lands more often.
 	Whole bool
-	// One carries a change whose new tests judge it as one change unit:
-	// one agent writes the tests and the code together, its plan derived
-	// from the specification, where the change fits one agent. Measured
-	// 12-06 on the bench, tests written first by one agent and locked
-	// against the code another writes stopped more changes than anything
-	// else; independence is assurance's, which holds the tests to the
-	// criteria, and the tests must fail on the estate as it stood.
+	// One carries a change whose new tests judge it, where it fits one
+	// agent, as one unit derived from its specification, with no planner.
 	One bool
 	// FullSpec has the author write the specification in its full form —
 	// a product requirements document, a design document and a request for
@@ -176,21 +170,14 @@ type Run struct {
 	units      []unit
 	cands      map[string]string   // unit → candidate folder
 	ledger     []meta.TestRecord   // the test ledger: every test kept, the criterion it judges, the unit that wrote it
-	called     map[string][]string // by criterion, the names its tests call, read once they are written
 	widened    map[string][]string // by unit, the files it was given beyond its plan
 	scopeFault *sentBack           // the planner found the specification's scope too narrow
 	ahead      *planAhead          // the plan drafted while the person reads the specification
 	stopRun    context.CancelFunc  // ends what the run is doing, where it stands
 	overspent  bool                // the change spent its budget
-	// again is, for a tests unit carried again, what the code that could
-	// not pass its tests found wrong with them.
-	again map[string]string
 	// leftBy is, for a unit carried again, the files its tests left in the
 	// estate when its check ran them: the tests' to mend.
 	leftBy map[string][]string
-	// testsToMend is, for a tests unit whose tests were found wrong, its
-	// tests as it wrote them, kept aside: it mends them, not writes anew.
-	testsToMend map[string]string
 	// from is the area a reopened change is carried again from, 0 for a new
 	// one; reopened is what its author or planner is handed of why.
 	from     int
@@ -201,9 +188,6 @@ type Run struct {
 	// redo, in a run resumed, is why what was executed is executed again:
 	// the edits of another change that landed since overlap it.
 	redo string
-	// envFault is a tool that failed on what was right while the plan was
-	// read, which the planner is not asked to mend.
-	envFault error
 	// reoffer, in a run resumed after it landed, is the landing whose
 	// commit could not be offered for review: all the run does is offer it.
 	reoffer *meta.Landing
@@ -599,8 +583,8 @@ func (r *Run) halted(area int) {
 	}
 }
 
-// ErrHolds is a run that found what was asked true already: its tests,
-// written first, pass on the estate as it stands. The change is closed
+// ErrHolds is a run that found what was asked true already: its tests
+// pass on the estate as it stood. The change is closed
 // saying so; nothing was changed.
 var ErrHolds = errors.New("what was asked holds already; nothing was changed")
 
@@ -644,7 +628,7 @@ func (r *Run) mendFrom(rf *refused) error {
 	}
 	_ = r.record("execution", r.id("SPEC"), note+rf.why)
 	r.say(5, r.id("SPEC"), "carried again from admission, with what %s said", who)
-	r.from, r.mend, r.mendBy, r.cands, r.again, r.leftBy = 3, rf.why, rf.by, map[string]string{}, nil, nil
+	r.from, r.mend, r.mendBy, r.cands, r.leftBy = 3, rf.why, rf.by, map[string]string{}, nil
 	for n := 3; n <= 6; n++ {
 		r.set(n, Idle)
 	}
@@ -680,7 +664,7 @@ func (r *Run) sendBack(sb *sentBack) error {
 	r.say(sb.area, sb.unit, "sent back to area %d: %s", sb.area, sb.why)
 	// A specification sent back is written again, even in a run that was
 	// resumed with the one written before.
-	r.from, r.reopened, r.units, r.cands, r.again, r.leftBy, r.resumed = sb.area, reopened, nil, map[string]string{}, nil, nil, false
+	r.from, r.reopened, r.units, r.cands, r.leftBy, r.resumed = sb.area, reopened, nil, map[string]string{}, nil, false
 	for n := sb.area; n <= 6; n++ {
 		r.set(n, Idle)
 	}

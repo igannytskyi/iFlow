@@ -115,7 +115,7 @@ Leave every other key of "document" out. A task said in a sentence is a short sp
 - Always include a last criterion that nothing else in the estate moves: the whole existing suite stands as it did. It is always "procedure": "machine", decided by the existing tests.
 - "class" is one of C1P (behaviour-preserving, proved), C1T (behaviour-preserving, tested), C2 (defect repair), C3 (a stated contract), C4 (observed effect), C5 (judgement).
 - "scope" lists the files the change may create or edit, by path. It never includes tests, nor the scripts that run them. Keep it to what the task needs.
-- "new_tests" lists test files that will be written first to judge the change — new files, never in scope, placed where the language expects tests for the scope (in Go, beside the code in the same package directory). Criteria they judge have "judged_by_new_tests": true.
+- "new_tests" lists test files that will be written to judge the change — new files, never in scope, placed where the language expects tests for the scope (in Go, beside the code in the same package directory). Criteria they judge have "judged_by_new_tests": true.
 - Every entry of "scope", "new_tests" and "existing_tests" is the path of a file and nothing else — "test_greeting.py", never "test_greeting.py::GreetTest" or a path with words after it.
 - Keep the change to what a few agents, each with one unit, can carry out. If the task is larger, specify its first coherent part — one that is worth landing alone — and list in "later" the rest, each written as a task of its own, in the order they should come.
 - "existing_tests" lists the estate's existing test files that judge that nothing else moves.
@@ -637,8 +637,7 @@ func (d draft) problems() []string {
 		}
 	}
 	// And a new test file judges something: one no criterion is judged by
-	// would be written by a tests unit that serves nothing, which no plan
-	// can hold.
+	// would be written to serve nothing.
 	if len(d.NewTests) > 0 && !slices.ContainsFunc(d.Criteria, func(c draftCriterion) bool { return c.New }) {
 		out = append(out, "new_tests names "+strings.Join(d.NewTests, ", ")+", and no criterion is judged_by_new_tests: mark the criteria those tests judge, or leave new_tests empty where the person or the existing tests judge them all")
 	}

@@ -15,20 +15,20 @@ import (
 	"github.com/igannytskyi/iflow/internal/method/meta"
 )
 
-// LedgerFile is where a tests unit states its part of the test ledger, in
+// LedgerFile is where a unit states its part of the test ledger, in
 // the copy it works in: for each test it wrote, its name, its file and the
 // criterion it judges. It is read and checked by the framework, kept in the
 // execution document, and never lands.
 const LedgerFile = "iflow-tests.json"
 
-// ledgerEntry is one line of a tests unit's ledger, as it writes it.
+// ledgerEntry is one line of a unit's ledger, as it writes it.
 type ledgerEntry struct {
 	Test      string `json:"test"`
 	File      string `json:"file"`
 	Criterion string `json:"criterion"`
 }
 
-// ledgerAsk is what a tests unit is told of the ledger it writes.
+// ledgerAsk is what a unit is told of the ledger it writes.
 func ledgerAsk(u unit) string {
 	return "\n\n## The test ledger\n\nWhen your tests are written, write `" + LedgerFile + "` at the root of the repository: a JSON array with one object for every test you wrote, " +
 		`{"test": its name as the test runner names it, "file": the file it is in, "criterion": the one criterion it judges}. ` +
@@ -36,7 +36,7 @@ func ledgerAsk(u unit) string {
 		"The framework holds the ledger to what you wrote: a test not in it, or in it and not in its file, keeps the unit from being done. It is how every later step knows which test judges what; it is not part of the change."
 }
 
-// readLedger is a tests unit's ledger as it left it in ws, checked against
+// readLedger is a unit's ledger as it left it in ws, checked against
 // what it wrote: the records, or every way it does not hold.
 func (r *Run) readLedger(ws string, u unit) ([]meta.TestRecord, []string) {
 	b, err := os.ReadFile(filepath.Join(ws, LedgerFile))
@@ -50,7 +50,7 @@ func (r *Run) readLedger(ws string, u unit) ([]meta.TestRecord, []string) {
 	return ledgerOf(ws, u, entries)
 }
 
-// ledgerOf is entries, a tests unit's ledger, held to what the unit wrote
+// ledgerOf is entries, a unit's ledger, held to what the unit wrote
 // in ws: each test declared, as its language declares a test, in a file of
 // the unit's; each criterion one of the unit's; every test the unit's files
 // declare in it, once; every criterion of the unit judged by one at least.
@@ -173,23 +173,8 @@ func goTests(file string, src []byte) ([]string, error) {
 	return out, nil
 }
 
-// ledgerJudge is a tests unit's check, judged also by its ledger: the tests
-// build, and the ledger holds.
-func (r *Run) ledgerJudge(ws string, u unit) func(bool, string) (bool, string) {
-	return func(passed bool, out string) (bool, string) {
-		if !passed {
-			return false, ""
-		}
-		if _, breaks := r.readLedger(ws, u); len(breaks) > 0 {
-			return false, "The tests build, but the test ledger " + LedgerFile + " does not hold:\n\n- " + strings.Join(breaks, "\n- ") +
-				"\n\nMend the ledger, or the tests, so that each test is in it once with the criterion it judges."
-		}
-		return true, ""
-	}
-}
-
 // ledgerTests is the names of the tests in the ledger kept so far, of the
-// units named, or of every tests unit where none are.
+// units named, or of every unit where none are.
 func (r *Run) ledgerTests(units ...string) []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -203,7 +188,7 @@ func (r *Run) ledgerTests(units ...string) []string {
 	return slices.Compact(names)
 }
 
-// ledgerOf is the records of the ledger the tests unit named wrote.
+// ledgerOf is the records of the ledger the unit named wrote.
 func (r *Run) ledgerOf(unit string) []meta.TestRecord {
 	r.mu.Lock()
 	defer r.mu.Unlock()

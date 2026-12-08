@@ -57,14 +57,6 @@ type Confidence string
 // small change may take.
 type Route string
 
-// UnitKind is what a unit of work writes: the contract every other unit
-// builds on, the tests that judge the change, or its code.
-type UnitKind string
-
-// DeclKind is what a name in a contract is: what the code declares it as,
-// or, for a contract written before names were kept apart, a description.
-type DeclKind string
-
 // Codes is every code by its type's name in the model, with the values it
 // may hold, in the order conventions.md gives them.
 var Codes = map[string][]string{
@@ -85,8 +77,6 @@ var Codes = map[string][]string{
 	"RefusedBy":        {"person", "area"},
 	"Provenance":       {"derived", "attested", "produced"},
 	"Confidence":       {"high", "medium", "low"},
-	"UnitKind":         {"contract", "tests", "code", "change"},
-	"DeclKind":         {"function", "method", "type", "field", "variable", "constant", "described"},
 }
 
 // Allowed reports whether v is one of the values of the code named.
@@ -109,21 +99,6 @@ const (
 
 	TestRun          EvidenceKind = "test-run"
 	HumanAffirmation EvidenceKind = "human-affirmation"
-
-	ContractUnit UnitKind = "contract"
-	TestsUnit    UnitKind = "tests"
-	CodeUnit     UnitKind = "code"
-	// ChangeUnit writes the change's new tests and its code together, one
-	// agent: the default where a change fits one.
-	ChangeUnit UnitKind = "change"
-
-	Function  DeclKind = "function"
-	Method    DeclKind = "method"
-	TypeDecl  DeclKind = "type"
-	Field     DeclKind = "field"
-	Variable  DeclKind = "variable"
-	Constant  DeclKind = "constant"
-	Described DeclKind = "described"
 
 	Admitted AdmissionOutcome = "admitted"
 	Held     AdmissionOutcome = "held"

@@ -130,7 +130,7 @@
       "type": "integer"
     },
     "tests": {
-      "description": "the test ledger: every test written first, its file, the criterion it judges and the unit that wrote it",
+      "description": "the test ledger: every test the change wrote, its file, the criterion it judges and the unit that wrote it",
       "items": {
         "additionalProperties": false,
         "properties": {
@@ -147,7 +147,7 @@
             "type": "string"
           },
           "unit": {
-            "description": "the tests unit that wrote it, WU-\u003cnnn\u003e-\u003cnn\u003e",
+            "description": "the unit that wrote it, WU-\u003cnnn\u003e-\u003cnn\u003e",
             "type": "string"
           }
         },

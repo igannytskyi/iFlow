@@ -139,8 +139,9 @@ type RunVary struct {
 	Attempts int `json:"attempts,omitempty"`
 	// Pack is the most one agent is handed, in tokens.
 	Pack int `json:"pack,omitempty"`
-	// Division is "one", where one agent writes the tests and the code — the
-	// default — "units", or "whole": one tests unit and one code unit.
+	// Division is "one", where a change that fits one agent is one unit
+	// derived from its specification — the default — "units", where the
+	// planner divides it, or "whole": one unit, planned, whatever its size.
 	Division string `json:"division,omitempty"`
 	// Repeat is how often the landing repeats the tests: "once" or "twice".
 	Repeat string `json:"repeat,omitempty"`

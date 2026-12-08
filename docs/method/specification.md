@@ -58,7 +58,7 @@ The full form is a product requirements document, a design document and a reques
 
 The reviewer of a full specification also asks whether the design is concrete enough to build without guessing: the data kept, the interfaces with their methods, which file holds what, and what tests stand in for.
 
-Executors are handed the same decisions in either form: the functional and non-functional requirements, the data model, the interfaces, the components, the edge cases, and, for a tests unit, the test strategy. They get those that are there. In the short form these are the requirements and edge cases, and the plan's units carry the names.
+Executors are handed the same decisions in either form: the functional and non-functional requirements, the data model, the interfaces, the components, the edge cases, and the test strategy. They get those that are there. In the short form these are the requirements and edge cases, and the plan's units carry the names.
 
 ## Choosing the form
 

@@ -55,7 +55,7 @@ func ShortBreaches(s Specification) []string {
 }
 
 // ShortPlanBreaches is every way the plan of a specification on the short
-// route is not the one it takes: a single code unit, its scope the
+// route is not the one it takes: a single unit, its scope the
 // specification's, serving every criterion — derived from the
 // specification, with nothing left to divide.
 func ShortPlanBreaches(p Plan, s Specification) []string {
@@ -67,9 +67,6 @@ func ShortPlanBreaches(p Plan, s Specification) []string {
 	}
 	u := p.Units[0]
 	var out []string
-	if u.Kind != CodeUnit {
-		out = append(out, fmt.Sprintf("%s is a %s unit, and the short route's one unit writes the code", u.ID, u.Kind))
-	}
 	if !sameSet(u.Scope, s.Scope.Included) {
 		out = append(out, fmt.Sprintf("%s may touch %s, and not the specification's scope, %s", u.ID, strings.Join(u.Scope, ", "), strings.Join(s.Scope.Included, ", ")))
 	}

@@ -59,9 +59,8 @@ func TestAUnitsCheckFailingOnlyAsTheEstateDidPasses(t *testing.T) {
 	est := estate.NewLocal()
 	var judged []bool
 	cfg := Config{Model: stubModel{spec, nil}, Executor: stubExecutor{judged: &judged, files: map[string]string{
-		"shout_test.go":     "package greet\n\nimport \"testing\"\n\nfunc TestShout(t *testing.T) {\n\tif Shout(\"a\") != \"HELLO, A\" {\n\t\tt.Fatal()\n\t}\n}\n",
-		"greet.go":          "package greet\n\nimport \"strings\"\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Shout(n string) string { return strings.ToUpper(Greet(n)) }\n",
-		"declared greet.go": "package greet\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Shout(n string) string { return \"\" }\n",
+		"shout_test.go": "package greet\n\nimport \"testing\"\n\nfunc TestShout(t *testing.T) {\n\tif Shout(\"a\") != \"HELLO, A\" {\n\t\tt.Fatal()\n\t}\n}\n",
+		"greet.go":      "package greet\n\nimport \"strings\"\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Shout(n string) string { return strings.ToUpper(Greet(n)) }\n",
 	}}, Estate: est, Gate: gate.New(est), Person: "a test"}
 	var run *Run
 	run = New(cfg, repo, "make it possible to shout the greeting", func() {

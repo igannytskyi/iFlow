@@ -191,22 +191,6 @@ func goBuild(files []string) []string {
 	return cmd
 }
 
-// goVet builds the tests of the packages holding the files named, running
-// none, and has the compiler say every error it finds: go vet stops at the
-// first, and a test's wrong call hides behind the names it rightly finds
-// missing.
-func goVet(files []string) []string {
-	cmd := []string{"go", "test", "-count=1", "-run", "^$", "-gcflags=-e"}
-	seen := map[string]bool{}
-	for _, f := range files {
-		if d := "./" + filepath.ToSlash(filepath.Dir(f)); !seen[d] {
-			seen[d] = true
-			cmd = append(cmd, d)
-		}
-	}
-	return cmd
-}
-
 // Settle closes an escalation of the change in dir by the person's decision,
 // and keeps the decision with the others, so that no later author raises
 // again what was settled once.

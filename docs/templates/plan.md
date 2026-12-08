@@ -23,13 +23,10 @@ Each unit as a ticket its agent can carry out having read nothing else.
 Serves: <FR-n, CR-nnn-nn>
 
 Relies on:
-- <what exists, or what an earlier unit provides>
+- <what exists, or what an earlier unit writes>
 
 Tasks:
 1. <in order>
-
-Provides:
-- <names and signatures, exactly>
 
 Constraints:
 - <what not to touch>
