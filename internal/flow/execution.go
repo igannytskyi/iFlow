@@ -11,8 +11,10 @@ import (
 	"github.com/igannytskyi/iflow/internal/agent/harness"
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/estate"
+	"github.com/igannytskyi/iflow/internal/language"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/method/meta"
+	"github.com/igannytskyi/iflow/internal/sandbox"
 )
 
 // codeScope is every file the units of the plan may change, in plan order,
@@ -71,7 +73,7 @@ func (r *Run) leftByTests(ctx context.Context, ws string, before map[string][32]
 	bounded, cancel := context.WithTimeout(ctx, r.cfg.Bounds.Agent.Filled().SuiteTime.D())
 	defer cancel()
 	for _, cmd := range checks {
-		_, _, _ = runIn(bounded, ws, cmd)
+		_, _, _ = sandbox.Run(bounded, ws, cmd)
 	}
 	var left []string
 	for _, p := range outside {
@@ -204,7 +206,7 @@ func (r *Run) carry(ctx context.Context, i int, on []onto, prof profile, ok bool
 	if len(breaks) > 0 {
 		return c, fmt.Errorf("%s wrote tests whose ledger does not hold: %s", u.id, strings.Join(breaks, "; "))
 	}
-	if prof.format != nil {
+	if prof.Format != nil {
 		// Form is not the agent's to spend turns on: what it wrote is put in
 		// the estate's one form before it is kept, and what cannot be is
 		// left as written, for the check to say why.
@@ -214,8 +216,8 @@ func (r *Run) carry(ctx context.Context, i int, on []onto, prof profile, ok bool
 				written = append(written, ch.Path)
 			}
 		}
-		if cmd := prof.format(written); cmd != nil {
-			_, _, _ = runIn(ctx, ws, resolve(ws, cmd))
+		if cmd := prof.Format(written); cmd != nil {
+			_, _, _ = sandbox.Run(ctx, ws, sandbox.Resolve(ws, cmd))
 		}
 	}
 	if err := harness.Keep(ws, changes, filepath.Join(c.store, "files")); err != nil {
@@ -266,31 +268,31 @@ func (r *Run) byAgent(ctx context.Context, i int, ws string, on []onto, scope []
 		// once, in assurance, and what it finds comes back to be mended —
 		// and the whole suite where not.
 		task.CheckTime = r.cfg.Bounds.Agent.Filled().SuiteTime.D()
-		task.Check = resolve(ws, prof.bounded(prof.suite, task.CheckTime))
-		if prof.packages != nil {
-			if cmd := prof.packages(ws, r.touched()); cmd != nil {
-				task.Check = resolve(ws, prof.bounded(cmd, task.CheckTime))
+		task.Check = sandbox.Resolve(ws, prof.Bounded(prof.Suite, task.CheckTime))
+		if prof.Packages != nil {
+			if cmd := prof.Packages(ws, r.touched()); cmd != nil {
+				task.Check = sandbox.Resolve(ws, prof.Bounded(cmd, task.CheckTime))
 			}
 		}
 		// The change's own tests run first: seconds, where the whole suite
 		// takes minutes, and most of what fails fails there.
 		if names := r.newTestNames(prof); len(names) > 0 {
-			task.First = resolve(ws, prof.only(names))
+			task.First = sandbox.Resolve(ws, prof.Only(names))
 		}
 	case len(r.criterionTests(i)) > 0:
 		// The criteria it serves last are judged after it, by their own
 		// tests: the estate builds, and those tests pass.
-		task.First = resolve(ws, prof.build)
-		task.Check = resolve(ws, prof.only(r.criterionTests(i)))
-	case len(prof.build) > 0:
-		task.Check = resolve(ws, prof.build) // an earlier one leaves the estate building
+		task.First = sandbox.Resolve(ws, prof.Build)
+		task.Check = sandbox.Resolve(ws, prof.Only(r.criterionTests(i)))
+	case len(prof.Build) > 0:
+		task.Check = sandbox.Resolve(ws, prof.Build) // an earlier one leaves the estate building
 	}
 	for _, cmd := range [][]string{task.First, task.Check} {
 		if len(cmd) > 0 {
 			c.checks = append(c.checks, cmd)
 		}
 	}
-	if ok && i == len(r.units)-1 && prof.report != nil && prof.report.all != nil {
+	if ok && i == len(r.units)-1 && prof.Report != nil && prof.Report.All != nil {
 		// The last unit's check runs the estate's own tests: what failed
 		// there before its edits is the estate's, never a reason the unit
 		// is not done (baseline.go).
@@ -322,19 +324,19 @@ func (r *Run) byAgent(ctx context.Context, i int, ws string, on []onto, scope []
 	task.Keep = r.keep(u.id)
 	task.Graph = estateGraph{repo: here, root: ws}
 	// The estate's language says where its libraries can be read.
-	if l, ok := languageOfEstate(r.repo); ok && l.libraries != nil {
-		task.Libraries = l.libraries()
+	if l, ok := language.OfEstate(r.repo); ok && l.Libraries != nil {
+		task.Libraries = l.Libraries()
 	}
 	if ok && prof.quick != nil {
 		task.Quick = func(files []string) []string {
 			if cmd := prof.quick(files); cmd != nil {
-				return resolve(ws, cmd)
+				return sandbox.Resolve(ws, cmd)
 			}
 			return nil
 		}
 	}
-	if l, found := scopeLanguage(scope); ok && found {
-		if server := serverFor(l); server != nil {
+	if l, found := language.OfScope(scope); ok && found {
+		if server := l.Server(); server != nil {
 			d := &diagnoser{root: ws, command: server}
 			task.Diagnose = d.diagnose
 			defer func() {
@@ -344,8 +346,8 @@ func (r *Run) byAgent(ctx context.Context, i int, ws string, on []onto, scope []
 			}()
 		}
 	}
-	if ok && prof.focus != nil {
-		task.Focus = func(pattern, path string) []string { return resolve(ws, prof.focus(pattern, path)) }
+	if ok && prof.Focus != nil {
+		task.Focus = func(pattern, path string) []string { return sandbox.Resolve(ws, prof.Focus(pattern, path)) }
 	}
 	r.say(4, u.id, "%s handed to %s: %d tokens, of %d an agent is handed at most", u.id, r.cfg.Executor.Name(), handed, r.cfg.packBudget())
 	res, err := r.cfg.Executor.Run(llm.Within(ctx, "unit "+u.id), task, func(e harness.Event) {
@@ -535,7 +537,7 @@ func (r *Run) keep(unit string) func(rel string, content []byte) string {
 		}
 		var have []string
 		if content != nil {
-			have = testsIn(rel, string(content))
+			have = language.TestsDeclared(rel, content)
 		}
 		var gone []string
 		for _, n := range names {
@@ -686,7 +688,7 @@ func (r *Run) judgesSomething(ctx context.Context, u unit, c carried, ws string,
 		}
 	}
 	run := runTests(ctx, bare, prof, names)
-	r.cost(artifact.Cost{Area: 4, Unit: u.id, What: "the tests run against the estate as it stood", Actor: prof.name}, llm.Usage{}, run.Took)
+	r.cost(artifact.Cost{Area: 4, Unit: u.id, What: "the tests run against the estate as it stood", Actor: prof.Name}, llm.Usage{}, run.Took)
 	_ = os.WriteFile(filepath.Join(c.store, "failing-before.txt"), []byte(run.Out), 0o644)
 	if run.Unbuilt != "" {
 		// What they call is not there before the change: they fail.
@@ -695,7 +697,7 @@ func (r *Run) judgesSomething(ctx context.Context, u unit, c carried, ws string,
 	}
 	if missed := run.notRun(names); len(missed) > 0 {
 		return fmt.Errorf("%s: the estate's own runner (%s) did not run %s — they are where it does not look; it said: %s",
-			u.id, prof.name, strings.Join(missed, ", "), lastLines(run.Out, 3))
+			u.id, prof.Name, strings.Join(missed, ", "), lastLines(run.Out, 3))
 	}
 	if len(run.failed(names)) == 0 {
 		// What they all judge holds already.

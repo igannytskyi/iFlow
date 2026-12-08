@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/igannytskyi/iflow/internal/estate"
+	"github.com/igannytskyi/iflow/internal/language"
 	"github.com/igannytskyi/iflow/internal/method/gate"
 )
 
@@ -19,7 +20,7 @@ func TestTheEstatesToolIsFoundNotToRunBeforeAModelIsPaid(t *testing.T) {
 	t.Parallel()
 	repo := t.TempDir()
 	r := &Run{repo: repo}
-	runs := profile{language: language{probe: []string{"sh", "-c", "true"}}}
+	runs := profile{Language: language.Language{Probe: []string{"sh", "-c", "true"}}}
 	if why := r.environment(context.Background(), runs); why != "" {
 		t.Fatalf("a tool that runs was said not to: %s", why)
 	}
@@ -31,7 +32,7 @@ func TestTheEstatesToolIsFoundNotToRunBeforeAModelIsPaid(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo, "mise.toml"), []byte("[tools]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	here := profile{language: language{probe: []string{"sh", "-c", "test -f mise.toml || { echo no version is set; exit 1; }; test -f only-here || { echo not trusted here; exit 1; }"}}}
+	here := profile{Language: language.Language{Probe: []string{"sh", "-c", "test -f mise.toml || { echo no version is set; exit 1; }; test -f only-here || { echo not trusted here; exit 1; }"}}}
 	why := r.environment(context.Background(), here)
 	if !strings.Contains(why, "a copy of it, where its agents work") || !strings.Contains(why, "not trusted here") {
 		t.Errorf("a tool that does not run in a copy was said: %q", why)

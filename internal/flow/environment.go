@@ -32,7 +32,7 @@ const probeTime = time.Minute
 // environment says where the estate's language's own tool does not run,
 // or "" where it runs in both places.
 func (r *Run) environment(ctx context.Context, prof profile) string {
-	if len(prof.probe) == 0 {
+	if len(prof.Probe) == 0 {
 		return ""
 	}
 	copied, err := os.MkdirTemp("", "iflow-ws-")
@@ -51,8 +51,8 @@ func (r *Run) environment(ctx context.Context, prof profile) string {
 		{"the project", r.repo},
 		{"a copy of it, where its agents work", copied},
 	} {
-		if said := probe(ctx, at.dir, prof.probe); said != "" {
-			return fmt.Sprintf("%s does not run in %s (%s): %s", shown(prof.probe), at.where, at.dir, said)
+		if said := probe(ctx, at.dir, prof.Probe); said != "" {
+			return fmt.Sprintf("%s does not run in %s (%s): %s", shown(prof.Probe), at.where, at.dir, said)
 		}
 	}
 	return ""

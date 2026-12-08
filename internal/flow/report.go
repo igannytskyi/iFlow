@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/igannytskyi/iflow/internal/sandbox"
 	"github.com/igannytskyi/iflow/internal/testrun"
 )
 
@@ -30,24 +31,6 @@ type testRun struct {
 	Why      string                     // why there is no report, where there is none
 }
 
-// report is how a language's runner is asked for a report of the tests
-// named, and how the report is read: the command, given the file it may
-// write the report to, and the reader, given what the command wrote and
-// the copy it ran in.
-type report struct {
-	cmd func(names []string, file, dir string) []string
-	// all is the command for every test of the packages the paths are in,
-	// or of the whole suite where it cannot tell them apart.
-	all  func(paths []string, file, dir string) []string
-	read func(out []byte, file, dir string) (testrun.Report, error)
-	// again, where given, readies the runs after the first in dir: what
-	// was built for them is built once and run as often as they are, not
-	// built again for each. It answers the command for the tests named and
-	// the folder it runs in, and what removes what it built; false where
-	// it cannot, and each run is then built as the first was.
-	again func(ctx context.Context, dir string, names []string) (cmd func(names []string) (string, []string), done func(), ok bool)
-}
-
 // runTests runs the tests named in dir as the estate's profile runs them,
 // and reads how each ended from its runner's report where it writes one.
 func runTests(ctx context.Context, dir string, prof profile, names []string) testRun {
@@ -61,11 +44,11 @@ func runTests(ctx context.Context, dir string, prof profile, names []string) tes
 	rerun := func(names []string) testRun { return runOnce(ctx, dir, prof, names) }
 	readied := false
 	ready := func(left []string) {
-		if readied || prof.report == nil || prof.report.again == nil {
+		if readied || prof.Report == nil || prof.Report.Again == nil {
 			return
 		}
 		readied = true
-		cmd, done, ok := prof.report.again(ctx, dir, left)
+		cmd, done, ok := prof.Report.Again(ctx, dir, left)
 		if !ok {
 			return
 		}
@@ -115,19 +98,19 @@ func runTests(ctx context.Context, dir string, prof profile, names []string) tes
 
 // runOnce is one run of the tests named.
 func runOnce(ctx context.Context, dir string, prof profile, names []string) testRun {
-	if prof.report == nil {
-		ok, out, took := runIn(ctx, dir, resolve(dir, prof.only(names)))
-		return testRun{Passed: ok, Out: out, Took: took, Why: prof.name + " writes no report this framework reads; the run is judged as a whole"}
+	if prof.Report == nil {
+		ok, out, took := sandbox.Run(ctx, dir, sandbox.Resolve(dir, prof.Only(names)))
+		return testRun{Passed: ok, Out: out, Took: took, Why: prof.Name + " writes no report this framework reads; the run is judged as a whole"}
 	}
 	f, err := os.CreateTemp("", "iflow-report-*")
 	if err != nil {
-		ok, out, took := runIn(ctx, dir, resolve(dir, prof.only(names)))
+		ok, out, took := sandbox.Run(ctx, dir, sandbox.Resolve(dir, prof.Only(names)))
 		return testRun{Passed: ok, Out: out, Took: took, Why: "no file for the report: " + err.Error()}
 	}
 	file := f.Name()
 	_ = f.Close()
 	defer os.Remove(file)
-	cmd := prof.report.cmd(names, file, dir) // as a claim names it: run wherever its tool is
+	cmd := prof.Report.Cmd(names, file, dir) // as a claim names it: run wherever its tool is
 	return runReported(ctx, dir, dir, prof, cmd, file)
 }
 
@@ -135,14 +118,14 @@ func runOnce(ctx context.Context, dir string, prof profile, names []string) test
 // report it writes: to file, where it writes one there; "" where it is
 // what it says.
 func runReported(ctx context.Context, at, dir string, prof profile, cmd []string, file string) testRun {
-	ok, out, took := runIn(ctx, at, resolve(at, cmd))
-	rep, err := prof.report.read([]byte(out), file, dir)
+	ok, out, took := sandbox.Run(ctx, at, sandbox.Resolve(at, cmd))
+	rep, err := prof.Report.Read([]byte(out), file, dir)
 	if err != nil {
 		return testRun{Passed: ok, Out: out, Took: took, Why: "its report could not be read: " + err.Error()}
 	}
 	text := out
-	if prof.name == "go test" {
-		text = testrun.GoText([]byte(out)) // what go test says for people, out of its report
+	if prof.Report.Text != nil {
+		text = prof.Report.Text([]byte(out)) // what the runner says for people, out of its report
 	}
 	return testRun{Passed: ok, Out: text, Took: took, Reported: true, Results: rep.Results, Unbuilt: rep.Unbuilt, Cmd: cmd, Raw: out}
 }
@@ -150,8 +133,8 @@ func runReported(ctx context.Context, at, dir string, prof profile, cmd []string
 // runAll runs every test of the packages paths are in, in dir, and reads
 // how each ended; a run not reported where the runner writes no report.
 func runAll(ctx context.Context, dir string, prof profile, paths []string) testRun {
-	if prof.report == nil || prof.report.all == nil {
-		return testRun{Why: prof.name + " writes no report of every test this framework reads"}
+	if prof.Report == nil || prof.Report.All == nil {
+		return testRun{Why: prof.Name + " writes no report of every test this framework reads"}
 	}
 	f, err := os.CreateTemp("", "iflow-report-*")
 	if err != nil {
@@ -160,7 +143,7 @@ func runAll(ctx context.Context, dir string, prof profile, paths []string) testR
 	file := f.Name()
 	_ = f.Close()
 	defer os.Remove(file)
-	return runReported(ctx, dir, dir, prof, prof.report.all(paths, file, dir), file)
+	return runReported(ctx, dir, dir, prof, prof.Report.All(paths, file, dir), file)
 }
 
 // failing is every test the report says did not pass.

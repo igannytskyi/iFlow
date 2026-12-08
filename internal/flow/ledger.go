@@ -3,15 +3,13 @@ package flow
 import (
 	"encoding/json"
 	"fmt"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/igannytskyi/iflow/internal/language"
 	"github.com/igannytskyi/iflow/internal/method/meta"
 )
 
@@ -62,7 +60,7 @@ func ledgerOf(ws string, u unit, entries []ledgerEntry) ([]meta.TestRecord, []st
 		if err != nil {
 			continue // a file of the scope not written: no tests of it
 		}
-		declared[f] = declaredTests(f, src)
+		declared[f] = language.TestsDeclared(f, src)
 	}
 	seen := map[[2]string]bool{}
 	judged := map[string]bool{}
@@ -126,51 +124,6 @@ func byDeclaredName(test string, declared []string) string {
 		return last
 	}
 	return test
-}
-
-// declaredTests is the tests file declares, read by its language's own
-// parser where the framework has one: for Go, every top-level function
-// named Test or Fuzz that takes *testing.T or *testing.F.
-func declaredTests(file string, src []byte) []string {
-	if filepath.Ext(file) != ".go" {
-		return testsIn(file, string(src))
-	}
-	out, err := goTests(file, src)
-	if err != nil {
-		return testsIn(file, string(src)) // a file that does not parse fails its build, which says why
-	}
-	return out
-}
-
-// goTests is the tests a Go file declares, by go/parser.
-func goTests(file string, src []byte) ([]string, error) {
-	f, err := parser.ParseFile(token.NewFileSet(), file, src, parser.SkipObjectResolution)
-	if err != nil {
-		return nil, err
-	}
-	var out []string
-	for _, d := range f.Decls {
-		fn, ok := d.(*ast.FuncDecl)
-		if !ok || fn.Recv != nil || fn.Type.Params == nil || len(fn.Type.Params.List) != 1 {
-			continue
-		}
-		name := fn.Name.Name
-		want := ""
-		switch {
-		case strings.HasPrefix(name, "Test"):
-			want = "T"
-		case strings.HasPrefix(name, "Fuzz"):
-			want = "F"
-		default:
-			continue
-		}
-		if star, ok := fn.Type.Params.List[0].Type.(*ast.StarExpr); ok {
-			if sel, ok := star.X.(*ast.SelectorExpr); ok && sel.Sel.Name == want {
-				out = append(out, name)
-			}
-		}
-	}
-	return out, nil
 }
 
 // ledgerTests is the names of the tests in the ledger kept so far, of the

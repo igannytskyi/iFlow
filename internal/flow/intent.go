@@ -15,6 +15,7 @@ import (
 
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/estate"
+	"github.com/igannytskyi/iflow/internal/language"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/method/meta"
 )
@@ -158,7 +159,7 @@ func (r *Run) overview() string {
 			var at []string
 			for _, p := range l.Places {
 				at = append(at, fmt.Sprintf("%s:%d", p.File, p.Start))
-				if !slices.Contains(files, p.File) && !strings.HasSuffix(p.File, "_test.go") {
+				if !slices.Contains(files, p.File) && !repo.IsTest(p.File) {
 					files = append(files, p.File)
 				}
 			}
@@ -173,9 +174,9 @@ func (r *Run) overview() string {
 		b.WriteString("\n")
 	}
 	if p, ok := detect(r.repo); ok {
-		b.WriteString("Its tests are run with " + shown(p.suite) + "; a new test goes where that runs it, or it judges nothing.\n")
+		b.WriteString("Its tests are run with " + shown(p.Suite) + "; a new test goes where that runs it, or it judges nothing.\n")
 		// A runner the estate keeps as a script says itself where it looks.
-		if script, err := os.ReadFile(filepath.Join(r.repo, p.suite[0])); err == nil && len(script) < 2000 {
+		if script, err := os.ReadFile(filepath.Join(r.repo, p.Suite[0])); err == nil && len(script) < 2000 {
 			b.WriteString("It reads:\n\n```\n" + strings.TrimSpace(string(script)) + "\n```\n")
 		}
 	}
@@ -707,7 +708,7 @@ func (r *Run) writeIntent(d draft) error {
 	suite := d.SuiteTests
 	if len(suite) == 0 {
 		if p, ok := detect(r.repo); ok {
-			suite = []string{p.name}
+			suite = []string{p.Name}
 		}
 	}
 	for _, t := range suite {
@@ -792,7 +793,7 @@ func terms(d draft) []string {
 func sourceFiles(paths []string) []string {
 	var out []string
 	for _, p := range paths {
-		if _, ok := languageOfFile(p); ok {
+		if _, ok := language.OfFile(p); ok {
 			out = append(out, p)
 		}
 	}

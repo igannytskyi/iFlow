@@ -7,12 +7,17 @@
 package sandbox
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
+	"time"
+
+	"github.com/igannytskyi/iflow/internal/machine"
 )
 
 var (
@@ -146,3 +151,33 @@ func goDirs(getenv func(string) string, goos string) map[string]string {
 	}
 	return dirs
 }
+
+// Run runs cmd in dir, in the sandbox's environment, holding a share of
+// the machine while it runs; it says whether it passed, what it said, and
+// how long it took.
+func Run(ctx context.Context, dir string, cmd []string) (bool, string, time.Duration) {
+	release, err := machine.Hold(ctx)
+	if err != nil {
+		return false, err.Error(), 0
+	}
+	defer release()
+	c := exec.CommandContext(ctx, cmd[0], cmd[1:]...)
+	c.Dir, c.Env = dir, Env()
+	began := time.Now()
+	out, err := c.CombinedOutput()
+	return err == nil, string(out), time.Since(began)
+}
+
+// Resolve turns a command as a record names it into one that can be run in
+// dir: a file the project keeps by its path there, anything else from PATH.
+func Resolve(dir string, cmd []string) []string {
+	out := slices.Clone(cmd)
+	if p := filepath.Join(dir, cmd[0]); regular(p) {
+		out[0] = p
+	} else if p, err := exec.LookPath(cmd[0]); err == nil {
+		out[0] = p
+	}
+	return out
+}
+
+func regular(p string) bool { st, err := os.Stat(p); return err == nil && st.Mode().IsRegular() }
