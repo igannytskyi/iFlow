@@ -2528,3 +2528,21 @@ func TestTheShortRouteIsOnlyForASmallChange(t *testing.T) {
 		t.Error("a route that is none is not refused")
 	}
 }
+
+// A run whose context a keeping service ended says it was kept, not a bare
+// "context canceled"; one ended without a cause says what it said.
+func TestARunStoppedByItsKeeperSaysItIsKept(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancelCause(context.Background())
+	inner, stop := context.WithCancel(ctx)
+	defer stop()
+	cancel(ErrKept)
+	if err := stopCause(inner, fmt.Errorf("area 4: %w", inner.Err())); !errors.Is(err, ErrKept) {
+		t.Errorf("stopped with %v", err)
+	}
+	plain, end := context.WithCancel(context.Background())
+	end()
+	if err := stopCause(plain, plain.Err()); !errors.Is(err, context.Canceled) {
+		t.Errorf("stopped with %v", err)
+	}
+}

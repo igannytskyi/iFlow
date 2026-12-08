@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
@@ -177,8 +178,13 @@ func (s *Service) shutdown(keep bool) protocol.ShutdownResult {
 		for _, e := range live {
 			e.mu.Lock()
 			e.stopped = true
+			kept := !e.varied && keep && s.keepFile != ""
 			e.mu.Unlock()
-			e.cancel()
+			if kept {
+				e.cancel(flow.ErrKept)
+			} else {
+				e.cancel(nil)
+			}
 		}
 		deadline := time.Now().Add(time.Minute)
 		for time.Now().Before(deadline) && slices.ContainsFunc(live, func(e *entry) bool {

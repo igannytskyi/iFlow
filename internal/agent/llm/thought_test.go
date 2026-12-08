@@ -64,3 +64,30 @@ func TestAnAnswerCutAfterItBeganIsNotAskedAgain(t *testing.T) {
 		t.Errorf("got %q after %d asks", got, n)
 	}
 }
+
+// A JSON object cut at its length does not read: it is asked again, once,
+// not thinking, so that all its room is the answer's.
+func TestAJSONAnswerCutAtItsLengthIsAskedAgainNotThinking(t *testing.T) {
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Reasoning *struct {
+				Enabled *bool `json:"enabled"`
+			} `json:"reasoning"`
+		}
+		b, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(b, &req)
+		if req.Reasoning != nil && req.Reasoning.Enabled != nil && !*req.Reasoning.Enabled {
+			asked = append(asked, "off")
+			io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"{\"a\":1}"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`)
+			return
+		}
+		asked = append(asked, "on")
+		io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"{\"a\":"},"finish_reason":"length"}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`)
+	}))
+	defer srv.Close()
+	o := OpenAI{BaseURL: srv.URL + "/openrouter.ai/v1", Key: "k", Model: "m", Effort: "medium"}
+	if got, _, _ := o.Ask(context.Background(), "Answer with one JSON object.", "q"); got != `{"a":1}` || len(asked) != 2 || asked[1] != "off" {
+		t.Errorf("got %q, asked %v", got, asked)
+	}
+}

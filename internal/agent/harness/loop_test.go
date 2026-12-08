@@ -554,3 +554,25 @@ func TestTheFastCheckRunsFirst(t *testing.T) {
 		t.Error("the whole check did not run once the fast one passed")
 	}
 }
+
+// A paid agent reading on without changing anything is told so when it has
+// read ReadNudge times, and again at ReadStop, before its time runs out.
+func TestAPaidAgentReadingOnIsToldTwice(t *testing.T) {
+	ws := t.TempDir()
+	var turns []llm.Message
+	for i := range 55 {
+		turns = append(turns, calling("list_dir", map[string]string{"path": "." + strings.Repeat("/.", i)}))
+	}
+	turns = append(turns, llm.Message{Content: "nothing to change"})
+	var sent [][]llm.Message
+	_, _ = Loop{Model: chatting{sent: &sent, turns: turns}}.Run(context.Background(), Task{Workspace: ws, Goal: "g", Scope: []string{"a.go"}, BudgetUSD: 100}, func(Event) {})
+	told := 0
+	for _, m := range sent[len(sent)-1] {
+		if m.Role == "user" && strings.Contains(m.Content, "read enough") {
+			told++
+		}
+	}
+	if told != 2 {
+		t.Errorf("told %d times to act", told)
+	}
+}

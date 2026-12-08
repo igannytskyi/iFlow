@@ -564,12 +564,28 @@ func (r *Run) Start(ctx context.Context) error {
 			r.say(i+1, r.id("INT"), "%v", err)
 		}
 		if err != nil {
+			err = stopCause(ctx, err)
 			r.halted(i + 1)
 			r.stopped(i+1, err)
 			return err
 		}
 	}
 	return nil
+}
+
+// ErrKept is why a run stops when the service carrying it ends and keeps
+// it: the next service carries it on, and no one need resume it.
+var ErrKept = errors.New("the service stopped and kept the run; the next carries it on from here")
+
+// stopCause is why a run whose context ended stopped, where whoever ended
+// it said: not a bare "context canceled".
+func stopCause(ctx context.Context, err error) error {
+	if errors.Is(err, context.Canceled) {
+		if c := context.Cause(ctx); c != nil && !errors.Is(c, context.Canceled) {
+			return c
+		}
+	}
+	return err
 }
 
 // halted marks the area a run ended in, short of its end, as stopped:
