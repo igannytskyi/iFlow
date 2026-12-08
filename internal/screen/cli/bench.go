@@ -18,6 +18,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/service"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // suite is the reference tasks the framework is measured by.
@@ -488,7 +489,7 @@ func benchOne(ctx context.Context, c *service.Client, follow func(run string) <-
 		}
 		select {
 		case <-moved:
-		case <-time.After(30 * time.Second): // what was told while it was being started
+		case <-time.After(tuning.Timings().Told.D()): // what was told while it was being started
 		case <-c.Done():
 			res.Outcome, res.Why = "broken", "the service ended while the task was carried"
 			return res

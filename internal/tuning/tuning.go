@@ -234,6 +234,9 @@ type Models struct {
 	// is sent again; Backoff, the longest wait between two.
 	Retries int      `json:"retries,omitempty"`
 	Backoff Duration `json:"backoff,omitzero"`
+	// BackoffFirst is the first wait, doubled on each attempt after it,
+	// where the server does not say how long.
+	BackoffFirst Duration `json:"backoff_first,omitzero"`
 	// Timeout bounds one request; MaxTokens, what one answer says, where
 	// the role does not say; ThinkTokens, what a reasoning model may think
 	// before it, apart, so that a model that thinks long does not think
@@ -257,15 +260,16 @@ type Models struct {
 func (m Models) Filled() Models {
 	d := Default().Models
 	return Models{
-		Retries:     or(m.Retries, d.Retries),
-		Backoff:     or(m.Backoff, d.Backoff),
-		Timeout:     or(m.Timeout, d.Timeout),
-		MaxTokens:   or(m.MaxTokens, d.MaxTokens),
-		ThinkTokens: or(m.ThinkTokens, d.ThinkTokens),
-		PricesFresh: or(m.PricesFresh, d.PricesFresh),
-		PricesTime:  or(m.PricesTime, d.PricesTime),
-		KeyHeld:     or(m.KeyHeld, d.KeyHeld),
-		ReadyTime:   or(m.ReadyTime, d.ReadyTime),
+		Retries:      or(m.Retries, d.Retries),
+		Backoff:      or(m.Backoff, d.Backoff),
+		BackoffFirst: or(m.BackoffFirst, d.BackoffFirst),
+		Timeout:      or(m.Timeout, d.Timeout),
+		MaxTokens:    or(m.MaxTokens, d.MaxTokens),
+		ThinkTokens:  or(m.ThinkTokens, d.ThinkTokens),
+		PricesFresh:  or(m.PricesFresh, d.PricesFresh),
+		PricesTime:   or(m.PricesTime, d.PricesTime),
+		KeyHeld:      or(m.KeyHeld, d.KeyHeld),
+		ReadyTime:    or(m.ReadyTime, d.ReadyTime),
 	}
 }
 
@@ -297,6 +301,9 @@ type Service struct {
 	// go; Kept, how long one another keeps (systemd) is waited for to
 	// listen again, as across a deploy.
 	Start Duration `json:"start,omitzero"`
+	// Clone is how long, beyond Start, a project the service is asked to
+	// add is waited for: a repository it clones takes its time.
+	Clone Duration `json:"clone,omitzero"`
 	End   Duration `json:"end,omitzero"`
 	Kept  Duration `json:"kept,omitzero"`
 	// Heavy is how many heavy commands — an estate's suite, a unit's
@@ -307,7 +314,7 @@ type Service struct {
 // Filled is s with every zero field its default.
 func (s Service) Filled() Service {
 	d := Default().Service
-	return Service{Start: or(s.Start, d.Start), End: or(s.End, d.End), Kept: or(s.Kept, d.Kept), Heavy: or(s.Heavy, d.Heavy)}
+	return Service{Start: or(s.Start, d.Start), Clone: or(s.Clone, d.Clone), End: or(s.End, d.End), Kept: or(s.Kept, d.Kept), Heavy: or(s.Heavy, d.Heavy)}
 }
 
 // Default is every bound as it is where the person set none: the values

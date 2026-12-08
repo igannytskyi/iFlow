@@ -76,8 +76,9 @@ func Start(ctx context.Context, b tuning.Service, socket, client string, changed
 // waited for, where it does not come.
 func await(ctx context.Context, within time.Duration, socket, client string, changed func(run string), keeper string) (*Client, error) {
 	// A service comes up in a few milliseconds: it is looked for at once
-	// and then less and less often, not once every tenth of a second.
-	deadline, wait := time.Now().Add(within), 2*time.Millisecond
+	// and then less and less often, up to the most the timing allows.
+	tm := tuning.Timings()
+	deadline, wait := time.Now().Add(within), tm.DialFirst.D()
 	for {
 		c, err := Dial(ctx, socket, client, changed)
 		if err == nil {
@@ -94,7 +95,7 @@ func await(ctx context.Context, within time.Duration, socket, client string, cha
 			return nil, ctx.Err()
 		case <-time.After(wait):
 		}
-		wait = min(2*wait, 100*time.Millisecond)
+		wait = min(2*wait, tm.DialMost.D())
 	}
 }
 
@@ -174,7 +175,7 @@ func Gone(ctx context.Context, socket string, within time.Duration) error {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(200 * time.Millisecond):
+		case <-time.After(tuning.Timings().Poll.D()):
 		}
 	}
 }

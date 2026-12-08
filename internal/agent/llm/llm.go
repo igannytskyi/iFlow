@@ -471,7 +471,7 @@ func (o OpenAI) post(ctx context.Context, body []byte) ([]byte, error) {
 		if err == nil {
 			return raw, nil
 		}
-		if ctx.Err() != nil || attempt >= b.Retries || wait(ctx, backoff(attempt, "", b.Backoff.D())) != nil {
+		if ctx.Err() != nil || attempt >= b.Retries || wait(ctx, backoff(attempt, "", b.BackoffFirst.D(), b.Backoff.D())) != nil {
 			return nil, fmt.Errorf("model: %s: the answer was cut off: %w", o.BaseURL, err)
 		}
 	}
@@ -499,7 +499,7 @@ func (o OpenAI) send(ctx context.Context, body []byte) (*http.Response, error) {
 		resp, err := client.Do(hr)
 		if err != nil {
 			if ctx.Err() == nil && attempt < b.Retries {
-				if wait(ctx, backoff(attempt, "", b.Backoff.D())) == nil {
+				if wait(ctx, backoff(attempt, "", b.BackoffFirst.D(), b.Backoff.D())) == nil {
 					continue
 				}
 			}
@@ -511,7 +511,7 @@ func (o OpenAI) send(ctx context.Context, body []byte) (*http.Response, error) {
 		raw, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
 		if again(resp.StatusCode) && attempt < b.Retries {
-			if wait(ctx, backoff(attempt, resp.Header.Get("Retry-After"), b.Backoff.D())) == nil {
+			if wait(ctx, backoff(attempt, resp.Header.Get("Retry-After"), b.BackoffFirst.D(), b.Backoff.D())) == nil {
 				continue
 			}
 		}
@@ -529,12 +529,12 @@ func again(status int) bool {
 }
 
 // backoff is how long to wait before an attempt: what the server asked,
-// or two, four, eight… seconds, never more than longest.
-func backoff(attempt int, retryAfter string, longest time.Duration) time.Duration {
+// or first doubled on each attempt, never more than longest.
+func backoff(attempt int, retryAfter string, first, longest time.Duration) time.Duration {
 	if s, err := strconv.Atoi(strings.TrimSpace(retryAfter)); err == nil && s > 0 {
 		return min(time.Duration(s)*time.Second, longest)
 	}
-	return min(time.Duration(2<<attempt)*time.Second, longest)
+	return min(first<<attempt, longest)
 }
 
 func wait(ctx context.Context, d time.Duration) error {

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/igannytskyi/iflow/internal/atomicfile"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // Home is the directory holding the framework that judges. IFLOW_HOME names
@@ -137,11 +138,6 @@ func (s stamp) String() string {
 	return ":" + strconv.FormatInt(s.size, 10) + ":" + strconv.FormatInt(s.mod.UnixNano(), 10) + ";"
 }
 
-// racyWithin is how long after a file was written its stamp is not trusted:
-// a file system that keeps times to the second could write it again in the
-// same second, at the same size, and leave its stamp as it was.
-const racyWithin = 2 * time.Second
-
 // derivedOnce is what remembered holds: a value derived from files, the
 // stamps they had when it was, and whether it may be kept.
 type derivedOnce struct {
@@ -153,7 +149,7 @@ var derived sync.Map // name → derivedOnce
 
 // remembered is derive's value for name, derived again only when sig — the
 // stamps of the files it reads — has moved since the last time. A value read
-// from a file written within racyWithin of the reading is not kept.
+// from a file written within tuning's Racy of the reading is not kept.
 func remembered(name, sig string, files []string, derive func() string) string {
 	if d, ok := derived.Load(name); ok && d.(derivedOnce).sig == sig {
 		return d.(derivedOnce).value
@@ -161,7 +157,7 @@ func remembered(name, sig string, files []string, derive func() string) string {
 	began := time.Now()
 	v := derive()
 	for _, f := range files {
-		if s := stampOf(f); s.size >= 0 && began.Sub(s.mod) < racyWithin {
+		if s := stampOf(f); s.size >= 0 && began.Sub(s.mod) < tuning.Timings().Racy.D() {
 			return v
 		}
 	}

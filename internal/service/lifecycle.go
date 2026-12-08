@@ -15,6 +15,7 @@ import (
 
 	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // A service is replaced, never patched: a screen built later than the
@@ -174,7 +175,7 @@ func (s *Service) shutdown(keep bool) protocol.ShutdownResult {
 	}
 	go func() {
 		// The answer is written before the service stops listening.
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(tuning.Timings().Poll.D())
 		for _, e := range live {
 			e.mu.Lock()
 			e.stopped = true
@@ -186,13 +187,13 @@ func (s *Service) shutdown(keep bool) protocol.ShutdownResult {
 				e.cancel(nil)
 			}
 		}
-		deadline := time.Now().Add(time.Minute)
+		deadline := time.Now().Add(tuning.Timings().Drain.D())
 		for time.Now().Before(deadline) && slices.ContainsFunc(live, func(e *entry) bool {
 			e.mu.Lock()
 			defer e.mu.Unlock()
 			return !e.finished
 		}) {
-			time.Sleep(100 * time.Millisecond)
+			time.Sleep(tuning.Timings().Poll.D())
 		}
 		s.quit()
 	}()

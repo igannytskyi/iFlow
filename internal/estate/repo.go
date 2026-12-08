@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/igannytskyi/iflow/internal/estate/reader"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // outsideNames are not the estate. A boundary nobody draws includes whatever
@@ -90,12 +91,6 @@ type file struct {
 	// that its metadata cannot be trusted to say it is unchanged.
 	racy bool
 }
-
-// racyWithin is how long after a file was written its size and
-// modification time are not taken to say what it holds: a file system that
-// keeps times to the second could write it again in the same second, at the
-// same size, and leave both as they were.
-const racyWithin = 2 * time.Second
 
 // Repo is one repository of the estate, as it stands on disk now.
 type Repo struct {
@@ -179,7 +174,7 @@ func (r *Repo) all() []file {
 			} else if st, err = d.Info(); err != nil {
 				return nil
 			}
-			f := file{rel: rel, abs: p, size: st.Size(), mod: st.ModTime(), racy: seen.Sub(st.ModTime()) < racyWithin}
+			f := file{rel: rel, abs: p, size: st.Size(), mod: st.ModTime(), racy: seen.Sub(st.ModTime()) < tuning.Timings().Racy.D()}
 			if was, ok := prior.file(rel); ok && !f.racy && !was.racy && was.size == f.size && was.mod.Equal(f.mod) {
 				f.readable, f.generated = was.readable, was.generated
 			} else {

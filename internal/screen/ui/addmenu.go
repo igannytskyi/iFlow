@@ -3,7 +3,6 @@ package ui
 import (
 	"context"
 	"strings"
-	"time"
 
 	"gioui.org/io/key"
 	"gioui.org/layout"
@@ -112,7 +111,7 @@ func (u *UI) addBy(t *site, p protocol.AddParams) {
 	}
 	t.addFail, t.cloning = "", p.URL
 	go func() {
-		ctx, cancel := context.WithTimeout(u.ctx, u.bounds().Service.Filled().Start.D()+time.Minute)
+		ctx, cancel := context.WithTimeout(u.ctx, u.bounds().Service.Filled().Start.D()+u.bounds().Service.Filled().Clone.D())
 		defer cancel()
 		pr, err := svc.AddProject(ctx, p)
 		t.added <- added{path: pr.Path, err: err}
