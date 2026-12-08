@@ -98,9 +98,14 @@ func (app *App) describeService(s protocol.InitializeResult, addr string) {
 		return
 	}
 	fmt.Fprintf(app.Out, "  log    %s\n", service.LogFile(addr))
-	if service.Older(s) {
+	switch {
+	case service.Older(s):
 		id, at := service.Build()
 		fmt.Fprintf(app.Out, "  this program is a later build (%s of %s): iflow service restart, or any screen opened, replaces it\n", id, at.Format(time.DateTime))
+	case service.Later(s):
+		id, at := service.Build()
+		fmt.Fprintf(app.Out, "  the service is a later build (%s of %s): iflow service restart puts this program's build (%s of %s) in its place\n",
+			s.Build, s.BuiltAt.Format(time.DateTime), id, at.Format(time.DateTime))
 	}
 }
 
