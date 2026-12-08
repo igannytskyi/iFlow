@@ -113,12 +113,7 @@ func (u *UI) taskCard(p *project, c *workspace.Change) func(minH int) W {
 				spent = money(c.Spent.CostUSD) + " spent"
 			}
 			unreadable := c.Unreadable != ""
-			// A state the palette may not know is drawn in the failure
-			// colour, so that a change that will not read is seen.
-			stateCol := u.p.Fail
-			if !unreadable {
-				stateCol = u.stateColor(state)
-			}
+			stateCol := u.stateColor(state)
 			return u.pressable(gtx, btn, false, cardRadius, u.card(minH, column(6,
 				func(gtx C) D {
 					return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(8)}.Layout(gtx,

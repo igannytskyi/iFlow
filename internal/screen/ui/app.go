@@ -659,7 +659,7 @@ func (u *UI) stateColor(s string) colorNRGBA {
 		return u.p.Accent
 	case "waiting for you":
 		return u.p.Note
-	case "stopped":
+	case "stopped", stateUnreadable:
 		return u.p.Fail
 	case "landed":
 		return u.p.OK
