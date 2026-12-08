@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -14,56 +15,48 @@ import (
 )
 
 // The reference suite reads, and every task names an estate that is there
-// and asks for something.
+// and asks for something. Whether its commits are in the history is said
+// by iflow bench, which carries them, not by a copy that may have none.
 func TestTheReferenceSuiteIsWhole(t *testing.T) {
 	for _, name := range []string{"bench.json", "real.json"} {
-		t.Run(name, func(t *testing.T) { suiteIsWhole(t, filepath.Join(gate.Home(), "examples", name)) })
+		t.Run(name, func(t *testing.T) {
+			file := filepath.Join(gate.Home(), "examples", name)
+			b, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var s suite
+			if err := json.Unmarshal(b, &s); err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range s.problems(filepath.Dir(file), func(string) bool { return true }) {
+				t.Error(p)
+			}
+		})
 	}
 }
 
-// suiteIsWhole holds the suite in file: every task names an estate that is
-// there and asks for something; one whose right outcome is known names a
-// commit to start from, and the tests of the outcome are where it says.
-func suiteIsWhole(t *testing.T, file string) {
-	b, err := os.ReadFile(file)
-	if err != nil {
+// A suite that cannot be carried says why, each thing that keeps it: what
+// a task lacks, and what of its right outcome the history does not hold.
+func TestASuiteThatCannotBeCarriedSaysWhy(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "greeting"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	var s suite
-	if err := json.Unmarshal(b, &s); err != nil {
-		t.Fatal(err)
+	s := suite{Tasks: []benchTask{
+		{Name: "a", Estate: "greeting", Statement: "shout"},
+		{Name: "a", Estate: "nowhere", Expect: "maybe"},
+		{Name: "b", Estate: "greeting", Statement: "x", Commit: "c1", Judge: &benchJudge{From: "f1", Tests: []string{"x_test.go"}, Run: []string{"t"}}},
+		{Name: "c", Estate: "greeting", Statement: "x", Judge: &benchJudge{From: "f1"}},
+	}}
+	got := s.problems(dir, func(rev string) bool { return rev != "f1:x_test.go" })
+	want := []string{
+		"a is named twice", "a asks for nothing", "a: no estate nowhere", `a expects "maybe", neither landed nor holds`,
+		"b: f1:x_test.go is not in the framework's history",
+		"c: a right outcome with no commit to start from, or nothing to judge by",
 	}
-	names := map[string]bool{}
-	for _, task := range s.Tasks {
-		if j := task.Judge; j != nil {
-			if task.Commit == "" || j.From == "" || len(j.Tests) == 0 || len(j.Run) == 0 {
-				t.Errorf("%s: a right outcome with no commit to start from, or nothing to judge by: %+v", task.Name, j)
-			}
-			// The tests are read from the history; a copy of the framework
-			// without it — an agent's workspace — has none to read them from.
-			if err := exec.Command("git", "-C", gate.Home(), "cat-file", "-e", j.From+"^{commit}").Run(); err != nil {
-				t.Logf("%s: %s is not in this copy's history; its tests are not looked for", task.Name, j.From)
-				continue
-			}
-			for _, f := range j.Tests {
-				if err := exec.Command("git", "-C", gate.Home(), "cat-file", "-e", j.From+":"+f).Run(); err != nil {
-					t.Errorf("%s: %s is not at %s", task.Name, f, j.From)
-				}
-			}
-		}
-		if names[task.Name] {
-			t.Errorf("%s is named twice", task.Name)
-		}
-		names[task.Name] = true
-		if task.Statement == "" {
-			t.Errorf("%s asks for nothing", task.Name)
-		}
-		if st, err := os.Stat(filepath.Join(filepath.Dir(file), task.Estate)); err != nil || !st.IsDir() {
-			t.Errorf("%s: no estate %s", task.Name, task.Estate)
-		}
-		if task.Expect != "" && task.Expect != "landed" && task.Expect != "holds" {
-			t.Errorf("%s expects %q", task.Name, task.Expect)
-		}
+	if !slices.Equal(got, want) {
+		t.Errorf("said %q,\nwant %q", got, want)
 	}
 }
 

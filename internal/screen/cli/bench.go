@@ -55,6 +55,59 @@ type benchJudge struct {
 	Run   []string `json:"run"`
 }
 
+// problems is what keeps the suite from being carried, each said: a task
+// that asks for nothing, names no estate there, is named twice or expects
+// what no run comes to; a right outcome with no commit to start from or
+// nothing to judge by, or whose commit or tests are not in the framework's
+// history, which has tells.
+func (s suite) problems(dir string, has func(rev string) bool) []string {
+	var out []string
+	names := map[string]bool{}
+	for _, task := range s.Tasks {
+		if names[task.Name] {
+			out = append(out, task.Name+" is named twice")
+		}
+		names[task.Name] = true
+		if task.Statement == "" {
+			out = append(out, task.Name+" asks for nothing")
+		}
+		if st, err := os.Stat(filepath.Join(dir, task.Estate)); err != nil || !st.IsDir() {
+			out = append(out, fmt.Sprintf("%s: no estate %s", task.Name, task.Estate))
+		}
+		if task.Expect != "" && task.Expect != "landed" && task.Expect != "holds" {
+			out = append(out, fmt.Sprintf("%s expects %q, neither landed nor holds", task.Name, task.Expect))
+		}
+		j := task.Judge
+		if j == nil {
+			continue
+		}
+		if task.Commit == "" || j.From == "" || len(j.Tests) == 0 || len(j.Run) == 0 {
+			out = append(out, task.Name+": a right outcome with no commit to start from, or nothing to judge by")
+			continue
+		}
+		for _, rev := range append([]string{task.Commit + "^{commit}", j.From + "^{commit}"}, prefixed(j.From+":", j.Tests)...) {
+			if !has(rev) {
+				out = append(out, fmt.Sprintf("%s: %s is not in the framework's history", task.Name, rev))
+			}
+		}
+	}
+	return out
+}
+
+// prefixed is every s, after p.
+func prefixed(p string, s []string) []string {
+	out := make([]string, len(s))
+	for i, x := range s {
+		out[i] = p + x
+	}
+	return out
+}
+
+// inHistory says whether rev names an object in the repository at dir.
+func inHistory(dir, rev string) bool {
+	return exec.Command("git", "-C", dir, "cat-file", "-e", rev).Run() == nil
+}
+
 // judgeTime is the most the tests of a task's right outcome are given.
 const judgeTime = 15 * time.Minute
 
@@ -179,6 +232,10 @@ func (app *App) Bench(ctx context.Context, args []string) int {
 		if label == "" {
 			label = "replay of " + filepath.Base(replay)
 		}
+	}
+	if problems := s.problems(filepath.Dir(file), func(rev string) bool { return inHistory(home, rev) }); len(problems) > 0 {
+		fmt.Fprintln(app.Out, file+" cannot be carried:\n  "+strings.Join(problems, "\n  "))
+		return Misused
 	}
 	times = cmp.Or(times, s.Times, 1)
 	var tasks []benchTask
