@@ -6,6 +6,8 @@ The path a change travels, what crosses each boundary, and where a person touche
 
 ## 1. The path and its artefacts
 
+![A task through the areas: the method's steps, and what each relies on](images/process.svg)
+
 ```mermaid
 flowchart TD
     subgraph outside[" "]

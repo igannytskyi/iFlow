@@ -117,7 +117,7 @@ Leave every other key of "document" out. A task said in a sentence is a short sp
 - "class" is one of C1P (behaviour-preserving, proved), C1T (behaviour-preserving, tested), C2 (defect repair), C3 (a stated contract), C4 (observed effect), C5 (judgement).
 - "scope" lists the files the change may create or edit, by path. It never includes tests, nor the scripts that run them. Keep it to what the task needs.
 - "new_tests" lists test files that will be written to judge the change — new files, never in scope, placed where the language expects tests for the scope (in Go, beside the code in the same package directory). Criteria they judge have "judged_by_new_tests": true.
-- Every entry of "scope", "new_tests" and "existing_tests" is the path of a file and nothing else — "test_greeting.py", never "test_greeting.py::GreetTest" or a path with words after it.
+- Every entry of "scope", "new_tests" and "existing_tests" is the path of a file and nothing else — never a test's name joined to it, nor words after it.
 - Keep the change to what a few agents, each with one unit, can carry out. If the task is larger, specify its first coherent part — one that is worth landing alone — and list in "later" the rest, each written as a task of its own, in the order they should come.
 - "existing_tests" lists the estate's existing test files that judge that nothing else moves.
 - Say what the change is to do and how it is judged; how the code does it is the plan's and the agents', who read the code. Name an existing function, type or file only where the task itself names it, or where the change cannot be stated without it.
