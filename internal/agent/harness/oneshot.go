@@ -352,14 +352,6 @@ func (o Oneshot) Run(ctx context.Context, t Task, emit func(Event)) (Result, err
 			res.Summary = "the check still failed after " + fmt.Sprint(n) + " agent(s)"
 			continue
 		}
-		if outside := faultsOutside(faults(t, out), append(slices.Clone(t.Scope), res.Widened...)); len(outside) > 0 {
-			// What fails is in files this unit may not change — tests
-			// written before it, a unit before it — and no agent of this
-			// unit can mend it: say so now rather than spend the attempts.
-			res.Terminal, res.Blames = FailedTask, outside
-			res.Summary = "the check fails in " + strings.Join(outside, ", ") + ", which this unit may not change; what wrote it must be carried again: " + faultsIn(out, outside)
-			break
-		}
 		said = "The check `" + strings.Join(t.Check, " ") + "` failed after your files were written:\n\n" + tail(out, 60)
 		res.Summary = "the check still failed after " + fmt.Sprint(n) + " agent(s)"
 	}
@@ -486,46 +478,6 @@ func tail(s string, n int) string {
 	lines := strings.Split(strings.TrimRight(s, "\n"), "\n")
 	if len(lines) > n {
 		lines = lines[len(lines)-n:]
-	}
-	return strings.Join(lines, "\n")
-}
-
-// faultsOutside is every file a check's faults blame that is outside the
-// scope, when they blame nothing inside it. A name another file finds
-// missing is no fault of that file when it is what this unit was to
-// declare; a name missing from a library is.
-func faultsOutside(fs []Fault, scope []string) []string {
-	var outside []string
-	for _, f := range fs {
-		p := strings.TrimPrefix(f.File, "./")
-		if allowed(p, scope) || f.Missing {
-			return nil
-		}
-		if !slices.Contains(outside, p) {
-			outside = append(outside, p)
-		}
-	}
-	return outside
-}
-
-// faultsIn is what a check said against the files it blames: those lines,
-// whole, which are what whoever wrote the files needs to mend them — not the
-// tail of the output, which is the runner's summary.
-func faultsIn(out string, files []string) string {
-	var lines []string
-	for _, l := range strings.Split(out, "\n") {
-		for _, f := range files {
-			if strings.Contains(l, f) {
-				lines = append(lines, strings.TrimSpace(l))
-				break
-			}
-		}
-		if len(lines) == 40 {
-			break
-		}
-	}
-	if len(lines) == 0 {
-		return tail(out, 8)
 	}
 	return strings.Join(lines, "\n")
 }

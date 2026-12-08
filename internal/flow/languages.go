@@ -10,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/igannytskyi/iflow/internal/agent/harness"
 	"github.com/igannytskyi/iflow/internal/estate/reader"
 	"github.com/igannytskyi/iflow/internal/testrun"
 )
@@ -51,22 +50,6 @@ type language struct {
 	// noneRan, for a runner that writes no report, is how it says it ran
 	// no test at all; which tests failed is read from the report alone.
 	noneRan *regexp.Regexp
-	// fault is how its build, its runner and its language server name the
-	// line of a file they blame — the first of its groups that matched,
-	// the file; missing, whether such a line says a name is missing from
-	// one of the packages named, the ones this work writes into.
-	fault   *regexp.Regexp
-	missing func(line string, packages map[string]bool) bool
-	// clash is how its build says the files of one folder disagree on what
-	// they are, naming no line: every file it names is at fault, so that a
-	// file this work wrote is its own to mend, not the code of others that
-	// can no longer import the folder.
-	clash func(line string) []string
-	// failed is how its runner names, in what it says, a test that failed —
-	// its name the first group; broken, how it says it could not run them at
-	// all: a build that failed, a panic. Where both are known, what fails
-	// only where it failed before a unit's edits is not the unit's.
-	failed, broken *regexp.Regexp
 	// libraries is the folders of the source of the libraries an estate in
 	// it uses, which an agent may read.
 	libraries func() []string
@@ -101,14 +84,18 @@ var languages = []language{
 		report: &report{cmd: func(n []string, _, dir string) []string {
 			pkgs, _ := goPackagesOf(dir, n)
 			return append([]string{"go", "test", "-json", "-count=1", "-run", "^(" + strings.Join(n, "|") + ")$"}, pkgs...)
+		}, all: func(paths []string, _, dir string) []string {
+			pkgs := goPackageDirs(dir, paths)
+			if len(pkgs) == 0 {
+				pkgs = []string{"./..."}
+			}
+			return append([]string{"go", "test", "-json", "-count=1"}, pkgs...)
 		}, read: testrun.ReadGo, again: goAgain},
 		build: []string{"go", "build", "./..."}, check: goBuild, format: gofmt,
-		fault: regexp.MustCompile(`^\s*(?:# |vet: )?([\w./-]+\.go):\d+:\d+:`), missing: goMissing, clash: goClash, libraries: goLibraries,
-		servers: [][]string{{"gopls"}},
-		tests:   regexp.MustCompile(`(?m)^func ((?:Test|Fuzz)\w*)\(`), // what -run runs: tests, and fuzz tests on their seeds
-		noneRan: regexp.MustCompile(`\[no tests to run\]|\[no test files\]`),
-		failed:  regexp.MustCompile(`(?m)^\s*--- FAIL: (\S+)`),
-		broken:  regexp.MustCompile(`(?m)\[(?:build|setup) failed\]|^panic: |^\S+\.go:\d+:\d+: `),
+		libraries: goLibraries,
+		servers:   [][]string{{"gopls"}},
+		tests:     regexp.MustCompile(`(?m)^func ((?:Test|Fuzz)\w*)\(`), // what -run runs: tests, and fuzz tests on their seeds
+		noneRan:   regexp.MustCompile(`\[no tests to run\]|\[no test files\]`),
 	},
 	{
 		name: "pytest", probe: []string{"python3", "--version"}, marks: []string{"pyproject.toml", "pytest.ini", "setup.py"}, exts: []string{".py"},
@@ -121,13 +108,13 @@ var languages = []language{
 		},
 		report: &report{cmd: func(n []string, file, _ string) []string {
 			return []string{"python3", "-m", "pytest", "-q", "-p", "no:cacheprovider", "-k", strings.Join(n, " or "), "--junitxml=" + file}
+		}, all: func(_ []string, file, _ string) []string {
+			return []string{"python3", "-m", "pytest", "-q", "-p", "no:cacheprovider", "--junitxml=" + file}
 		}, read: testrun.ReadJUnit},
 		check: func(files []string) []string {
 			return append([]string{"python3", "-m", "py_compile"}, files...)
 		},
 		servers: [][]string{{"pyright-langserver", "--stdio"}, {"basedpyright-langserver", "--stdio"}, {"pylsp"}},
-		// A traceback names a file one way, a language server another.
-		fault:   regexp.MustCompile(`File "([^"]+\.py)", line \d+|^\s*([^\s:]+\.py):\d+:\d+:`),
 		noneRan: regexp.MustCompile(`(?m)^Ran 0 tests|no tests ran`),
 	},
 	{
@@ -149,6 +136,8 @@ var languages = []language{
 				out = append(out, "--test-name-pattern="+regexp.QuoteMeta(name))
 			}
 			return out
+		}, all: func(_ []string, file, _ string) []string {
+			return []string{"node", "--test", "--test-reporter=spec", "--test-reporter-destination=stdout", "--test-reporter=junit", "--test-reporter-destination=" + file}
 		}, read: testrun.ReadJUnit},
 		check: func(files []string) []string {
 			if len(files) != 1 || slices.Contains([]string{".ts", ".tsx", ".jsx"}, strings.ToLower(filepath.Ext(files[0]))) {
@@ -157,7 +146,6 @@ var languages = []language{
 			return []string{"node", "--check", files[0]}
 		},
 		servers: [][]string{{"typescript-language-server", "--stdio"}},
-		fault:   regexp.MustCompile(`([^\s()]+\.[cm]?[jt]sx?):\d+(?::\d+)?\b`),
 		noneRan: regexp.MustCompile(`(?m)^\S*\s*tests 0\s*$`),
 	},
 	{
@@ -232,38 +220,6 @@ func testsIn(file, content string) []string {
 	return out
 }
 
-// goMissing says a Go build's line says a name is missing that this work
-// could declare: one of no package, or of a package it writes into. A name
-// missing from a library — key.NameN, a method of widget.Editor — is no
-// name any unit can declare: it is a mistake in the file that uses it.
-func goMissing(line string, packages map[string]bool) bool {
-	for _, re := range []*regexp.Regexp{goUndefined, goNoMember} {
-		if m := re.FindStringSubmatch(line); m != nil {
-			pkg := strings.Join(m[1:], "")
-			return pkg == "" || packages[pkg]
-		}
-	}
-	return strings.Contains(line, "has no field or method")
-}
-
-// goPackages is how Go says one folder holds the files of two packages.
-var goPackages = regexp.MustCompile(`found packages \w+ \(([^)]+\.go)\) and \w+ \(([^)]+\.go)\) in (\S+)`)
-
-// goClash is the files Go names when one folder holds two packages, each
-// joined to that folder.
-func goClash(line string) []string {
-	m := goPackages.FindStringSubmatch(line)
-	if m == nil {
-		return nil
-	}
-	return []string{filepath.Join(m[3], m[1]), filepath.Join(m[3], m[2])}
-}
-
-var (
-	goUndefined = regexp.MustCompile(`undefined: (?:(\w+)\.)?\w+`)
-	goNoMember  = regexp.MustCompile(`\(type \*?(?:(\w+)\.)?\w+ has no field or method|unknown field \w+ in struct literal of type \*?(?:(\w+)\.)?\w+`)
-)
-
 // goLibraries is where the source of the modules a Go estate uses is kept,
 // and the standard library's.
 var goLibraries = sync.OnceValue(func() []string {
@@ -277,44 +233,6 @@ var goLibraries = sync.OnceValue(func() []string {
 	}
 	return dirs
 })
-
-// faultsOf is how the language of a unit's scope reads a check's output:
-// each line that blames a file, and whether it says a name is missing that
-// the unit's packages are to declare.
-func faultsOf(l language, scope []string) func(string) []harness.Fault {
-	if l.fault == nil {
-		return nil
-	}
-	packages := map[string]bool{}
-	for _, p := range scope {
-		packages[filepath.Base(filepath.Dir(filepath.FromSlash(p)))] = true
-	}
-	return func(out string) []harness.Fault {
-		var fs []harness.Fault
-		for _, line := range strings.Split(out, "\n") {
-			if l.clash != nil {
-				for _, file := range l.clash(line) {
-					fs = append(fs, harness.Fault{File: file, Text: strings.TrimSpace(line)})
-				}
-			}
-			m := l.fault.FindStringSubmatch(line)
-			if m == nil {
-				continue
-			}
-			// The file is the first group that matched: a language may
-			// name it in more than one way.
-			file := ""
-			for _, g := range m[1:] {
-				if g != "" {
-					file = g
-					break
-				}
-			}
-			fs = append(fs, harness.Fault{File: file, Text: strings.TrimSpace(line), Missing: l.missing != nil && l.missing(line, packages)})
-		}
-		return fs
-	}
-}
 
 // scopeLanguage is the language of the first file of a scope that is in one.
 func scopeLanguage(scope []string) (language, bool) {
@@ -336,10 +254,6 @@ func nothingRan(out string, names []string) bool {
 	return slices.ContainsFunc(languages, func(l language) bool { return l.noneRan != nil && l.noneRan.MatchString(out) })
 }
 
-// goPackagesNamed is go test of the packages the paths lie in, in the
-// estate at dir: a .go file's folder, and a folder's — a path ending in
-// "/", as a scope names one — every package, where it holds Go; nil where
-// no path is Go's.
 // goTimeout is a go test command told to run as long as within: go test
 // stops a package's tests after ten minutes of its own, and this
 // framework's took longer on the server's one core (12-06), failing a unit
@@ -360,7 +274,19 @@ func (l language) bounded(cmd []string, within time.Duration) []string {
 	return l.timeout(cmd, within)
 }
 
+// goPackagesNamed is go test of the packages the paths lie in; nil where
+// no path is Go's.
 func goPackagesNamed(dir string, paths []string) []string {
+	if pkgs := goPackageDirs(dir, paths); len(pkgs) > 0 {
+		return append([]string{"go", "test", "-count=1"}, pkgs...)
+	}
+	return nil
+}
+
+// goPackageDirs is the packages the paths lie in, in the estate at dir: a
+// .go file's folder, and a folder's — a path ending in "/", as a scope
+// names one — every package, where it holds Go.
+func goPackageDirs(dir string, paths []string) []string {
 	var pkgs []string
 	for _, p := range paths {
 		folder := strings.HasSuffix(filepath.ToSlash(p), "/")
@@ -382,11 +308,8 @@ func goPackagesNamed(dir string, paths []string) []string {
 			pkgs = append(pkgs, pkg)
 		}
 	}
-	if len(pkgs) == 0 {
-		return nil
-	}
 	slices.Sort(pkgs)
-	return append([]string{"go", "test", "-count=1"}, pkgs...)
+	return pkgs
 }
 
 // holdsGo says whether a .go file lies anywhere under folder.

@@ -42,7 +42,6 @@ type workspace struct {
 	check     []string
 	judge     func(passed bool, output string) (ok bool, why string)
 	first     []string
-	faults    func(string) []Fault
 	libraries []string
 	graph     Graph
 	quick     func(files []string) []string
@@ -448,18 +447,7 @@ func (w *workspace) builds(rel string) string {
 	if ok {
 		return "; it builds"
 	}
-	var said []string
-	if w.faults != nil {
-		for _, f := range w.faults(out) {
-			if len(said) < 20 {
-				said = append(said, f.Text)
-			}
-		}
-	}
-	if len(said) == 0 {
-		said = []string{tail(out, 12)}
-	}
-	return "\n\nThe code does not build now — mend this before going on:\n" + strings.Join(said, "\n")
+	return "\n\nThe code does not build now — mend this before going on:\n" + tail(out, 20)
 }
 
 // around is the lines of s around the first line of what was put in, with

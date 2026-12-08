@@ -12,7 +12,6 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -44,14 +43,9 @@ type Task struct {
 	// build or the change's own tests.
 	CheckTime time.Duration
 	// Judge, where given, decides whether the check's outcome is acceptable
-	// in place of its exit status, and says why not: tests written before
-	// their code fail to build, and only some of those failures are theirs.
+	// in place of its exit status, and says why not: what failed before the
+	// unit's edits is not the unit's.
 	Judge func(passed bool, output string) (ok bool, why string)
-	// Faults, where given, reads a check's output as its language writes a
-	// fault: the file blamed, the line said, and whether what it says is a
-	// name missing that this unit's work is to declare. Without it, no
-	// output is read for whom it blames.
-	Faults func(output string) []Fault
 	// Libraries are folders of libraries' source the agent may read, as a
 	// person reads a library rather than guess its interface.
 	Libraries []string
@@ -201,41 +195,6 @@ func ReadTrace(path string) ([]Event, error) {
 type Graph interface {
 	Defined(name string) (string, error)
 	Callers(name string) (string, error)
-}
-
-// Fault is one place a check's output blames: the file, what it said there,
-// and whether it says a name is missing that the unit's work is to declare
-// — which is no fault of the file that uses it.
-type Fault struct {
-	File    string
-	Text    string
-	Missing bool
-}
-
-// faults is what a task's language reads of a check's output, or nothing:
-// each file named as the workspace holds it, a runner's absolute path to it
-// made the path within.
-func faults(t Task, out string) []Fault {
-	if t.Faults == nil {
-		return nil
-	}
-	fs := t.Faults(out)
-	roots := []string{filepath.Clean(t.Workspace)}
-	if real, err := filepath.EvalSymlinks(t.Workspace); err == nil {
-		roots = append(roots, real)
-	}
-	for i, f := range fs {
-		if !filepath.IsAbs(f.File) {
-			continue
-		}
-		for _, root := range roots {
-			if rel, err := filepath.Rel(root, f.File); err == nil && !strings.HasPrefix(rel, "..") {
-				fs[i].File = filepath.ToSlash(rel)
-				break
-			}
-		}
-	}
-	return fs
 }
 
 // guarded makes a write of the file rel, at abs, and holds what it left to
