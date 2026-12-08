@@ -9,7 +9,7 @@ import (
 
 // An escalation is settled by a decision once, by someone, and only one the
 // change raised.
-func TestSettlingAnEscalation(t *testing.T) {
+func TestAnEscalationIsSettledOnce(t *testing.T) {
 	dir := t.TempDir() + "/c"
 	if err := Save(dir, Assurance, meta.Assurance{Schema: meta.SchemaVersion, Name: "c",
 		Raised: []meta.Escalation{{N: 1, Standing: "open", Ground: "it cannot be told", Against: "area 13", To: "a person"}}}); err != nil {

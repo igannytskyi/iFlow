@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestParse(t *testing.T) {
+func TestMarkdownIsReadAsBlocks(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string

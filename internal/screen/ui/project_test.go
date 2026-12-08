@@ -139,10 +139,10 @@ func waitFor(t *testing.T, what string, done func() bool) {
 	}
 }
 
-// TestHistoryRenders draws a project as it opens, with its newest task on
+// TestAProjectIsDrawnAsItOpens draws a project as it opens, with its newest task on
 // view and numbers in every place, then an older task, an area and an
 // object of it, and the settings.
-func TestHistoryRenders(t *testing.T) {
+func TestAProjectIsDrawnAsItOpens(t *testing.T) {
 	greeting := filepath.Join(gate.Home(), "examples", "greeting")
 	u := testUI(t, nil, greeting)
 	p := u.cur
@@ -247,10 +247,10 @@ func (cannedExecutor) Run(_ context.Context, t harness.Task, emit func(harness.E
 		Usage: total, Elapsed: 41 * time.Second}, nil
 }
 
-// TestRunRenders types a task into one of two projects, draws the criteria
+// TestARunIsDrawnFromTaskToLanding types a task into one of two projects, draws the criteria
 // waiting to be accepted, accepts them, and draws the run landed: the graph,
 // an object opened, and what the executor did.
-func TestRunRenders(t *testing.T) {
+func TestARunIsDrawnFromTaskToLanding(t *testing.T) {
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("no go toolchain")
 	}
@@ -346,7 +346,7 @@ func TestRunRenders(t *testing.T) {
 
 // Closing a task that will not be finished records it, keeps everything it
 // wrote, and moves it out of the active ones.
-func TestClosingATask(t *testing.T) {
+func TestAClosedTaskKeepsWhatItWrote(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "greeting")
 	if err := exec.Command("cp", "-R", filepath.Join(gate.Home(), "examples", "greeting"), dir).Run(); err != nil {
 		t.Fatal(err)

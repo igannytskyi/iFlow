@@ -69,11 +69,11 @@ func writeSpecFolder(t *testing.T, doc string) string {
 	return dir
 }
 
-// TestSpecificationWithReliesOnLoads judges that a specification written in
+// TestAnOldSpecificationWithReliesOnLoads judges that a specification written in
 // the old shape — relies_on beside every other field — loads through the
 // estate's loading entry point with every written field reading its written
 // value.
-func TestSpecificationWithReliesOnLoads(t *testing.T) {
+func TestAnOldSpecificationWithReliesOnLoads(t *testing.T) {
 	c, err := Load(writeSpecFolder(t, oldShapeSpec))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
