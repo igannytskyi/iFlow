@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // An answer says what it cost where the server says so, and what it read
@@ -225,5 +226,241 @@ func TestAnAnswersStringsAreHeldToTheValuesGiven(t *testing.T) {
 	}
 	if _, held := units["properties"].(map[string]any)["title"].(map[string]any)["enum"]; held {
 		t.Error("a string not named was held too")
+	}
+}
+
+func TestBodyFloorAppendsSuffixOnOpenRouter(t *testing.T) {
+	msgs := []Message{{Role: "user", Content: "hi"}}
+	o := OpenAI{BaseURL: "https://openrouter.ai/api/v1", Model: "z-ai/glm-5.3-flash", Route: Cheapest}
+	b, err := o.body(msgs, nil, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Model string `json:"model"`
+	}
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Model != "z-ai/glm-5.3-flash:floor" {
+		t.Fatalf("model field with floor on = %q, want %q", got.Model, "z-ai/glm-5.3-flash:floor")
+	}
+	o.Route = ""
+	b, err = o.body(msgs, nil, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = struct {
+		Model string `json:"model"`
+	}{}
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Model != "z-ai/glm-5.3-flash" {
+		t.Fatalf("model field with floor off = %q, want bare %q", got.Model, "z-ai/glm-5.3-flash")
+	}
+}
+
+// The fastest route is asked for by its own suffix.
+func TestBodyFastestAsksForTheFastestProvider(t *testing.T) {
+	o := OpenAI{BaseURL: "https://openrouter.ai/api/v1", Model: "z-ai/glm-5.3-flash", Route: Fastest}
+	b, err := o.body([]Message{{Role: "user", Content: "hi"}}, nil, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Model string `json:"model"`
+	}
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Model != "z-ai/glm-5.3-flash:nitro" {
+		t.Fatalf("model field on the fastest route = %q", got.Model)
+	}
+}
+
+func TestBodyFloorNeverOnOtherBase(t *testing.T) {
+	o := OpenAI{BaseURL: "https://api.deepseek.com/v1", Model: "deepseek-chat", Route: Cheapest}
+	b, err := o.body([]Message{{Role: "user", Content: "hi"}}, nil, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Model string `json:"model"`
+	}
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Model != "deepseek-chat" {
+		t.Fatalf("model field on non-OpenRouter base = %q, want bare %q", got.Model, "deepseek-chat")
+	}
+}
+
+func TestBodyFloorSkippedWhenNameHasColon(t *testing.T) {
+	o := OpenAI{BaseURL: "https://openrouter.ai/api/v1", Model: "a/b:c", Route: Cheapest}
+	b, err := o.body([]Message{{Role: "user", Content: "hi"}}, nil, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Model string `json:"model"`
+	}
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Model != "a/b:c" {
+		t.Fatalf("model field for name already holding a colon = %q, want %q as given", got.Model, "a/b:c")
+	}
+}
+
+func TestUsageModelBareWithFloor(t *testing.T) {
+	var seen struct{ Model string }
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Model string `json:"model"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		seen.Model = body.Model
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"ok"}}],"usage":{"prompt_tokens":1,"completion_tokens":1,"cost":0.001}}`))
+	}))
+	defer srv.Close()
+
+	o := OpenAI{BaseURL: srv.URL + "/openrouter.ai/v1", Model: "z-ai/glm-5.3-flash",
+		Route: Cheapest, Client: &http.Client{Timeout: 5 * time.Second}}
+	_, u, err := o.Ask(context.Background(), "sys", "hi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if seen.Model != "z-ai/glm-5.3-flash:floor" {
+		t.Fatalf("sent model = %q, want the floor-suffixed name", seen.Model)
+	}
+	if u.Model != "z-ai/glm-5.3-flash" {
+		t.Fatalf("Usage.Model = %q, want the bare name %q", u.Model, "z-ai/glm-5.3-flash")
+	}
+	if strings.Contains(u.Model, ":floor") {
+		t.Fatalf("Usage.Model carries the suffix: %q", u.Model)
+	}
+}
+
+// What an answer says keeps all of its room: a model that thinks is given
+// room for its thinking besides, and on OpenRouter held to it; one asked
+// not to think is given the answer's room alone.
+func TestThinkingHasRoomOfItsOwn(t *testing.T) {
+	type body struct {
+		MaxTokens int `json:"max_tokens"`
+		Reasoning *struct {
+			MaxTokens int    `json:"max_tokens"`
+			Effort    string `json:"effort"`
+			Enabled   *bool  `json:"enabled"`
+		} `json:"reasoning"`
+	}
+	read := func(o OpenAI) body {
+		t.Helper()
+		b, err := o.body([]Message{{Role: "user", Content: "hi"}}, nil, nil, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got body
+		if err := json.Unmarshal(b, &got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	o := OpenAI{BaseURL: "https://openrouter.ai/api/v1", Model: "deepseek/deepseek-v4.1-flash", MaxTokens: 8000}
+	o.Bounds.ThinkTokens = 5000
+	if got := read(o); got.MaxTokens != 13000 || got.Reasoning == nil || got.Reasoning.MaxTokens != 5000 {
+		t.Errorf("a model left to think is asked %+v", got)
+	}
+	o.Effort = "high"
+	if got := read(o); got.MaxTokens != 13000 || got.Reasoning == nil || got.Reasoning.Effort != "high" || got.Reasoning.MaxTokens != 0 {
+		t.Errorf("a model told how hard to think is asked %+v", got)
+	}
+	o.Effort = NoThinking
+	if got := read(o); got.MaxTokens != 8000 {
+		t.Errorf("a model asked not to think is given %d", got.MaxTokens)
+	}
+}
+
+// A turn that thought until its length and said nothing is asked again,
+// once, not thinking — at low too, which a model may take as it takes its
+// default; what both cost is counted.
+func TestAnAnswerThoughtToItsEndIsAskedAgainNotThinking(t *testing.T) {
+	for _, effort := range []string{"medium", "low", ""} {
+		var asked []string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req struct {
+				Reasoning *struct {
+					Effort  string `json:"effort"`
+					Enabled *bool  `json:"enabled"`
+				} `json:"reasoning"`
+			}
+			b, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(b, &req)
+			switch {
+			case req.Reasoning == nil:
+				asked = append(asked, "")
+			case req.Reasoning.Enabled != nil && !*req.Reasoning.Enabled:
+				asked = append(asked, "off")
+				io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"the answer"},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":5,"cost":0.001}}`)
+				return
+			default:
+				asked = append(asked, req.Reasoning.Effort)
+			}
+			io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":""},"finish_reason":"length"}],"usage":{"prompt_tokens":10,"completion_tokens":32000,"cost":0.02}}`)
+		}))
+		o := OpenAI{BaseURL: srv.URL + "/openrouter.ai/v1", Key: "k", Model: "m", Effort: effort}
+		got, u, err := o.Ask(context.Background(), "s", "q")
+		srv.Close()
+		if err != nil || got != "the answer" {
+			t.Fatalf("at %q: %q %v", effort, got, err)
+		}
+		if len(asked) != 2 || asked[0] != effort || asked[1] != "off" {
+			t.Errorf("at %q: asked %v", effort, asked)
+		}
+		if u.Output != 32005 || u.CostUSD < 0.0209 {
+			t.Errorf("at %q: both turns were not counted: %+v", effort, u)
+		}
+	}
+}
+
+// A turn cut at its length that said something is the answer as it is.
+func TestAnAnswerCutAfterItBeganIsNotAskedAgain(t *testing.T) {
+	n := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n++
+		io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"half an ans"},"finish_reason":"length"}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`)
+	}))
+	defer srv.Close()
+	o := OpenAI{BaseURL: srv.URL + "/openrouter.ai/v1", Key: "k", Model: "m", Effort: "medium"}
+	if got, _, _ := o.Ask(context.Background(), "s", "q"); got != "half an ans" || n != 1 {
+		t.Errorf("got %q after %d asks", got, n)
+	}
+}
+
+// A JSON object cut at its length does not read: it is asked again, once,
+// not thinking, so that all its room is the answer's.
+func TestAJSONAnswerCutAtItsLengthIsAskedAgainNotThinking(t *testing.T) {
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Reasoning *struct {
+				Enabled *bool `json:"enabled"`
+			} `json:"reasoning"`
+		}
+		b, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(b, &req)
+		if req.Reasoning != nil && req.Reasoning.Enabled != nil && !*req.Reasoning.Enabled {
+			asked = append(asked, "off")
+			io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"{\"a\":1}"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`)
+			return
+		}
+		asked = append(asked, "on")
+		io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"{\"a\":"},"finish_reason":"length"}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`)
+	}))
+	defer srv.Close()
+	o := OpenAI{BaseURL: srv.URL + "/openrouter.ai/v1", Key: "k", Model: "m", Effort: "medium"}
+	if got, _, _ := o.Ask(context.Background(), "Answer with one JSON object.", "q"); got != `{"a":1}` || len(asked) != 2 || asked[1] != "off" {
+		t.Errorf("got %q, asked %v", got, asked)
 	}
 }

@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-unformatted=$(gofmt -l internal cmd)
+unformatted=$(gofmt -l internal cmd config test)
 if [ -n "$unformatted" ]; then
 	echo "not formatted (gofmt -w):" >&2
 	echo "$unformatted" >&2

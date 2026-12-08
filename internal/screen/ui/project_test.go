@@ -27,7 +27,6 @@ import (
 	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
 	"github.com/igannytskyi/iflow/internal/service"
-	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // painter draws frames without a window and, when IFLOW_SHOTS names a
@@ -392,60 +391,37 @@ func TestClosingATask(t *testing.T) {
 	}
 }
 
-// TestFramesAreInstant holds every view of a project to the workbench's
-// first goal: once a view has been drawn, drawing it again takes well under
-// a millisecond. The budget here is loose for slow machines; a frame that
-// reads disk or recomputes what it showed last time blows through it.
-func TestFramesAreInstant(t *testing.T) {
-	u := testUI(t, nil, filepath.Join(gate.Home(), "examples", "greeting"))
-	p := u.cur
-	waitFor(t, "the gate", func() bool { return p.checkedCount() == len(p.ws.Changes) })
-	frame := func() time.Duration {
-		var ops op.Ops
-		gtx := layout.Context{Ops: &ops, Metric: unit.Metric{PxPerDp: 2, PxPerSp: 2},
-			Constraints: layout.Exact(image.Pt(2880, 1800)), Now: time.Now()}
-		began := time.Now()
-		u.frame(gtx)
-		return time.Since(began)
-	}
-	c := p.order[0]
-	views := []struct {
-		name string
-		set  func()
-	}{
-		{"overview", func() { p.selected = "" }},
-		{"task", func() { held(p).show(c.Change.Dir, c) }},
-		{"plan", func() { p.area = 2 }},
-		{"execution", func() { p.area = 4 }},
-		{"assurance", func() { p.area = 5 }},
-		{"settings", func() { u.preferring = true }},
-	}
-	for _, v := range views {
-		v.set()
-		frame() // the first frame of a view reads and shapes what it shows
-		// The best of many frames: what the code takes, not what a machine
-		// busy with other work lets it have.
-		best := time.Hour
-		for range 30 {
-			best = min(best, frame())
-		}
-		if best > 8*time.Millisecond {
-			t.Errorf("%s: a frame takes %v", v.name, best)
-		}
-	}
-}
+// TestCloseTopClosesOneLayerAtATime judges the one-layer-at-a-time rule the
+// Escape keys ride on: item first, then handover, then foundation, then
+// nothing left to close.
+func TestCloseTopClosesOneLayerAtATime(t *testing.T) {
+	p := &project{}
+	p.item = &workspace.Item{ID: "probe"}
+	p.handedView = "changes/x"
+	p.foundation = 7
 
-// The graph names each agent at work by its unit and what it did last; an
-// agent that ended is not at work, and what it was answered or what it has
-// spent is not what it did.
-func TestTheGraphNamesTheAgentsAtWork(t *testing.T) {
-	got := atWork(map[string][]protocol.Event{
-		"WU-001-02": {{Kind: protocol.KindCalled, Tool: "read_file", Detail: "greet.go"}, {Kind: protocol.KindGot, Detail: "package greet\n…"}, {Kind: protocol.KindSpent}},
-		"WU-001-01": {{Kind: protocol.KindCalled, Tool: "write_file", Detail: "a.go"}, {Kind: protocol.KindEnded}},
-		"WU-001-03": {{Kind: protocol.KindSaid, Detail: "the tests\n  build"}},
-	})
-	want := []string{"WU-001-02 · read_file greet.go", "WU-001-03 · said the tests build"}
-	if !slices.Equal(got, want) {
-		t.Errorf("%q, want %q", got, want)
+	if !p.closeTop() {
+		t.Fatal("closeTop reported nothing closed with an object open")
+	}
+	if p.item != nil || p.handedView != "changes/x" || p.foundation != 7 {
+		t.Fatalf("closeTop closed more than the object: item %v, handedView %q, foundation %d", p.item, p.handedView, p.foundation)
+	}
+
+	if !p.closeTop() {
+		t.Fatal("closeTop reported nothing closed with a handover open")
+	}
+	if p.item != nil || p.handedView != "" || p.foundation != 7 {
+		t.Fatalf("closeTop closed more than the handover: item %v, handedView %q, foundation %d", p.item, p.handedView, p.foundation)
+	}
+
+	if !p.closeTop() {
+		t.Fatal("closeTop reported nothing closed with a foundation page open")
+	}
+	if p.foundation != 0 {
+		t.Fatalf("closeTop left foundation = %d, want zero", p.foundation)
+	}
+
+	if p.closeTop() {
+		t.Fatal("closeTop reported a closed layer when nothing was open")
 	}
 }

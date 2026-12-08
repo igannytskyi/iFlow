@@ -20,7 +20,7 @@ A change that breaks a rule is not made, however small. A rule found wrong is ch
 
 1. **The logic is the method, and nothing else.** The method's documents (`docs/method/`), its data model (`method/meta`), its rules (`method/gate`) and what a change owes (`method/ledger`) say what is decided and when. They are policy. They know no model, and no language or tool an estate is written or run with; the gate runs only the framework's own tests, which judge the framework itself (R12, R22).
 2. **The framework carries the logic.** It is `flow`, `agent/harness`, `service` and the screens. It is mechanism: it runs the areas in order, holds the agents to their bounds, runs commands and keeps the record. It decides nothing the method does not, and adds no rule of its own.
-3. **The tooling is plug-ins, and where they run.** These are `language`, `tooling` and `estate/reader`, with `sandbox` and `machine`, where every command runs. Everything particular to one language, runner, tool or format lives here, as one value of a type the framework declares. The framework names none of them: the packages listed below as the core may not hold a language's or a tool's name, mark or extension, and `layout_test.go` fails the build on one.
+3. **The tooling is plug-ins, and where they run.** These are `language`, `tooling` and `estate/reader`, with `sandbox` and `machine`, where every command runs. Everything particular to one language, runner, tool or format lives here, as one value of a type the framework declares. The framework names none of them: the packages listed below as the core may not hold a language's or a tool's name, mark or extension, and `test/architecture` fails the build on one.
 4. **The configuration is files.** It lives in `config/`. What the framework is set to is kept there, never in code. That means the defaults of every bound (`tuning.json`), the models a first start chooses and those offered for picking (`models.json`, `catalogue.json`), and the languages known (`languages.json`), and how the framework's own mechanism is paced — its polls, its waits, its graces (`timing.json`).
 
 Configuration depends on nothing. The logic reads only its own documents. The tooling knows nothing of the logic or the framework. The framework depends on the logic and on the types the tooling declares, never the other way round. The logic changes when the method does, the framework when how work is carried does, a plug-in when a tool does, and a file when a value does. None of them changes because another did.
@@ -64,16 +64,18 @@ Configuration depends on nothing. The logic reads only its own documents. The to
 ### Shape
 
 21. **Small packages, small interfaces, explicit dependencies.** A package is one idea, and an interface is declared where it is used and holds only what is used. Dependencies are passed in as fields or parameters, never reached through a mutable package variable. A package variable is fixed once it is made: a table, a compiled pattern, a `sync.OnceValue` of configuration.
-22. **Checked by machine where it can be.** `mise run test` runs these as tests: the order of imports, the core naming no language or tool, configuration read strictly, no amount of time written into code (`TestNoAmountOfTimeIsWrittenInCode`), no comment telling an incident by its date (`TestNoCommentTellsAnIncidentByItsDate`), `gofmt`, `go vet`, and the race detector. A rule here that a machine could check and does not is owed a check, recorded in `docs/backlog.md`.
+22. **Checked by machine where it can be.** `mise run test` runs these as tests: the order of imports, every test file named after the file it tests, the core naming no language or tool, configuration read strictly, no amount of time written into code (`TestNoAmountOfTimeIsWrittenInCode`), no comment telling an incident by its date (`TestNoCommentTellsAnIncidentByItsDate`), `gofmt`, `go vet`, and the race detector. A rule here that a machine could check and does not is owed a check, recorded in `docs/backlog.md`.
 
 ## Layout
 
 ```
 iflow.go              package iflow: embeds what the program reads of docs/
 config/               what the framework is set to, as files: tuning, timing, models, catalogue, languages
-layout_test.go        the order of imports below, enforced
 cmd/iflow/            the program: starts the commands or the window, nothing more
 cmd/iflow-icon/       draws the icon
+test/                 tests of the whole, one directory a kind: none tests one file
+  architecture/       the rules of this file over the tree: levels, names, the core, time, comments
+  deploy/             the deploy task, run in a sandbox
 docs/                 everything written
 internal/
   method/             the method as data: its areas, rules and classes
@@ -120,7 +122,7 @@ internal/
 
 ## Which way a package may import
 
-Imports run downward only, in this order. The table is read by [`layout_test.go`](../layout_test.go), which fails the build on a package the table does not place and on any import that runs upward:
+Imports run downward only, in this order. The table is read by [`test/architecture`](../test/architecture/architecture_test.go), which fails the build on a package the table does not place and on any import that runs upward:
 
 | Level | Packages | What it knows |
 |---|---|---|
@@ -135,10 +137,11 @@ Imports run downward only, in this order. The table is read by [`layout_test.go`
 | 8 screens | `screen/ui` `screen/tui` | What a person sees |
 | 9 commands | `screen/cli` | What a person types |
 | 10 programs | `cmd/iflow` `cmd/iflow-icon` | Starting it |
+| 11 tests of the whole | `test/architecture` `test/deploy` | The program and its tree, checked whole |
 
-- The core is `flow` `agent/harness` `method` `method/meta` `method/artifact` `method/ledger` `service/protocol`: the method, carried. Not one string in it names a language, a tool or a file that marks one — every name, mark, extension and program that `language` and `tooling` know — as [`layout_test.go`](../layout_test.go) checks. The gate is left out of it because it judges the framework's own Go (R12, R22), not an estate's.
+- The core is `flow` `agent/harness` `method` `method/meta` `method/artifact` `method/ledger` `service/protocol`: the method, carried. Not one string in it names a language, a tool or a file that marks one — every name, mark, extension and program that `language` and `tooling` know — as [`test/architecture`](../test/architecture/architecture_test.go) checks. The gate is left out of it because it judges the framework's own Go (R12, R22), not an estate's.
 - A package imports only from levels below its own. Two packages on one level do not import each other; when one must, it belongs a level up.
-- A screen — the window, the terminal — shows what the service holds and asks the service to act. It reads the method's data — documents, the workspace, the messages of the protocol — and never imports what carries or judges the work — `flow`, `agent/harness`, `agent/chat`, `method/gate`, `estate`, as `layout_test.go` names them. Whatever a screen needs of them is a method of the protocol.
+- A screen — the window, the terminal — shows what the service holds and asks the service to act. It reads the method's data — documents, the workspace, the messages of the protocol — and never imports what carries or judges the work — `flow`, `agent/harness`, `agent/chat`, `method/gate`, `estate`, as `test/architecture` names them. Whatever a screen needs of them is a method of the protocol.
 - Nothing outside `screen/` and `cmd/` imports a package under `screen/`: the service knows no screen.
 - No bound is written into the code that uses it. A number or a time a person may want otherwise — how much an agent is handed, how long it may go without progress, how often a request is sent again, how long a screen waits — is a field of `tuning`, its default and the reason for it in `config/tuning.json`, read from the person's settings and handed to whoever is held to it; a zero field is the default. What stays a constant is what is defined rather than chosen: a file's name, a format's or a protocol's version, a system's code, an exit status, the width of a drawn line. The shape of an algorithm — how a long output is condensed, how a file's change time is trusted — is a constant only when it is named once, with its reason, beside the one function that uses it (rule 14).
 - Settings are data. Turning them into what a run is carried out with — models, executors, a tape to replay — is done once, in the service, which is the only package that knows both.
@@ -167,7 +170,8 @@ Imports run downward only, in this order. The table is read by [`layout_test.go`
 
 ## Tests
 
-- A test lives beside what it tests, in a file named after the file it tests (`pack.go`, `pack_test.go`), or after the behaviour when that spans files. A file is renamed when what it tests is.
+- A test of a package lives beside it, in the file named after the file that holds what it tests (`pack.go`, `pack_test.go`), and nowhere else: a test file names a file of its package, so every test has one place and no two files test one thing. A behaviour that spans files is tested in the file of the function that carries it out (`Run.Start` in `flow.go`, so `flow_test.go`). A test file is renamed, or its tests moved, when what it tests is; helpers a package's tests share live in the test file of the file they serve most.
+- A test of the whole — the rules over the tree, a task's script, the program end to end — is not a test of one file. It lives under `test/`, one directory a kind (`test/architecture`, `test/deploy`), runs from the module's root, and the root holds no test. `test/architecture` fails the build on a test file that names no file, and on a test at the root.
 - A test's name says the behaviour, as a sentence: `TestAnAnswerCutOffIsAskedAgain`.
 - No assertion library: `if got != want { t.Errorf(...) }`. A failure says what was called, with what, what came and what was wanted, in that order: `Price(%q) = %q, want %q`. It is written for someone who is not its author.
 - `t.Error` by default, so one run shows every failure; `t.Fatal` when what follows cannot run — a failed setup, a nil that would panic. `t.Fatal` only from the test's own goroutine.

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 )
@@ -199,5 +200,66 @@ func TestAFileCutOffIsKeptToGoOnFrom(t *testing.T) {
 		Task{Workspace: ws, Goal: "write a.txt", Scope: []string{"a.txt"}, Check: check}, func(Event) {})
 	if res.Terminal == Candidate || !strings.Contains(res.Summary, "a.txt was cut off at line 1") {
 		t.Errorf("what was not finished is not said to whoever comes after: %+v", res)
+	}
+}
+
+// A unit whose work is to remove a file removes it: a one-shot answer
+// deletes it with a line of its own, as it writes a file with a block.
+func TestAOneshotAnswerDeletesAFile(t *testing.T) {
+	t.Parallel()
+	ws := t.TempDir()
+	put(t, ws, "old_test.go", "package a\n")
+	put(t, ws, "keep.go", "package a\n")
+	var asked []string
+	m := scripted{asked: &asked, answers: []string{"=== DELETE: old_test.go\n=== SUMMARY: removed the old tests"}}
+	res, err := Oneshot{Model: m}.Run(context.Background(),
+		Task{Workspace: ws, Goal: "remove old_test.go", Scope: []string{"old_test.go"}}, func(Event) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Terminal != Candidate || !gone(ws, "old_test.go") || gone(ws, "keep.go") {
+		t.Fatalf("the run ended %+v; old_test.go gone: %v", res, gone(ws, "old_test.go"))
+	}
+}
+
+// What a unit may not change it may not delete either.
+func TestAOneshotAnswerDeletesNothingOutsideItsScope(t *testing.T) {
+	t.Parallel()
+	ws := t.TempDir()
+	put(t, ws, "keep.go", "package a\n")
+	var asked []string
+	m := scripted{asked: &asked, answers: []string{"=== DELETE: keep.go\n=== SUMMARY: removed it", "=== DELETE: keep.go\n=== SUMMARY: removed it"}}
+	_, err := Oneshot{Model: m}.Run(context.Background(),
+		Task{Workspace: ws, Goal: "remove old_test.go", Scope: []string{"old_test.go"}}, func(Event) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gone(ws, "keep.go") {
+		t.Fatal("a file outside the scope was deleted")
+	}
+}
+
+// A check that runs out of the time it is given says so: the output it
+// was cut off in reads as a failure nobody can find otherwise.
+func TestACheckThatRunsOutOfTimeSaysSo(t *testing.T) {
+	t.Parallel()
+	ok, out := check(context.Background(), 200*time.Millisecond, t.TempDir(), []string{"sh", "-c", "echo ok one; sleep 5"})
+	if ok || !strings.Contains(out, "was stopped after 200ms") || !strings.Contains(out, "did not finish") {
+		t.Errorf("a check stopped by its bound said %v: %q", ok, out)
+	}
+	ok, out = check(context.Background(), 5*time.Second, t.TempDir(), []string{"sh", "-c", "echo FAIL; exit 1"})
+	if ok || strings.Contains(out, "was stopped") {
+		t.Errorf("a check that failed by itself was said stopped: %q", out)
+	}
+}
+
+// A one-shot agent that cannot do its unit names the files why.
+func TestAOneShotCannotNamesItsFiles(t *testing.T) {
+	answer := "=== CANNOT: the hook lives in remote.go\n=== FILES: internal/ui/remote.go, `internal/ui/feed_test.go`\n"
+	if why, ok := cannot(answer); !ok || why != "the hook lives in remote.go" {
+		t.Errorf("cannot was not read: %q", why)
+	}
+	if got := cannotFiles(answer); len(got) != 2 || got[0] != "internal/ui/remote.go" || got[1] != "internal/ui/feed_test.go" {
+		t.Errorf("the files were not read: %q", got)
 	}
 }

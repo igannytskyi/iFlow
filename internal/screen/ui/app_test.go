@@ -1,14 +1,326 @@
 package ui
 
 import (
+	"context"
+	"image"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
 	"testing"
+	"time"
 
+	"gioui.org/io/input"
 	"gioui.org/io/key"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
+	"github.com/igannytskyi/iflow/internal/estate"
+	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/method/gate"
+	"github.com/igannytskyi/iflow/internal/method/meta"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
+	"github.com/igannytskyi/iflow/internal/service"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
+
+// This file is how a test puts the window in a state of a run: the run is
+// held still at a view the test writes, and the window draws it as it
+// draws the service's. No service, model or executor is started, nothing
+// is waited for: a test of what the window shows of a run writes the
+// service.State it needs and draws it. A test of the run itself — what the
+// service does with an answer — is TestRunRenders's kind, not this.
+
+// heldRun is a run held at one view; what the person answers it is kept,
+// for the test to read.
+type heldRun struct {
+	mu       sync.Mutex
+	v        service.State
+	accepted int
+	refused  []string
+	stopped  int
+}
+
+func (h *heldRun) View() service.State {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.v
+}
+
+// set moves the run to v, as the service moving it would.
+func (h *heldRun) set(v service.State) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.v = v
+}
+
+func (h *heldRun) Accept() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.accepted++
+}
+
+func (h *heldRun) Refuse(why string, notes []meta.LineNote) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.refused = append(h.refused, meta.WithNotes(why, notes))
+}
+
+func (h *heldRun) Stop() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.stopped++
+}
+
+// holding puts p on a run held at v, on view as a run the window started,
+// in the area the run is in.
+func holding(p *project, v service.State) *heldRun {
+	h := &heldRun{v: v}
+	p.run, p.live, p.seen, p.item, p.selected = h, nil, 0, nil, runKey
+	p.area = current(v, len(v.Steps))
+	return h
+}
+
+// executing is a run in execution, its earlier areas done, whose agents
+// wrote the events given, by unit.
+func executing(agent map[string][]protocol.Event) service.State {
+	v := service.State{Statement: "make it possible to shout", Agent: agent}
+	for i := 1; i <= 3; i++ {
+		v.Areas[i] = protocol.Done
+	}
+	v.Areas[4] = protocol.Working
+	return v
+}
+
+// draw lays the window out twice, as painter.paint does — the first frame
+// takes in clicks, the second is what a person sees — with no GPU: for a
+// test that asks what the window laid out, not how it looks.
+func draw(u *UI) {
+	gtx := func(ops *op.Ops) C {
+		return layout.Context{Ops: ops, Metric: unit.Metric{PxPerDp: shotScale, PxPerSp: shotScale},
+			Constraints: layout.Exact(image.Pt(shotW*shotScale, shotH*shotScale)), Now: time.Now()}
+	}
+	var ops op.Ops
+	u.frame(gtx(&ops))
+	ops.Reset()
+	u.frame(gtx(&ops))
+}
+
+// controls is the names of the controls laid out whose names begin with
+// prefix.
+func controls(u *UI, prefix string) []string {
+	var out []string
+	for name := range u.clicks {
+		if strings.HasPrefix(name, prefix) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// mustShown is the task p has on view.
+func mustShown(t *testing.T, p *project) shown {
+	t.Helper()
+	s, ok := p.shownOf()
+	if !ok {
+		t.Fatal("no task is on view")
+	}
+	return s
+}
+
+// A run the service carries that the window did not start — the bench's,
+// a terminal's — is shown: in a project of its own, named as the service
+// names it and not kept among the person's, on view at the run.
+func TestARunStartedElsewhereIsShown(t *testing.T) {
+	est := estate.NewLocal()
+	cfg := flow.Config{Model: cannedModel{}, Executor: cannedExecutor{}, Estate: est, Gate: gate.New(est), Person: "a test"}
+	u := testUI(t, &cfg, exampleDir(t))
+	elsewhere := filepath.Join(t.TempDir(), "greet")
+	if err := os.MkdirAll(elsewhere, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	id, err := u.here().client().Start(context.Background(), protocol.StartParams{Project: elsewhere, Statement: "make it possible to shout"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p *project
+	waitFor(t, "the run started elsewhere", func() bool {
+		draw(u)
+		i := slices.IndexFunc(u.projects, func(p *project) bool { return p.path == elsewhere })
+		if i < 0 {
+			return false
+		}
+		p = u.projects[i]
+		return p.run != nil
+	})
+	if !p.visiting || slices.Contains(u.settings.Projects, elsewhere) {
+		t.Errorf("the run's project is kept among the person's: visiting %v, %v", p.visiting, u.settings.Projects)
+	}
+	if p.selected != runKey {
+		t.Errorf("the run's project is not on view at the run: %q", p.selected)
+	}
+	u.runsMu.Lock()
+	held := u.runOf[runRef{u.here(), id}] == p
+	u.runsMu.Unlock()
+	if !held {
+		t.Error("the run is not held as the project's: what it moves would not be told")
+	}
+	waitFor(t, "the run's view", func() bool { v, ok := p.view(); return ok && v.Statement != "" })
+}
+
+// When the service the window speaks to ends — a new build replaced it —
+// the window connects to the one after it, and shows the runs that one
+// carries.
+func TestTheWindowFollowsTheServiceThatReplacedIt(t *testing.T) {
+	est := estate.NewLocal()
+	cfg := flow.Config{Model: cannedModel{}, Executor: cannedExecutor{}, Estate: est, Gate: gate.New(est), Person: "a test"}
+	// Made before the service after it, so that it is removed after that
+	// service has ended (cleanups run last first).
+	elsewhere := filepath.Join(t.TempDir(), "greet")
+	if err := os.MkdirAll(elsewhere, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	u, socket := testUIServed(t, &cfg, exampleDir(t))
+	ctx := context.Background()
+	old := u.here().client()
+	if _, err := old.Shutdown(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Gone(ctx, socket, 10*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	sctx, stop := context.WithCancel(ctx)
+	t.Cleanup(stop)
+	l, err := service.Listen(sctx, socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		_ = service.New(sctx, service.Config{Maker: service.FlowMaker{Config: func() (flow.Config, string) { return cfg, "" }}, Gate: cfg.Gate, Estate: cfg.Estate, Person: "a test"}).Serve(sctx, l)
+	}()
+	waitFor(t, "the window to speak to the new service", func() bool { draw(u); return u.here().client() != old })
+
+	next, err := service.Dial(ctx, socket, "another screen", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Ended before the run's folder is removed, its run with it: a run
+	// stopped writes that it stopped.
+	t.Cleanup(func() {
+		_, _ = next.Shutdown(ctx, false)
+		_ = service.Gone(ctx, socket, 30*time.Second)
+		next.Close()
+	})
+	if _, err := next.Start(ctx, protocol.StartParams{Project: elsewhere, Statement: "make it possible to shout"}); err != nil {
+		t.Fatal(err)
+	}
+	// Shown, and waiting for the person: it writes nothing more.
+	waitFor(t, "the new service's run", func() bool {
+		draw(u)
+		return slices.ContainsFunc(u.projects, func(p *project) bool {
+			return p.path == elsewhere && p.run != nil && p.run.View().Question != ""
+		})
+	})
+}
+
+// A shortcut pressed on the keyboard reaches the dispatcher through the
+// window's router, modifiers and all — not only when called by hand.
+func TestShortcutsArriveThroughTheRouter(t *testing.T) {
+	greeting := filepath.Join(gate.Home(), "examples", "greeting")
+	u := testUI(t, nil, greeting, t.TempDir())
+	var r input.Router
+	frame := func() {
+		var ops op.Ops
+		gtx := layout.Context{Ops: &ops, Source: r.Source()}
+		u.keys(gtx)
+		r.Frame(&ops)
+	}
+	frame()
+	r.Queue(key.Event{Name: "N", Modifiers: key.ModShortcut, State: key.Press})
+	frame()
+	if u.cur.selected != newKey {
+		t.Errorf("Cmd/Ctrl+N did not open a new intent: selected %q", u.cur.selected)
+	}
+	r.Queue(key.Event{Name: "2", Modifiers: key.ModShortcut, State: key.Press})
+	frame()
+	if u.cur != u.projects[1] {
+		t.Error("Cmd/Ctrl+2 did not choose the second project")
+	}
+	u.preferring = true
+	r.Queue(key.Event{Name: key.NameEscape, State: key.Press})
+	frame()
+	if u.preferring {
+		t.Error("Escape did not close the settings")
+	}
+}
+
+// The field a project's path is typed in closes on Escape, before anything
+// else Escape would close, and keeps nothing typed.
+func TestEscapeClosesThePathField(t *testing.T) {
+	greeting := filepath.Join(gate.Home(), "examples", "greeting")
+	k := &keyboard{t: t, u: testUI(t, nil, greeting)}
+	k.u.addingTo, k.u.addMode, k.u.focusPath = k.u.sites[0], addFolder, true
+	k.u.preferring = true
+	k.frame()
+	k.typed("/somewhere")
+	if got := k.u.adding.Text(); got != "/somewhere" {
+		t.Fatalf("the path field, opened, holds %q: it did not take the keyboard", got)
+	}
+	k.press(key.NameEscape, 0)
+	if k.u.addingTo != nil {
+		t.Fatal("Escape left the path field open")
+	}
+	if k.u.adding.Text() != "" {
+		t.Errorf("the path field keeps %q after it closed", k.u.adding.Text())
+	}
+	if !k.u.preferring {
+		t.Error("Escape closed the settings too, not the path field alone")
+	}
+}
+
+// TestFramesAreInstant holds every view of a project to the workbench's
+// first goal: once a view has been drawn, drawing it again takes well under
+// a millisecond. The budget here is loose for slow machines; a frame that
+// reads disk or recomputes what it showed last time blows through it.
+func TestFramesAreInstant(t *testing.T) {
+	u := testUI(t, nil, filepath.Join(gate.Home(), "examples", "greeting"))
+	p := u.cur
+	waitFor(t, "the gate", func() bool { return p.checkedCount() == len(p.ws.Changes) })
+	frame := func() time.Duration {
+		var ops op.Ops
+		gtx := layout.Context{Ops: &ops, Metric: unit.Metric{PxPerDp: 2, PxPerSp: 2},
+			Constraints: layout.Exact(image.Pt(2880, 1800)), Now: time.Now()}
+		began := time.Now()
+		u.frame(gtx)
+		return time.Since(began)
+	}
+	c := p.order[0]
+	views := []struct {
+		name string
+		set  func()
+	}{
+		{"overview", func() { p.selected = "" }},
+		{"task", func() { held(p).show(c.Change.Dir, c) }},
+		{"plan", func() { p.area = 2 }},
+		{"execution", func() { p.area = 4 }},
+		{"assurance", func() { p.area = 5 }},
+		{"settings", func() { u.preferring = true }},
+	}
+	for _, v := range views {
+		v.set()
+		frame() // the first frame of a view reads and shapes what it shows
+		// The best of many frames: what the code takes, not what a machine
+		// busy with other work lets it have.
+		best := time.Hour
+		for range 30 {
+			best = min(best, frame())
+		}
+		if best > 8*time.Millisecond {
+			t.Errorf("%s: a frame takes %v", v.name, best)
+		}
+	}
+}
 
 // exampleDir is a real directory with content in it, so that a project
 // built on it reads the way a real one does.
@@ -391,37 +703,18 @@ func TestShortcutWithNoProjectsIsUnhandled(t *testing.T) {
 	}
 }
 
-// TestCloseTopClosesOneLayerAtATime judges the one-layer-at-a-time rule the
-// Escape keys ride on: item first, then handover, then foundation, then
-// nothing left to close.
-func TestCloseTopClosesOneLayerAtATime(t *testing.T) {
-	p := &project{}
-	p.item = &workspace.Item{ID: "probe"}
-	p.handedView = "changes/x"
-	p.foundation = 7
-
-	if !p.closeTop() {
-		t.Fatal("closeTop reported nothing closed with an object open")
+// A task is listed by what the person wrote, not by the author's statement
+// of it in the domain's words.
+func TestATaskIsListedInThePersonsOwnWords(t *testing.T) {
+	c := &workspace.Change{Items: []*workspace.Item{
+		{Kind: "Intent", ID: "INT-1", Fields: []workspace.Field{{Name: "Statement", Value: "A change that lists one artifact"}}},
+		{Kind: "Crossing", ID: "record #1", Fields: []workspace.Field{{Name: "Stage", Value: "intent"}, {Name: "Note", Value: "i want the full diff at the end"}}},
+	}}
+	if got := taskTitle(c); got != "i want the full diff at the end" {
+		t.Errorf("listed as %q", got)
 	}
-	if p.item != nil || p.handedView != "changes/x" || p.foundation != 7 {
-		t.Fatalf("closeTop closed more than the object: item %v, handedView %q, foundation %d", p.item, p.handedView, p.foundation)
-	}
-
-	if !p.closeTop() {
-		t.Fatal("closeTop reported nothing closed with a handover open")
-	}
-	if p.item != nil || p.handedView != "" || p.foundation != 7 {
-		t.Fatalf("closeTop closed more than the handover: item %v, handedView %q, foundation %d", p.item, p.handedView, p.foundation)
-	}
-
-	if !p.closeTop() {
-		t.Fatal("closeTop reported nothing closed with a foundation page open")
-	}
-	if p.foundation != 0 {
-		t.Fatalf("closeTop left foundation = %d, want zero", p.foundation)
-	}
-
-	if p.closeTop() {
-		t.Fatal("closeTop reported a closed layer when nothing was open")
+	c.Items = c.Items[:1]
+	if got := taskTitle(c); got != "A change that lists one artifact" {
+		t.Errorf("without the record, listed as %q", got)
 	}
 }

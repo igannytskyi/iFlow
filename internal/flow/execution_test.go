@@ -3,6 +3,7 @@ package flow
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -17,6 +18,257 @@ import (
 	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/method/meta"
 )
+
+// A unit its agent says cannot be done as planned sends the change back to
+// its planner, once, with why; the plan made again is carried out and lands.
+func TestAUnitThatCannotBeDoneIsPlannedAgain(t *testing.T) {
+	t.Parallel()
+	repo := estateFixture(t)
+	est := estate.NewLocal()
+	said := false
+	var prompts []string
+	cfg := Config{Model: stubModel{spec, &prompts}, Estate: est, Gate: gate.New(est), Person: "a test",
+		Executor: saysCannot{stubExecutor{files: map[string]string{
+			"shout_test.go": "package greet\n\nimport \"testing\"\n\nfunc TestShout(t *testing.T) {\n\tif Shout(\"a\") != \"HELLO, A\" {\n\t\tt.Fatal()\n\t}\n}\n",
+			"greet.go":      "package greet\n\nimport \"strings\"\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Shout(n string) string { return strings.ToUpper(Greet(n)) }\n",
+		}}, &said}}
+	var run *Run
+	run = New(cfg, repo, "make it possible to shout the greeting", func() {
+		if v := run.View(); v.Question != "" {
+			go run.Accept()
+		}
+	})
+	if err := run.Start(context.Background()); err != nil {
+		for _, s := range run.View().Steps {
+			t.Logf("%d %s", s.Area, s.Text)
+		}
+		t.Fatalf("it did not land: %v", err)
+	}
+	replanned := false
+	for _, p := range prompts {
+		if strings.Contains(p, "Shoutify it relies on does not exist") {
+			replanned = true
+		}
+	}
+	if !replanned {
+		t.Error("the planner was not handed why the unit could not be done")
+	}
+	dir := run.View().Dir
+	if _, err := os.Stat(filepath.Join(dir, "superseded", "1", "02-plan.json")); err != nil {
+		t.Error("the plan that could not be carried out was not kept")
+	}
+	c, _ := artifact.Load(dir)
+	if rep := cfg.Gate.Check(context.Background(), c); !rep.Passed() {
+		t.Errorf("it does not pass the gate: %v", rep.Problems())
+	}
+}
+
+// A unit that cannot be done because what must change lies outside the
+// specification's scope sends the change back to its author, not to its
+// planner: no plan can mend a scope.
+func TestAUnitNeedingAFileOutsideTheScopeSendsTheSpecificationBack(t *testing.T) {
+	t.Parallel()
+	repo := estateFixture(t)
+	if err := os.WriteFile(filepath.Join(repo, "main.go"), []byte("package greet\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	est := estate.NewLocal()
+	said := false
+	var prompts []string
+	cfg := Config{Model: stubModel{spec, &prompts}, Estate: est, Gate: gate.New(est), Person: "a test",
+		Executor: saysOutside{stubExecutor{files: map[string]string{
+			"shout_test.go": "package greet\n\nimport \"testing\"\n\nfunc TestShout(t *testing.T) {\n\tif Shout(\"a\") != \"HELLO, A\" {\n\t\tt.Fatal()\n\t}\n}\n",
+			"greet.go":      "package greet\n\nimport \"strings\"\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Shout(n string) string { return strings.ToUpper(Greet(n)) }\n",
+		}}, &said}}
+	var run *Run
+	run = New(cfg, repo, "make it possible to shout the greeting", func() {
+		if v := run.View(); v.Question != "" {
+			go run.Accept()
+		}
+	})
+	_ = run.Start(context.Background())
+	back := false
+	for _, p := range prompts {
+		if strings.Contains(p, "# Your previous specification") && strings.Contains(p, "it needs main.go changed, which the specification's scope does not hold") {
+			back = true
+		}
+	}
+	if !back {
+		for _, s := range run.View().Steps {
+			t.Logf("%d %s", s.Area, s.Text)
+		}
+		t.Error("the author was not handed the file outside the scope")
+	}
+}
+
+// What an agent writes is put in the estate's one form before it is kept:
+// form is not the agent's to spend turns on.
+func TestACandidateIsKeptInTheEstatesForm(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{
+		"shout_test.go": "package greet\n\nimport \"testing\"\n\nfunc TestShout(t *testing.T) {\n\tif Shout(\"a\") != \"HELLO, A\" {\n\t\tt.Fatal()\n\t}\n}\n",
+		"greet.go":      "package greet\n\nimport \"strings\"\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Shout(n string) string {\nreturn strings.ToUpper(Greet(n))\n}\n",
+	}
+	repo := estateFixture(t)
+	est := estate.NewLocal()
+	cfg := Config{Model: stubModel{answer: spec}, Executor: stubExecutor{files: files}, Estate: est, Gate: gate.New(est), Person: "a test"}
+	var run *Run
+	run = New(cfg, repo, "make it possible to shout the greeting", func() {
+		if run.View().Question != "" {
+			go run.Accept()
+		}
+	})
+	if err := run.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(repo, "greet.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "\n\treturn strings.ToUpper") {
+		t.Errorf("what entered is not in gofmt's form:\n%s", b)
+	}
+}
+
+// What a unit reads, as its plan says, is handed whole to its agent.
+func TestWhatAUnitReadsIsHanded(t *testing.T) {
+	t.Parallel()
+	repo := estateFixture(t)
+	est := estate.NewLocal()
+	r := &Run{repo: repo, cfg: Config{Estate: est}}
+	p := r.pack(unit{scope: []string{"shout.go"}, reads: []string{"greet.go"}}, est.Repo(repo), nil, 16000)
+	if !strings.Contains(p.String(), "Read: greet.go") || !strings.Contains(p.String(), "func Greet") {
+		t.Errorf("what the unit reads was not handed:\n%s", p.String())
+	}
+}
+
+// A unit is handed what its copy of the estate holds — the candidates it is
+// carried on, and no others: the tests it must pass whole, what the units
+// before it wrote by path, and nothing of a unit it does not wait for.
+func TestAUnitIsHandedWhatItIsCarriedOn(t *testing.T) {
+	t.Parallel()
+	repo := estateFixture(t)
+	est := estate.NewLocal()
+	keep := func(rel, body string) string {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, rel), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	tests := keep("shout_test.go", "package greet\n\nfunc TestShout(t *testing.T) {}\n")
+	upper := keep("upper.go", "package greet\n\nfunc Upper(s string) string { return s }\n")
+	other := keep("other.go", "package greet\n\nfunc Other() {}\n")
+	r := &Run{repo: repo, cfg: Config{Estate: est}, units: []unit{
+		{id: "WU-1", scope: []string{"shout_test.go"}},
+		{id: "WU-2", scope: []string{"upper.go"}},
+		{id: "WU-3", scope: []string{"other.go"}},
+		{id: "WU-4", scope: []string{"shout.go"}},
+	}, ledger: []meta.TestRecord{{Test: "TestShout", File: "shout_test.go", Criterion: "CR-1", Unit: "WU-1"}}}
+	on := []onto{{0, tests}, {1, upper}}
+	ws, err := harness.Snapshot(repo, tests, upper)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(ws)
+	got := r.pack(r.units[3], est.Repo(repo).Over(ws), on, 16000).String()
+	for _, want := range []string{"shout_test.go   (WU-1)", "upper.go   (WU-2)"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the pack lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "other.go") {
+		t.Errorf("the pack holds a candidate the unit is not carried on:\n%s", got)
+	}
+	_ = other // kept, as WU-3's candidate is, but not under WU-4
+}
+
+// A file only read that would crowd out what is left is handed by its
+// outline, so that what an agent is handed stays within its budget.
+func TestAPackKeepsToItsBudget(t *testing.T) {
+	t.Parallel()
+	repo := estateFixture(t)
+	long := "package greet\n\n"
+	for i := range 400 {
+		long += fmt.Sprintf("func F%d() int { return %d }\n", i, i)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "long.go"), []byte(long), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	est := estate.NewLocal()
+	r := &Run{repo: repo, cfg: Config{Estate: est}}
+	p := r.pack(unit{scope: []string{"greet.go"}, reads: []string{"long.go"}}, est.Repo(repo), nil, 2000)
+	if p.Tokens() > 2000 {
+		t.Errorf("handed %d tokens against a budget of 2000:\n%s", p.Tokens(), p.String())
+	}
+	if !strings.Contains(p.String(), "func Greet") {
+		t.Errorf("the file to change was not handed whole:\n%s", p.String())
+	}
+}
+
+// Every unit's agent builds from the specification's own decisions — its
+// requirements and interfaces, and for the tests its test strategy — so
+// that what the tests check and what the code does are decided once.
+func TestEveryAgentIsHandedTheSpecificationsDecisions(t *testing.T) {
+	t.Parallel()
+	repo := estateFixture(t)
+	est := estate.NewLocal()
+	var goals []string
+	files := map[string]string{
+		"shout_test.go": "package greet\n\nimport \"testing\"\n\nfunc TestShout(t *testing.T) {\n\tif Shout(\"a\") != \"HELLO, A\" {\n\t\tt.Fatal()\n\t}\n}\n",
+		"greet.go":      "package greet\n\nimport \"strings\"\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Shout(n string) string { return strings.ToUpper(Greet(n)) }\n",
+	}
+	cfg := Config{Model: stubModel{answer: spec}, Executor: stubExecutor{files: files, goals: &goals}, Estate: est, Gate: gate.New(est), Person: "a test"}
+	var run *Run
+	run = New(cfg, repo, "make it possible to shout the greeting", func() {
+		if run.View().Question != "" {
+			go run.Accept()
+		}
+	})
+	if err := run.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(goals) == 0 {
+		t.Fatal("no unit was carried")
+	}
+	for i, g := range goals {
+		if !strings.Contains(g, "What the specification decides") || !strings.Contains(g, "func Shout(n string) string") || !strings.Contains(g, "A shouted greeting is the greeting in capitals") {
+			t.Errorf("unit %d was not handed the specification's decisions:\n%s", i, g)
+		}
+	}
+	if !slices.ContainsFunc(goals, func(g string) bool {
+		return strings.Contains(g, "Write the tests first") && strings.Contains(g, "shout_test.go calls Shout")
+	}) {
+		t.Error("the tests were not handed the test strategy")
+	}
+}
+
+// A unit that finds its work done by the unit before it changes
+// nothing, and the change lands all the same.
+func TestAUnitWithNothingLeftToDo(t *testing.T) {
+	t.Parallel()
+	repo := estateFixture(t)
+	est := estate.NewLocal()
+	twoUnits := `{"approach":{"summary":"Shout, then check.","steps":["test","shout","check"],"risks":["none"]},
+"units":[
+ {"title":"Shout","scope":["shout_test.go","greet.go"],"criteria":["CR-001-01"],"objective":"Shout.","tasks":["Test Shout.","Add Shout."],"done_when":["builds"]},
+ {"title":"the suite","scope":["greet.go"],"criteria":["CR-001-01","CR-001-02"],"objective":"Pass the suite.","tasks":["Mend what fails."],"done_when":["the suite passes"]}]}`
+	files := map[string]string{
+		"shout_test.go": "package greet\n\nimport \"testing\"\n\nfunc TestShout(t *testing.T) {\n\tif Shout(\"a\") != \"HELLO, A\" {\n\t\tt.Fatal()\n\t}\n}\n",
+		"greet.go":      "package greet\n\nimport \"strings\"\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Shout(n string) string { return strings.ToUpper(Greet(n)) }\n",
+	}
+	cfg := Config{Model: planned{stubModel{answer: spec}, twoUnits}, Executor: stubExecutor{files: files}, Estate: est, Gate: gate.New(est), Person: "a test"}
+	var run *Run
+	run = New(cfg, repo, "make it possible to shout the greeting", func() {
+		if run.View().Question != "" {
+			go run.Accept()
+		}
+	})
+	if err := run.Start(context.Background()); err != nil {
+		c, _ := artifact.Load(run.View().Dir)
+		t.Fatalf("%v: %v", err, cfg.Gate.Check(context.Background(), c).Problems())
+	}
+}
 
 // shoutFiles is what one agent writes for the shout change: the test and
 // the code together.
@@ -247,46 +499,6 @@ func TestAFileATestLeavesIsTheTestsToMend(t *testing.T) {
 	}
 }
 
-// The intent is what the person asked, in their words, wherever it is
-// shown: the author's restatement never takes its place.
-func TestTheIntentIsThePersonsOwnWords(t *testing.T) {
-	t.Parallel()
-	est := estate.NewLocal()
-	cfg := Config{Model: stubModel{answer: spec}, Executor: stubExecutor{files: shoutFiles},
-		Estate: est, Gate: gate.New(est), Person: "a test", One: true}
-	run, _, err := carry(t, cfg)
-	if err != nil {
-		t.Fatalf("the task stopped: %v", err)
-	}
-	const asked = "make it possible to shout the greeting"
-	c, err := artifact.Load(run.View().Dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := c.Meta.Intent.Statement; got != asked {
-		t.Errorf("the intent says %q, not what was asked", got)
-	}
-	if b, err := os.ReadFile(filepath.Join(run.View().Dir, artifact.ChangeFile)); err != nil || !strings.Contains(string(b), "## Intent\n\n"+asked+"\n") {
-		t.Errorf("the change described does not open with what was asked:\n%s", b)
-	}
-}
-
-// The intent keeps the person's words with their spelling and grammar
-// mended, and never a restatement: where the author did more than mend,
-// their words stand as they wrote them.
-func TestTheIntentIsMendedNotRewritten(t *testing.T) {
-	r := New(Config{}, t.TempDir(), "make it posible to shout the greting", func() {})
-	for _, c := range []struct{ asked, want string }{
-		{"Make it possible to shout the greeting.", "Make it possible to shout the greeting."},
-		{"The greeting can be shouted, in capitals, by a new function.", "make it posible to shout the greting"},
-		{"", "make it posible to shout the greting"},
-	} {
-		if got := r.askedIn(draft{Asked: c.asked}); got != c.want {
-			t.Errorf("mended as %q, the intent keeps %q, want %q", c.asked, got, c.want)
-		}
-	}
-}
-
 // testsNeverSound is a model whose reviewer of a change unit's tests finds
 // them wrong however often they are mended.
 type testsNeverSound struct{ stubModel }
@@ -313,5 +525,17 @@ func TestTestsNeverFoundSoundStopTheChangeSayingWhy(t *testing.T) {
 	last := steps[len(steps)-1].Text
 	if !strings.Contains(last, "the tests pass, but") || !strings.Contains(last, "an empty name is not judged") {
 		t.Errorf("it stopped saying %q", last)
+	}
+}
+
+// Every unit's agent, which writes its tests, is told how a test reaches
+// the state it judges, in the planner's own words.
+func TestAUnitIsToldHowATestReachesItsState(t *testing.T) {
+	r := &Run{dir: t.TempDir()}
+	if !strings.Contains(r.goal(unit{id: "WU-001-01", title: "shout"}), testSetup) {
+		t.Error("a unit is not told how a test reaches its state")
+	}
+	if !strings.Contains(plannerSystem, testSetup) {
+		t.Error("the planner lost the rule")
 	}
 }

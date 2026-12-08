@@ -1,4 +1,4 @@
-package iflow
+package deploy
 
 import (
 	"os"
@@ -7,6 +7,15 @@ import (
 	"strings"
 	"testing"
 )
+
+// TestMain runs every test here from the module's root, where the tree it
+// reads lies: this directory holds the tests and nothing they read.
+func TestMain(m *testing.M) {
+	if err := os.Chdir(filepath.Join("..", "..")); err != nil {
+		panic(err)
+	}
+	os.Exit(m.Run())
+}
 
 // fakeIflow stands in for the program: it answers as the build baked into it,
 // and keeps what it runs in the file the socket names, so that what a deploy
