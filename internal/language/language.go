@@ -33,6 +33,9 @@ type Language struct {
 	// Probe asks the language's own tool its version: run where the
 	// estate's commands run, it says whether the tool runs there at all.
 	Probe []string
+	// Tools are the programs the language's commands call, each of which
+	// must be installed where they run.
+	Tools []string
 	// Suite runs every test; Only, the tests named; Focus, the tests
 	// matching a pattern under a folder.
 	Suite []string

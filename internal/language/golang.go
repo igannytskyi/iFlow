@@ -20,7 +20,7 @@ import (
 )
 
 var golang = Language{
-	Name: "go test", Probe: []string{"go", "version"}, Marks: []string{"go.mod"}, Exts: []string{".go"},
+	Name: "go test", Probe: []string{"go", "version"}, Tools: []string{"go", "gofmt"}, Marks: []string{"go.mod"}, Exts: []string{".go"},
 	Suite:    []string{"go", "test", "-count=1", "./..."},
 	Packages: goPackagesNamed,
 	Timeout:  goTimeout,

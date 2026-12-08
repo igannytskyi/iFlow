@@ -10,7 +10,7 @@ import (
 )
 
 var node = Language{
-	Name: "node --test", Probe: []string{"node", "--version"}, Marks: []string{"package.json"}, Exts: []string{".js", ".cjs", ".mjs", ".ts", ".tsx", ".jsx"},
+	Name: "node --test", Probe: []string{"node", "--version"}, Tools: []string{"node"}, Marks: []string{"package.json"}, Exts: []string{".js", ".cjs", ".mjs", ".ts", ".tsx", ".jsx"},
 	Suite: []string{"node", "--test"},
 	Only: func(n []string) []string {
 		return append([]string{"node", "--test"}, namePatterns(n)...)
