@@ -324,21 +324,30 @@ func (o OpenAI) Chat(ctx context.Context, msgs []Message, tools []Tool) (Message
 }
 
 // chat sends a conversation and returns the model's turn. A turn whose
-// thinking took the whole of its room, leaving not a word of answer, is
-// asked once more of the same model not thinking: asked the same way, it
+// thinking took the whole of its room, leaving not a word of answer — or a
+// JSON object cut off at its length — is asked once more of the same model
+// not thinking: asked the same way, it
 // would think to the same end, and every caller would wait minutes for
 // nothing. Not "low": DeepSeek through OpenRouter thinks as long at low as
 // at its default (measured 12-02: 19 thousand tokens either way, a thousand
 // with thinking off).
 func (o OpenAI) chat(ctx context.Context, msgs []Message, tools []Tool, format map[string]any) (Message, Usage, error) {
 	m, u, finish, err := o.once(ctx, msgs, tools, format)
-	if err != nil || !thoughtOut(m, finish) || o.Effort == NoThinking {
+	if err != nil || !thoughtOut(m, finish) && !cutJSON(finish, format) || o.Effort == NoThinking {
 		return m, u, err
 	}
 	less := o
 	less.Effort = NoThinking
 	m2, u2, _, err := less.once(ctx, msgs, tools, format)
 	return m2, u.Add(u2), err
+}
+
+// cutJSON says whether an answer asked as one JSON object ended at its
+// length: cut off mid-object, it does not read, and asked again the same
+// way it would end as short. Seen twice on 12-06 as a plan's "unexpected
+// EOF"; asked again not thinking, all its room is the answer's.
+func cutJSON(finish string, format map[string]any) bool {
+	return finish == "length" && format != nil
 }
 
 // thoughtOut says whether a turn ended at its length with nothing said and

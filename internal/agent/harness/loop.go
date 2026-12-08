@@ -124,7 +124,7 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 	// Reading is how an agent starts; reading on and on without changing
 	// anything, while the check fails, is how a weak model goes round. It is
 	// told so once, and stopped if it goes on.
-	idle, nudged := 0, false
+	idle, nudged, renudged := 0, false, false
 	asked := map[string]bool{}
 	unchanged := 0
 	refusedDone := 0
@@ -233,7 +233,7 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 			switch {
 			case changed:
 				last = "" // the workspace changed: the same call now asks something new
-				idle, nudged, unchanged = 0, false, 0
+				idle, nudged, renudged, unchanged = 0, false, false, 0
 				progressAt, progressWhen = res.Usage.CostUSD, clock()
 				asked = map[string]bool{}
 			case kind == Got && !asked[key]:
@@ -269,8 +269,16 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 		}
 		// After the turn's answers, never between them: the protocol wants
 		// each call answered before anything else is said.
+		// Reads count whatever the agent pays: on 12-06–12-08 paid agents
+		// read 50–116 times without a change and were stopped at the stall
+		// bound, told once. A paid one is told when it reads ReadNudge times
+		// with no change, and again at ReadStop, before its time runs out.
 		stalling := paid && res.Usage.CostUSD-progressAt >= b.StallShare*t.BudgetUSD/2 || clock().Sub(progressWhen) >= b.StallTime.D()/2
-		if !nudged && (stalling || (!paid && (idle >= b.IdleNudge || unchanged >= b.ReadNudge))) {
+		again := paid && nudged && !renudged && unchanged >= b.ReadStop
+		if again || !nudged && (stalling || unchanged >= b.ReadNudge || (!paid && idle >= b.IdleNudge)) {
+			if nudged {
+				renudged = true
+			}
 			nudged = true
 			nudge := "You have read a good while without changing anything. You have read enough: change the file that makes the check pass now, or say in one sentence why no change in your scope can."
 			if f := firstFaults(faults(t, ws.last.out), 3); !ws.last.ok && f != "" { // the check as it last ran

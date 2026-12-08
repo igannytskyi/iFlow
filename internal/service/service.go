@@ -130,7 +130,7 @@ type entry struct {
 	id, project string
 	varied      bool // carried unlike the person's settings: the bench's
 	run         Run
-	cancel      context.CancelFunc
+	cancel      context.CancelCauseFunc
 
 	mu       sync.Mutex
 	started  bool
@@ -187,7 +187,7 @@ func (s *Service) start(project string, varied bool, make func(changed func()) (
 	s.mu.Lock()
 	made = run
 	s.mu.Unlock()
-	ctx, cancel := context.WithCancel(s.ctx)
+	ctx, cancel := context.WithCancelCause(s.ctx)
 	e.run, e.cancel = run, cancel
 	s.mu.Lock()
 	s.runs[e.id] = e
@@ -457,7 +457,7 @@ func (s *Service) Handle(ctx context.Context, c *protocol.Conn, method string, p
 		if dir := e.run.View().Dir; dir != "" && artifact.Running(dir) {
 			return nil, flow.Stop(dir, s.person)
 		}
-		e.cancel()
+		e.cancel(nil)
 		return nil, nil
 	case protocol.Files:
 		var p protocol.FilesParams
