@@ -427,6 +427,31 @@ func (r *Run) byAgent(ctx context.Context, i int, ws string, on []onto, scope []
 			c.checks = append(c.checks, cmd)
 		}
 	}
+	if l, found := languageOfEstate(r.repo); ok && found && l.failed != nil && l.broken != nil && task.Judge == nil && len(task.Check) > 0 && !u.isTests() {
+		// What the check failed on before the unit's edits is the estate's,
+		// never a reason the unit is not done: baseline.go.
+		own := map[string]bool{}
+		r.mu.Lock()
+		for _, t := range r.ledger {
+			own[t.Test] = true
+		}
+		r.mu.Unlock()
+		check, within := task.Check, task.CheckTime
+		var overlays []string
+		for _, o := range on {
+			overlays = append(overlays, o.files)
+		}
+		if within == 0 {
+			within = r.cfg.Bounds.Agent.Filled().CheckTime.D()
+		}
+		pre := &before{
+			names: func(out string) []string { return failedTests(l, out) },
+			run:   func() (string, bool) { return beforeEdits(ctx, r.repo, overlays, ws, check, within) },
+		}
+		task.Judge = excusing(l, own, pre, func(names string) {
+			r.say(4, u.id, "%s: the check fails only on %s, which failed before its edits too: the estate's, not the unit's", u.id, names)
+		})
+	}
 	if !u.isTests() {
 		provides := u.provides
 		task.Unprovided = func(ws string) []string { return undeclared(ws, provides) }
