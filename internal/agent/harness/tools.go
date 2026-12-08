@@ -53,6 +53,8 @@ type workspace struct {
 	// seen is what was read, and at which call; calls counts the calls.
 	seen  map[string]readAt
 	calls int
+	// keep says why a write took out what may not be.
+	keep func(rel string, content []byte) string
 	// last is how the check went when it was last run.
 	last struct {
 		ran      bool
@@ -242,7 +244,7 @@ var tools = []tool{
 			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 				return "", err
 			}
-			if err := os.WriteFile(p, []byte(a["content"]), 0o644); err != nil {
+			if err := guarded(w.keep, rel, p, func() error { return os.WriteFile(p, []byte(a["content"]), 0o644) }); err != nil {
 				return "", err
 			}
 			return "written" + w.builds(rel), nil
@@ -264,7 +266,7 @@ var tools = []tool{
 			if err != nil {
 				return "", fmt.Errorf("%s: %w", rel, err)
 			}
-			if err := os.WriteFile(p, []byte(out), 0o644); err != nil {
+			if err := guarded(w.keep, rel, p, func() error { return os.WriteFile(p, []byte(out), 0o644) }); err != nil {
 				return "", err
 			}
 			return "edited" + how + "; now:\n" + around(out, a["new"]) + w.builds(rel), nil
@@ -278,7 +280,7 @@ var tools = []tool{
 			if err := w.grant(rel); err != nil {
 				return "", err
 			}
-			if err := os.Remove(p); err != nil {
+			if err := guarded(w.keep, rel, p, func() error { return os.Remove(p) }); err != nil {
 				if errors.Is(err, fs.ErrNotExist) {
 					return "", fmt.Errorf("there is no %s to delete.%s", rel, w.suggest(rel))
 				}

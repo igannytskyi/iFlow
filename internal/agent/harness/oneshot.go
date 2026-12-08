@@ -311,7 +311,7 @@ func (o Oneshot) Run(ctx context.Context, t Task, emit func(Event)) (Result, err
 					continue
 				}
 			}
-			if err := f.apply(dst); err != nil {
+			if err := guarded(t.Keep, f.path, dst, func() error { return f.apply(dst) }); err != nil {
 				emit(Event{At: time.Now(), Kind: Refused, Tool: "Write", Detail: err.Error()})
 				said += err.Error() + "\n"
 				continue

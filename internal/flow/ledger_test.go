@@ -219,3 +219,30 @@ func TestATestTakenOutOfItsFileIsSaidRemoved(t *testing.T) {
 		t.Errorf("removed %v", got)
 	}
 }
+
+// A unit may change the tests another unit wrote to judge the criteria, but
+// not take one out; its own, and files holding no other's, are its own.
+func TestATestAnotherUnitWroteIsKept(t *testing.T) {
+	t.Parallel()
+	r := &Run{ledger: []meta.TestRecord{{Test: "TestOther", File: "a_test.go", Unit: "WU-001-01"}, {Test: "TestMine", File: "b_test.go", Unit: "WU-001-02"}}}
+	keep := r.keep("WU-001-02")
+	for _, c := range []struct {
+		rel, content string
+		refused      bool
+	}{
+		{"a_test.go", "package a\n\nimport \"testing\"\n\nfunc TestOther(t *testing.T) { t.Log() }\n", false},
+		{"a_test.go", "package a\n\nimport \"testing\"\n\nfunc TestProbe(t *testing.T) {}\n", true},
+		{"b_test.go", "package a\n", false},
+		{"c.go", "package a\n", false},
+	} {
+		if why := keep(c.rel, []byte(c.content)); (why != "") != c.refused {
+			t.Errorf("%s: %q", c.rel, why)
+		}
+	}
+	if why := keep("a_test.go", nil); !strings.Contains(why, "TestOther") {
+		t.Errorf("deleting a_test.go: %q", why)
+	}
+	if (&Run{ledger: r.ledger}).keep("WU-001-01") == nil {
+		t.Error("the other unit's tests were not kept from the first")
+	}
+}

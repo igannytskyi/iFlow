@@ -259,6 +259,20 @@ func (r *Run) carry(ctx context.Context, i int, on []onto, prof profile, ok bool
 		}
 		c.paths = append(c.paths, ch.Path)
 	}
+	if keep := r.keep(u.id); keep != nil && !u.isTests() {
+		// Whatever wrote the files — an executor that writes them itself
+		// among them — a test another unit wrote to judge a criterion is not
+		// taken out.
+		for _, ch := range changes {
+			b, err := os.ReadFile(filepath.Join(ws, filepath.FromSlash(ch.Path)))
+			if err != nil {
+				b = nil
+			}
+			if why := keep(ch.Path, b); why != "" {
+				return c, fmt.Errorf("%s: %s; the candidate is refused", u.id, why)
+			}
+		}
+	}
 	if len(outside) > 0 {
 		// Files its check's run makes again are its tests' doing, not its
 		// edits: a test that writes where it runs, to be mended.
@@ -451,6 +465,9 @@ func (r *Run) byAgent(ctx context.Context, i int, ws string, on []onto, scope []
 		task.Judge = excusing(l, own, pre, func(names string) {
 			r.say(4, u.id, "%s: the check fails only on %s, which failed before its edits too: the estate's, not the unit's", u.id, names)
 		})
+	}
+	if !u.isTests() {
+		task.Keep = r.keep(u.id)
 	}
 	if !u.isTests() {
 		provides := u.provides
@@ -757,6 +774,43 @@ func (r *Run) ledgerFiles(tests []string) []string {
 	}
 	slices.Sort(files)
 	return slices.Compact(files)
+}
+
+// keep says why a file, as a unit's write left it, no longer holds a test
+// another unit wrote to judge a criterion: those a unit may change as the
+// criteria ask, never take out. Nil where the ledger holds no other's test.
+func (r *Run) keep(unit string) func(rel string, content []byte) string {
+	kept := map[string][]string{}
+	r.mu.Lock()
+	for _, t := range r.ledger {
+		if t.Unit != unit {
+			kept[t.File] = append(kept[t.File], t.Test)
+		}
+	}
+	r.mu.Unlock()
+	if len(kept) == 0 {
+		return nil
+	}
+	return func(rel string, content []byte) string {
+		names := kept[rel]
+		if len(names) == 0 {
+			return ""
+		}
+		var have []string
+		if content != nil {
+			have = testsIn(rel, string(content))
+		}
+		var gone []string
+		for _, n := range names {
+			if !slices.Contains(have, n) {
+				gone = append(gone, n)
+			}
+		}
+		if len(gone) == 0 {
+			return ""
+		}
+		return fmt.Sprintf("%s would no longer hold %s, which judge the criteria and were written by another unit: change them only as the criteria ask, and keep each; nothing was written", rel, strings.Join(gone, ", "))
+	}
 }
 
 // removed is the tests named that the file the ledger puts each in, as the

@@ -62,6 +62,10 @@ type Task struct {
 	// the others that the workspace's code does not declare: the unit is
 	// not done, whatever the check says, until it is nothing.
 	Unprovided func(workspace string) []string
+	// Keep, where given, says why a file as a write left it — nil where it
+	// was deleted — takes out what the unit may not: the tests that judge
+	// the criteria. Such a write is undone and refused, whoever made it.
+	Keep func(rel string, content []byte) string
 	// Graph, where given, answers from the estate's model of its code where
 	// a name is defined and who calls it — what an agent would otherwise
 	// search the text for, and miss.
@@ -255,4 +259,31 @@ func faults(t Task, out string) []Fault {
 		}
 	}
 	return fs
+}
+
+// guarded makes a write of the file rel, at abs, and holds what it left to
+// keep: a write that took out what must be kept is undone — the file put
+// back as it was, or taken away where it was not there — and refused.
+func guarded(keep func(rel string, content []byte) string, rel, abs string, write func() error) error {
+	if keep == nil {
+		return write()
+	}
+	was, readErr := os.ReadFile(abs)
+	if err := write(); err != nil {
+		return err
+	}
+	now, err := os.ReadFile(abs)
+	if err != nil {
+		now = nil
+	}
+	why := keep(rel, now)
+	if why == "" {
+		return nil
+	}
+	if readErr == nil {
+		_ = os.WriteFile(abs, was, 0o644)
+	} else {
+		_ = os.Remove(abs)
+	}
+	return errRefused{why}
 }

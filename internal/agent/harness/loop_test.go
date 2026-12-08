@@ -576,3 +576,38 @@ func TestAPaidAgentReadingOnIsToldTwice(t *testing.T) {
 		t.Errorf("told %d times to act", told)
 	}
 }
+
+// A write that takes out what the unit must keep is undone and refused,
+// whichever tool made it; one that keeps it is written.
+func TestAWriteTakingOutAKeptTestIsUndone(t *testing.T) {
+	ws := t.TempDir()
+	kept := "package a\n\nfunc TestKept(t *testing.T) {}\n"
+	if err := os.WriteFile(filepath.Join(ws, "a_test.go"), []byte(kept), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	keep := func(rel string, content []byte) string {
+		if rel == "a_test.go" && !strings.Contains(string(content), "TestKept") {
+			return "a_test.go would no longer hold TestKept"
+		}
+		return ""
+	}
+	turns := []llm.Message{
+		calling("write_file", map[string]string{"path": "a_test.go", "content": "package a\n\nfunc TestProbe(t *testing.T) {}\n"}),
+		calling("delete_file", map[string]string{"path": "a_test.go"}),
+		calling("edit_file", map[string]string{"path": "a_test.go", "old": "TestKept", "new": "TestOther"}),
+		calling("edit_file", map[string]string{"path": "a_test.go", "old": "{}", "new": "{ t.Log() }"}),
+		{Content: "done"},
+	}
+	var sent [][]llm.Message
+	_, _ = Loop{Model: chatting{sent: &sent, turns: turns}}.Run(context.Background(), Task{Workspace: ws, Goal: "g", Scope: []string{"a_test.go"}, Keep: keep}, func(Event) {})
+	refused := 0
+	for _, m := range sent[len(sent)-1] {
+		if m.Role == "tool" && strings.Contains(m.Content, "would no longer hold TestKept") {
+			refused++
+		}
+	}
+	b, _ := os.ReadFile(filepath.Join(ws, "a_test.go"))
+	if refused != 3 || string(b) != "package a\n\nfunc TestKept(t *testing.T) { t.Log() }\n" {
+		t.Errorf("refused %d writes; the file holds:\n%s", refused, b)
+	}
+}
