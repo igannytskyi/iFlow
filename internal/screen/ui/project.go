@@ -381,12 +381,17 @@ func (u *UI) start(p *project, statement string) {
 // refresh rereads what the run has written when the run has moved, and
 // follows the run to the area it is in.
 func (p *project) refresh(v service.State) {
+	if p.live != nil && p.live.Unreadable != "" {
+		// A change that will not read is never read again from disk: it
+		// keeps the reason it was read with, and builds nothing new.
+		return
+	}
 	if v.Dir == "" || (len(v.Steps) == p.seen && p.live != nil) {
 		return
 	}
 	following := p.area == current(v, p.seen)
 	p.seen = len(v.Steps)
-	if c, err := artifact.LoadFrom(p.files(), v.Dir); err == nil {
+	if c, err := artifact.LoadFrom(p.files(), v.Dir); err == nil && c != nil {
 		p.live = workspace.BuildFrom(p.files(), c)
 		if p.item != nil {
 			if it := p.live.Item(p.item.ID); it != nil && it.Kind == p.item.Kind {
@@ -497,6 +502,9 @@ func (s shown) title() string {
 
 // state is how the task stands, in a word or two.
 func (s shown) state(p *project) string {
+	if s.c != nil && s.c.Unreadable != "" {
+		return stateUnreadable
+	}
 	if s.c != nil && !(s.live && !s.v.Finished) {
 		if closed, _ := s.c.Closed(); closed {
 			return "closed"
@@ -511,7 +519,7 @@ func (s shown) state(p *project) string {
 	// How a task stands is how far it went: landed, or not. What the gate
 	// says of it now — by rules that may be newer than the task — is shown
 	// beside it, and does not unmake a landing.
-	if s.c.Reached() == 6 {
+	if s.c != nil && s.c.Reached() == 6 {
 		return "landed"
 	}
 	return "stopped"
@@ -556,3 +564,8 @@ func (u *UI) close(p *project, c *workspace.Change, why string) error {
 	u.invalidate()
 	return nil
 }
+
+// stateUnreadable is the state of a change whose documents could not be read
+// as a change: it carries the reason it could not be read, and none of the
+// objects it would otherwise have carried.
+const stateUnreadable = "unreadable"
