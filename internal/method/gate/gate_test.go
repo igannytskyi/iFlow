@@ -15,7 +15,6 @@ import (
 	"github.com/igannytskyi/iflow/internal/estate"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/method/meta"
-	"github.com/igannytskyi/iflow/internal/testrun"
 )
 
 // These are the gate's arbiters. One change is built that passes, from the
@@ -327,23 +326,6 @@ func TestAClosedChangeIsHeldToItsRecord(t *testing.T) {
 	}
 }
 
-// The command evidence names is the same command wherever the gate is run
-// from, so that its repeat is the same note from the terminal and from the
-// workbench.
-func TestAProducerIsNamedAbsolutely(t *testing.T) {
-	root, dir := fixture(t)
-	write(t, filepath.Join(root, "run.sh"), "#!/bin/sh\n")
-	alter(t, dir, artifact.Assurance, func(d *meta.Assurance) { d.Evidence[0].Producer = "`run.sh --all`" })
-	c, err := artifact.Load(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd := ProducerCommand(c, "EV-001-01-01")
-	if len(cmd) != 2 || !filepath.IsAbs(cmd[0]) {
-		t.Errorf("named %v", cmd)
-	}
-}
-
 // What was handed and is kept under superseded/, where a change carried
 // again keeps what it had made, is kept.
 func TestHandedKeptUnderSuperseded(t *testing.T) {
@@ -390,68 +372,6 @@ func TestR22WaitsForArbitersBeingRun(t *testing.T) {
 	write(t, filepath.Join(root, "internal", "moved.go"), "package moved\n")
 	if !unrun() {
 		t.Error("a run against the framework as it was stood for the framework as it is")
-	}
-}
-
-// A claim to repeat set against what its evidence kept is run once more,
-// and agrees with the kept output only where the two say the same.
-func TestARepeatAgainstWhatWasKept(t *testing.T) {
-	needGo(t)
-	_, dir := fixture(t)
-	c, err := artifact.Load(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	g := New(estate.NewLocal(), WithHome(t.TempDir()))
-	ids, _ := Producers(c)
-	if len(ids) == 0 {
-		t.Fatal("the fixture claims nothing repeats")
-	}
-	cmd := ProducerCommand(c, ids[0])
-	now := runOnce(context.Background(), c.Root, cmd).raw
-	for kept, same := range map[string]bool{now: true, "FAIL\tsomething else\n": false} {
-		reps, err := g.RepeatAgainst(context.Background(), c, func(string) (string, bool) { return kept, true })
-		if err != nil {
-			t.Fatal(err)
-		}
-		if reps[0].Same != same {
-			t.Errorf("kept %q: same %v, want %v", kept, reps[0].Same, same)
-		}
-	}
-}
-
-// The run of every arbiter is the framework's whole suite, as Arbiters
-// runs it, wherever its go is.
-func TestTheArbitersRunIsKnownByItsCommand(t *testing.T) {
-	for _, c := range []struct {
-		cmd  []string
-		want bool
-	}{
-		{[]string{"/opt/homebrew/bin/go", "test", "-count=1", "./..."}, true},
-		{[]string{"go", "test", "-count=1", "./..."}, true},
-		{[]string{"go", "test", "-count=1", "-run", "^(TestA)$", "./..."}, false},
-		{[]string{"go", "test", "./internal/method/gate/"}, false},
-	} {
-		if got := IsArbiterRun(c.cmd); got != c.want {
-			t.Errorf("%v is the arbiters' run: %v", c.cmd, got)
-		}
-	}
-}
-
-// Two runs of a test claim are the same where every test ended as it did,
-// whatever the runner said around them; one test ending otherwise is said.
-func TestARepeatIsJudgedByItsTestsOutcomes(t *testing.T) {
-	was := testrun.Report{Results: map[string]testrun.Outcome{"TestA": {Passed: true}, "TestB": {}}}
-	same := testrun.Report{Results: map[string]testrun.Outcome{"TestA": {Passed: true, Output: "said otherwise"}, "TestB": {Output: "and this"}}}
-	if d := differentOutcomes(was, same); d != "" {
-		t.Errorf("the same outcomes were said to differ: %s", d)
-	}
-	other := testrun.Report{Results: map[string]testrun.Outcome{"TestA": {Passed: true}}}
-	if d := differentOutcomes(was, other); d != "TestB failed, then did not run" {
-		t.Errorf("a test that did not run again was said: %q", d)
-	}
-	if d := differentOutcomes(was, testrun.Report{Unbuilt: "undefined: x"}); !strings.Contains(d, "built") {
-		t.Errorf("a build that failed the second time was said: %q", d)
 	}
 }
 

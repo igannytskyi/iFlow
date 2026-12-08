@@ -1,6 +1,8 @@
 package meta
 
-import "testing"
+import (
+	"testing"
+)
 
 // TestSpecificationSchemaHasNoReliesOn checks that the schema the estate
 // itself generates from the Specification type, in memory, names no
