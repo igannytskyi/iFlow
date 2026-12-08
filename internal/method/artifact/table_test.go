@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestParseTables(t *testing.T) {
+func TestATableIsReadWithItsHeadersAndRows(t *testing.T) {
 	text := "# Title\n\n| Id | Criterion |\n|---|---|\n| CR-001-01 | holds |\n| CR-001-02 |\n\nprose\n| A | A |\n|:-:|---|\n| 1 | 2 |\n"
 	got := ParseTables(text)
 	if len(got) != 2 {
@@ -27,7 +27,7 @@ func TestParseTables(t *testing.T) {
 	}
 }
 
-func TestPlaceholder(t *testing.T) {
+func TestARowHoldingASlotIsAPlaceholder(t *testing.T) {
 	headers := []string{"Id", "Procedure", "Note"}
 	for _, tc := range []struct {
 		name  string
@@ -51,7 +51,7 @@ func TestPlaceholder(t *testing.T) {
 	}
 }
 
-func TestPathsIn(t *testing.T) {
+func TestThePathsATextNamesAreFound(t *testing.T) {
 	got := PathsIn("the region src/flask/ and src/flask, also tests/test_basic.py.")
 	want := []string{"src/flask", "tests/test_basic.py"}
 	if !slices.Equal(got, want) {

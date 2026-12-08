@@ -128,7 +128,7 @@ func TestUsageNamesEachModelOnce(t *testing.T) {
 
 // An answer streamed in pieces is handed over piece by piece and comes
 // back whole, its tool calls put together and its cost counted.
-func TestAStreamedAnswer(t *testing.T) {
+func TestAStreamedAnswerComesBackWhole(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&req)
@@ -229,7 +229,7 @@ func TestAnAnswersStringsAreHeldToTheValuesGiven(t *testing.T) {
 	}
 }
 
-func TestBodyFloorAppendsSuffixOnOpenRouter(t *testing.T) {
+func TestTheCheapestRouteIsAskedByItsSuffixOnOpenRouter(t *testing.T) {
 	msgs := []Message{{Role: "user", Content: "hi"}}
 	o := OpenAI{BaseURL: "https://openrouter.ai/api/v1", Model: "z-ai/glm-5.3-flash", Route: Cheapest}
 	b, err := o.body(msgs, nil, nil, false)
@@ -262,7 +262,7 @@ func TestBodyFloorAppendsSuffixOnOpenRouter(t *testing.T) {
 }
 
 // The fastest route is asked for by its own suffix.
-func TestBodyFastestAsksForTheFastestProvider(t *testing.T) {
+func TestTheFastestRouteIsAskedByItsSuffix(t *testing.T) {
 	o := OpenAI{BaseURL: "https://openrouter.ai/api/v1", Model: "z-ai/glm-5.3-flash", Route: Fastest}
 	b, err := o.body([]Message{{Role: "user", Content: "hi"}}, nil, nil, false)
 	if err != nil {
@@ -279,7 +279,7 @@ func TestBodyFastestAsksForTheFastestProvider(t *testing.T) {
 	}
 }
 
-func TestBodyFloorNeverOnOtherBase(t *testing.T) {
+func TestNoRouteSuffixIsSentToAnotherProvider(t *testing.T) {
 	o := OpenAI{BaseURL: "https://api.deepseek.com/v1", Model: "deepseek-chat", Route: Cheapest}
 	b, err := o.body([]Message{{Role: "user", Content: "hi"}}, nil, nil, false)
 	if err != nil {
@@ -296,7 +296,7 @@ func TestBodyFloorNeverOnOtherBase(t *testing.T) {
 	}
 }
 
-func TestBodyFloorSkippedWhenNameHasColon(t *testing.T) {
+func TestAModelNamedWithItsOwnRouteKeepsIt(t *testing.T) {
 	o := OpenAI{BaseURL: "https://openrouter.ai/api/v1", Model: "a/b:c", Route: Cheapest}
 	b, err := o.body([]Message{{Role: "user", Content: "hi"}}, nil, nil, false)
 	if err != nil {
@@ -313,7 +313,7 @@ func TestBodyFloorSkippedWhenNameHasColon(t *testing.T) {
 	}
 }
 
-func TestUsageModelBareWithFloor(t *testing.T) {
+func TestTheCostIsCountedUnderTheBareModelName(t *testing.T) {
 	var seen struct{ Model string }
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {

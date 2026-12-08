@@ -328,7 +328,7 @@ func TestAClosedChangeIsHeldToItsRecord(t *testing.T) {
 
 // What was handed and is kept under superseded/, where a change carried
 // again keeps what it had made, is kept.
-func TestHandedKeptUnderSuperseded(t *testing.T) {
+func TestWhatWasHandedIsFoundUnderSuperseded(t *testing.T) {
 	needGo(t)
 	_, dir := fixture(t)
 	if err := artifact.AppendCost(dir, artifact.Cost{Area: 4, What: "execution of WU-001-01", Input: 100, Output: 10,

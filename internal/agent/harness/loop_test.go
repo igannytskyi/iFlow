@@ -93,7 +93,7 @@ func TestTheLadderHandsOnWhatTheFirstCouldNotCarry(t *testing.T) {
 	}
 }
 
-func TestReplaceOnce(t *testing.T) {
+func TestAnEditReplacesTextFoundOnce(t *testing.T) {
 	for _, c := range []struct{ s, old, new, want, fails string }{
 		{s: "a\nb\nc", old: "b", new: "B", want: "a\nB\nc"},
 		{s: "a\n\tb\nc", old: "  b\n", new: "\tB", want: "a\n\tB\nc"},

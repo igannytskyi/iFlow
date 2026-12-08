@@ -30,7 +30,7 @@ import (
 // draws the service's. No service, model or executor is started, nothing
 // is waited for: a test of what the window shows of a run writes the
 // service.State it needs and draws it. A test of the run itself — what the
-// service does with an answer — is TestRunRenders's kind, not this.
+// service does with an answer — is TestARunIsDrawnFromTaskToLanding's kind, not this.
 
 // heldRun is a run held at one view; what the person answers it is kept,
 // for the test to read.

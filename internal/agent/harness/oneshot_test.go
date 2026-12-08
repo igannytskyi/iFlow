@@ -100,7 +100,7 @@ func TestTheLastAttemptGoesToTheStrongerModel(t *testing.T) {
 
 // An existing file is changed by edits; a long one written whole and cut
 // short is refused.
-func TestEditsAndTruncation(t *testing.T) {
+func TestAFileIsChangedByEditsAndALongOneCutShortIsRefused(t *testing.T) {
 	ws := t.TempDir()
 	long := strings.Repeat("line\n", 200) + "func Old() {}\n"
 	if err := os.WriteFile(filepath.Join(ws, "big.go"), []byte(long), 0o644); err != nil {

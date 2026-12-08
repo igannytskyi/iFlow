@@ -4,10 +4,10 @@ import (
 	"testing"
 )
 
-// TestSpecificationSchemaHasNoReliesOn checks that the schema the estate
+// TestTheSpecificationsSchemaNamesNoReliesOn checks that the schema the estate
 // itself generates from the Specification type, in memory, names no
 // property relies_on, while still naming the properties the type keeps.
-func TestSpecificationSchemaHasNoReliesOn(t *testing.T) {
+func TestTheSpecificationsSchemaNamesNoReliesOn(t *testing.T) {
 	schema := Schema("01-specification.json", Specification{})
 	props, ok := schema["properties"].(map[string]any)
 	if !ok {

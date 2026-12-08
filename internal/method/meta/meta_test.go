@@ -39,7 +39,7 @@ func TestTheSchemaIsTheModels(t *testing.T) {
 }
 
 // A document that breaks the model says where and how.
-func TestValidate(t *testing.T) {
+func TestADocumentBreakingTheModelSaysWhereAndHow(t *testing.T) {
 	s := Specification{Schema: SchemaVersion, ID: "SPEC-001", Class: "C9",
 		Criteria: []Criterion{{ID: "CR-1", Procedure: "robot", Evidence: TestRun}}}
 	got := map[string]bool{}
