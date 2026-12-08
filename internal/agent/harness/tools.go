@@ -511,8 +511,9 @@ func condense(out string, whole int) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// failing is a line that says what failed, or where.
-var failing = regexp.MustCompile(`--- FAIL|^FAIL|panic:|^\s*[\w./-]+\.\w+:\d+|Error|error:|undefined|cannot |expected|got |want |assert`)
+// failing is a line that says what failed, or where: a place in a file, or
+// the words every runner and compiler says it in — no one tool's.
+var failing = regexp.MustCompile(`(?i)\b(fail\w*|error\w*|panic\w*|exception|traceback|assert\w*|expected|got|want)\b|^\s*[\w./-]+\.\w+:\d+`)
 
 // repairArgs mends tool arguments a model sent almost as JSON: wrapped in a
 // code fence or in prose, with a trailing comma, or as a JSON string of the
