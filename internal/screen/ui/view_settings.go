@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"gioui.org/layout"
-
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/agent/models"
 )

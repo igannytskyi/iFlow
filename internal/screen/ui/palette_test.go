@@ -11,7 +11,6 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
-
 	"github.com/igannytskyi/iflow/internal/method/gate"
 )
 

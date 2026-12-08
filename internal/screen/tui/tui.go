@@ -16,7 +16,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
-
 	"github.com/igannytskyi/iflow/internal/agent/models"
 	"github.com/igannytskyi/iflow/internal/service"
 	"github.com/igannytskyi/iflow/internal/service/protocol"

@@ -17,13 +17,10 @@ import (
 // The estate's tools run in two places: the project itself, and a copy of
 // it in a folder of its own, where each unit's agent works and its checks
 // run. A tool that is not installed, or does not run in either, stops
-// every change that needs it, and not for anything a model did — on 12-06
-// a toolchain's version was set only in a project its manager trusted, and
-// a planner was blamed three times for it. It is found here, before a
-// model is paid, and said as the environment's.
-
-// probeTime bounds one probe: asking a tool its version takes a moment.
-const probeTime = time.Minute
+// every change that needs it, and not for anything a model did: a tool
+// manager may set a version only where it trusts the folder. It is found
+// here, before a model is paid, and said as the environment's, so that no
+// model is blamed for it.
 
 // environment says which of the estate's language's tools is not
 // installed, or where its own tool does not run; "" where all is well.
@@ -52,17 +49,17 @@ func (r *Run) environment(ctx context.Context, prof profile) string {
 		{"the project", r.repo},
 		{"a copy of it, where its agents work", copied},
 	} {
-		if said := probe(ctx, at.dir, prof.Probe); said != "" {
+		if said := probe(ctx, at.dir, prof.Probe, r.cfg.Bounds.Flow.Filled().ProbeTime.D()); said != "" {
 			return fmt.Sprintf("%s does not run in %s (%s): %s", shown(prof.Probe), at.where, at.dir, said)
 		}
 	}
 	return ""
 }
 
-// probe runs cmd in dir as the estate's commands are run, and says why it
-// did not run, or "".
-func probe(ctx context.Context, dir string, cmd []string) string {
-	ctx, cancel := context.WithTimeout(ctx, probeTime)
+// probe runs cmd in dir as the estate's commands are run, for as long as
+// within, and says why it did not run, or "".
+func probe(ctx context.Context, dir string, cmd []string, within time.Duration) string {
+	ctx, cancel := context.WithTimeout(ctx, within)
 	defer cancel()
 	c := exec.CommandContext(ctx, cmd[0], cmd[1:]...)
 	c.Dir, c.Env = dir, sandbox.Env()

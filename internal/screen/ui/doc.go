@@ -8,7 +8,6 @@ import (
 
 	"gioui.org/layout"
 	"gioui.org/unit"
-
 	"github.com/igannytskyi/iflow/internal/markdown"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 )

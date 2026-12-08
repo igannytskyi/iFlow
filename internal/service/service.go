@@ -356,7 +356,7 @@ func (s *Service) Handle(ctx context.Context, c *protocol.Conn, method string, p
 		if err := protocol.Decode(params, &p); err != nil {
 			return nil, err
 		}
-		return nil, verify(s.ctx, p.Project)
+		return nil, verify(s.ctx, p.Project, s.talk.bounds().Agent.Filled().SuiteTime.D())
 	case protocol.Standings:
 		var p protocol.StatusParams
 		if err := protocol.Decode(params, &p); err != nil {

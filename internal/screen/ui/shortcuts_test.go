@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"gioui.org/io/key"
-
 	"github.com/igannytskyi/iflow/internal/method/gate"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
 )

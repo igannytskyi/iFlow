@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"github.com/igannytskyi/iflow/internal/atomicfile"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -15,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/igannytskyi/iflow/internal/atomicfile"
 )
 
 // Home is the directory holding the framework that judges. IFLOW_HOME names

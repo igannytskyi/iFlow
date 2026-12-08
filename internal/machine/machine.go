@@ -1,8 +1,7 @@
 // Package machine shares the machine a service runs on between the heavy
 // commands its runs carry: an estate's test suite uses every core it is
-// given, and five of them at once on one core made each take tens of
-// minutes, past every bound, where one after another each took its own
-// (12-06, on the server).
+// given, so that several at once on few cores each take many times as
+// long, past every bound, where one after another each takes its own.
 package machine
 
 import (

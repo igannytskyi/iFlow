@@ -108,9 +108,6 @@ func inHistory(dir, rev string) bool {
 	return exec.Command("git", "-C", dir, "cat-file", "-e", rev).Run() == nil
 }
 
-// judgeTime is the most the tests of a task's right outcome are given.
-const judgeTime = 15 * time.Minute
-
 // benchResult is one task carried: what it came to and what it took. One
 // line of .estate/bench.jsonl.
 type benchResult struct {
@@ -328,7 +325,7 @@ func (app *App) Bench(ctx context.Context, args []string) int {
 			} else {
 				tv.Record = filepath.Join(tapes, cr.tape+".jsonl")
 			}
-			results[i] = benchOne(ctx, c, follow, home, estate, t, keep, tv)
+			results[i] = benchOne(ctx, c, follow, home, estate, t, keep, tv, app.bounds().Agent.Filled().SuiteTime.D())
 			results[i].Commit, results[i].Label, results[i].Set = commit, label, set
 			if replay != "" {
 				results[i].Replayed = tv.Replay
@@ -436,7 +433,7 @@ func varyOf(set map[string]string) (protocol.RunVary, error) {
 
 // benchOne has the service carry one task on a fresh copy of its estate,
 // with v, every question answered yes.
-func benchOne(ctx context.Context, c *service.Client, follow func(run string) <-chan struct{}, home, estate string, t benchTask, keep bool, v protocol.RunVary) (res benchResult) {
+func benchOne(ctx context.Context, c *service.Client, follow func(run string) <-chan struct{}, home, estate string, t benchTask, keep bool, v protocol.RunVary, within time.Duration) (res benchResult) {
 	res = benchResult{At: time.Now().Format(time.RFC3339), Task: t.Name, Expect: t.Expect}
 	dir, err := os.MkdirTemp("", "iflow-bench-"+t.Name+"-")
 	if err != nil {
@@ -521,7 +518,7 @@ func benchOne(ctx context.Context, c *service.Client, follow func(run string) <-
 	}
 	res.OK = res.Outcome == t.Expect
 	if t.Judge != nil && res.Outcome == "landed" {
-		right, said := judge(ctx, home, repo, *t.Judge)
+		right, said := judge(ctx, home, repo, *t.Judge, within)
 		res.Right, res.Judged = &right, said
 		res.OK = res.OK && right
 	}
@@ -608,7 +605,7 @@ func lay(estate, repo, commit string) error {
 // judge lays the tests of the right outcome, as they stood at j.From in the
 // framework's repository at home, over what landed at repo, and runs them:
 // whether they pass, and, where not, the end of what they said.
-func judge(ctx context.Context, home, repo string, j benchJudge) (bool, string) {
+func judge(ctx context.Context, home, repo string, j benchJudge, within time.Duration) (bool, string) {
 	for _, f := range j.Tests {
 		b, err := exec.Command("git", "-C", home, "show", j.From+":"+f).Output()
 		if err != nil {
@@ -625,7 +622,7 @@ func judge(ctx context.Context, home, repo string, j benchJudge) (bool, string) 
 	if len(j.Run) == 0 {
 		return false, "the judge names nothing to run"
 	}
-	ctx, cancel := context.WithTimeout(ctx, judgeTime)
+	ctx, cancel := context.WithTimeout(ctx, within)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, j.Run[0], j.Run[1:]...)
 	cmd.Dir = repo

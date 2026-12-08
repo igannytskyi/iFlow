@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/igannytskyi/iflow/internal/estate"
 	"github.com/igannytskyi/iflow/internal/method/gate"
@@ -42,7 +43,7 @@ func TestOnlyTheFrameworkIsVerified(t *testing.T) {
 	if st := frameworkState(other); st.Framework {
 		t.Errorf("frameworkState(%q) = %+v, want no framework", other, st)
 	}
-	if err := verify(context.Background(), other); err == nil {
+	if err := verify(context.Background(), other, time.Minute); err == nil {
 		t.Errorf("verify(%q) ran the arbiters of a project that is not the framework", other)
 	}
 	if home := gate.Home(); home != "" {

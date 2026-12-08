@@ -400,7 +400,7 @@ func TestALongOutputKeepsWhatFailed(t *testing.T) {
 	for i := range 100 {
 		fmt.Fprintf(&b, "ok  \tmore/%d\t0.1s\n", i)
 	}
-	got := condense(b.String(), tuning.Default().Agent.CheckLines)
+	got := condense(b.String(), tuning.Default().Agent)
 	if !strings.Contains(got, "panic: runtime error") || !strings.Contains(got, "pkg/0\t") || !strings.Contains(got, "more/99") || strings.Count(got, "\n") > 80 {
 		t.Errorf("condensed:\n%s", got)
 	}

@@ -22,8 +22,7 @@ import (
 // testSetup is how a test reaches the state it judges, told alike to the
 // planner who writes a unit's brief and to the agent who writes its tests:
 // a test that drives the whole program instead fails for what the program
-// does on the way, which no code can mend (bench, 12-02: a
-// unit's agent read 58 turns before it found its tests ran a real flow).
+// does on the way, which no change to the unit's code can mend.
 const testSetup = "A test sets up the state it judges the way the example test you are shown does, with the helpers beside it; it never drives the whole program to reach that state — a fake model answering the program's own prompts, a service started to reach a screen — where a helper sets the state directly."
 
 const plannerSystem = `You divide a specified change into units of work. Each unit is carried out by an agent that sees its own unit — the brief you write, the files it may change, the code around them — and the specification's decisions; it never sees the person or the other units' briefs. You answer with one JSON object and nothing else.

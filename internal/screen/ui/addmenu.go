@@ -9,7 +9,6 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
-
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 

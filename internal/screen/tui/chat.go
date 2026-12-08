@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
-
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 

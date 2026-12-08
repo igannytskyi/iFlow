@@ -188,9 +188,7 @@ type OpenAI struct {
 
 // The routes OpenRouter takes to a provider of the same model, as the
 // person names them: the least expensive, or the one that answers fastest.
-// The same model answers either way; only the price and the time differ
-// (measured 12-02 on one review: Baidu at the floor 210 tokens a second
-// for $0.007, Together at nitro 340 for $0.025).
+// The same model answers either way; only the price and the time differ.
 const (
 	Cheapest = "cheapest"
 	Fastest  = "fastest"
@@ -328,9 +326,8 @@ func (o OpenAI) Chat(ctx context.Context, msgs []Message, tools []Tool) (Message
 // JSON object cut off at its length — is asked once more of the same model
 // not thinking: asked the same way, it
 // would think to the same end, and every caller would wait minutes for
-// nothing. Not "low": DeepSeek through OpenRouter thinks as long at low as
-// at its default (measured 12-02: 19 thousand tokens either way, a thousand
-// with thinking off).
+// nothing. Not thinking rather than thinking less: a provider may think as
+// long at a lower effort as at its default.
 func (o OpenAI) chat(ctx context.Context, msgs []Message, tools []Tool, format map[string]any) (Message, Usage, error) {
 	m, u, finish, err := o.once(ctx, msgs, tools, format)
 	if err != nil || !thoughtOut(m, finish) && !cutJSON(finish, format) || o.Effort == NoThinking {
@@ -344,8 +341,8 @@ func (o OpenAI) chat(ctx context.Context, msgs []Message, tools []Tool, format m
 
 // cutJSON says whether an answer asked as one JSON object ended at its
 // length: cut off mid-object, it does not read, and asked again the same
-// way it would end as short. Seen twice on 12-06 as a plan's "unexpected
-// EOF"; asked again not thinking, all its room is the answer's.
+// way it would end as short; asked again not thinking, all its room is the
+// answer's.
 func cutJSON(finish string, format map[string]any) bool {
 	return finish == "length" && format != nil
 }

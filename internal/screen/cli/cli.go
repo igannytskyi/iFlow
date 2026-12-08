@@ -366,7 +366,7 @@ func (app *App) Escalations(root string) int {
 
 // Arbiters runs every arbiter of the framework and notes it when they pass.
 func (app *App) Arbiters(ctx context.Context) int {
-	run, err := gate.Arbiters(ctx, gate.Home())
+	run, err := gate.Arbiters(ctx, gate.Home(), app.bounds().Agent.Filled().SuiteTime.D())
 	if err != nil {
 		return app.fatal(err)
 	}

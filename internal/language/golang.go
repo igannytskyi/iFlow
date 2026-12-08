@@ -9,51 +9,33 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/igannytskyi/iflow/internal/sandbox"
-	"github.com/igannytskyi/iflow/internal/testrun"
 )
 
-var golang = Language{
-	Name: "go test", Probe: []string{"go", "version"}, Tools: []string{"go", "gofmt"}, Marks: []string{"go.mod"}, Exts: []string{".go"},
-	Suite:    []string{"go", "test", "-count=1", "./..."},
-	Packages: goPackagesNamed,
-	Timeout:  goTimeout,
-	Only: func(n []string) []string {
-		return []string{"go", "test", "-count=1", "-run", "^(" + strings.Join(n, "|") + ")$", "./..."}
-	},
-	Focus: func(pattern, path string) []string {
-		return []string{"go", "test", "-count=1", "-v", "-run", pattern, "./" + strings.TrimPrefix(filepath.ToSlash(filepath.Clean(path)), "./") + "/..."}
-	},
-	Report: &Report{
-		Cmd: func(n []string, _, dir string) []string {
-			pkgs, _ := goPackagesOf(dir, n)
-			return append([]string{"go", "test", "-json", "-count=1", "-run", "^(" + strings.Join(n, "|") + ")$"}, pkgs...)
-		},
-		All: func(paths []string, _, dir string) []string {
-			pkgs := goPackageDirs(dir, paths)
-			if len(pkgs) == 0 {
-				pkgs = []string{"./..."}
-			}
-			return append([]string{"go", "test", "-json", "-count=1"}, pkgs...)
-		},
-		Read: testrun.ReadGo, Text: testrun.GoText, Again: goAgain,
-	},
-	Build: []string{"go", "build", "./..."}, Check: goBuild, Format: gofmt,
-	Tests:     goTests,
-	TestDecl:  regexp.MustCompile(`(?m)^func ((?:Test|Fuzz)\w*)\(`), // what -run runs: tests, and fuzz tests on their seeds
-	NoneRan:   regexp.MustCompile(`\[no tests to run\]|\[no test files\]`),
-	Libraries: goLibraries,
-	Servers:   [][]string{{"gopls"}},
-	// A module of its own is outside the estate's ./... .
-	Shelter: map[string]string{"go.mod": "// The records of changes carried through iFlow, with copies of their\n" +
-		"// candidates. A module of its own, so that the estate's go test ./...\n" +
-		"// does not build what is kept here.\nmodule iflow.changes\n"},
+// goCode is what Go needs of code, beyond what config/languages.json
+// says of it: the packages a run is of, read from the estate; how its
+// runner is told the framework's bound; its build of the files named; how
+// its tests are read from a file; and where its libraries' source is.
+func goCode(l *Language) {
+	l.Packages, l.Timeout, l.Check = goPackagesNamed, goTimeout, goBuild
+	l.Tests, l.Libraries = goTests, goLibraries
+	l.Report.Cmd = func(n []string, _, dir string) []string {
+		pkgs, _ := goPackagesOf(dir, n)
+		return append([]string{"go", "test", "-json", "-count=1", "-run", "^(" + strings.Join(n, "|") + ")$"}, pkgs...)
+	}
+	l.Report.All = func(paths []string, _, dir string) []string {
+		pkgs := goPackageDirs(dir, paths)
+		if len(pkgs) == 0 {
+			pkgs = []string{"./..."}
+		}
+		return append([]string{"go", "test", "-json", "-count=1"}, pkgs...)
+	}
+	l.Report.Again = goAgain
 }
 
 // goTests is the tests a Go file declares, by go/parser: every top-level
@@ -89,9 +71,8 @@ func goTests(file string, src []byte) ([]string, error) {
 }
 
 // goTimeout is a go test command told to run as long as within: go test
-// stops a package's tests after ten minutes of its own, and this
-// framework's took longer on the server's one core (12-06), failing a unit
-// on the suite and not on its work.
+// stops a package's tests after ten minutes of its own, which would fail a
+// unit on the length of the suite rather than on its work.
 func goTimeout(cmd []string, within time.Duration) []string {
 	if len(cmd) < 2 || cmd[0] != "go" || cmd[1] != "test" || slices.ContainsFunc(cmd, func(a string) bool { return strings.HasPrefix(a, "-timeout") }) {
 		return cmd

@@ -1,0 +1,42 @@
+{
+  "providers": {
+    "deepseek": {
+      "base": "https://api.deepseek.com/v1",
+      "key_env": "DEEPSEEK_API_KEY",
+      "keychain": "iflow.deepseek",
+      "prices": {
+        "deepseek-chat": {
+          "In": 0.3,
+          "Cached": 0.03,
+          "Out": 1.2
+        }
+      }
+    },
+    "openrouter": {
+      "base": "https://openrouter.ai/api/v1",
+      "key_env": "OPENROUTER_API_KEY",
+      "keychain": "iflow.openrouter"
+    }
+  },
+  "roles": {
+    "author": "openrouter:z-ai/glm-5.3",
+    "reviewer": "openrouter:z-ai/glm-5.3-flash",
+    "planner": "openrouter:z-ai/glm-5.3",
+    "executor": "openrouter:z-ai/glm-5.3-flash",
+    "executor_stronger": "openrouter:z-ai/glm-5.3"
+  },
+  "effort": {
+    "author": "medium",
+    "reviewer": "medium",
+    "planner": "medium",
+    "executor": "low"
+  },
+  "route": "cheapest",
+  "fallback": "sonnet",
+  "why": {
+    "roles.author": "The author and the planner decide what every later step builds on, reading the code first: on the stronger model, which wrote specifications of real size where the flash model wrote none usable on the bench.",
+    "roles.executor": "Units are carried by the flash model, with the stronger one as the agent's fallback (executor_stronger).",
+    "route": "The same model answers by either route; the cheapest costs a fraction and answers a little slower.",
+    "fallback": "The Claude Code model that takes a role whose own model cannot be had."
+  }
+}

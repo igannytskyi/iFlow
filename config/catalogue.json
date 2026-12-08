@@ -1,0 +1,33 @@
+{
+  "prices": "https://openrouter.ai/api/v1/models",
+  "models": [
+    {
+      "spec": "openrouter:z-ai/glm-5.3-flash",
+      "label": "GLM 5.3 Flash"
+    },
+    {
+      "spec": "openrouter:z-ai/glm-5.3",
+      "label": "GLM 5.3"
+    },
+    {
+      "spec": "openrouter:deepseek/deepseek-v4.1-flash",
+      "label": "DeepSeek V4.1 Flash"
+    },
+    {
+      "spec": "openrouter:amazon/ergo-1.0",
+      "label": "Amazon Ergo 1.0"
+    },
+    {
+      "spec": "claude-code:haiku",
+      "label": "Claude Haiku"
+    },
+    {
+      "spec": "claude-code:sonnet",
+      "label": "Claude Sonnet"
+    }
+  ],
+  "why": {
+    "prices": "OpenRouter lists its models with their prices here, and asks for no key.",
+    "models": "The models offered for picking in the settings; what each costs is read from the prices."
+  }
+}
