@@ -4,6 +4,8 @@ What is still to do, and where it stands. What is done is in the git history and
 
 ## Now — that intents land well and fast
 
+12-08 the person: everything but what is set aside is to be done, the paid runs among them, within the $8 left on OpenRouter — the bench sized to fit it.
+
 | # | What | Status |
 |---|---|---|
 | 86 | **The models of the roles, against a new model.** Measured already (12-02–12-03): the roles stay as they are. Looked at again when a model worth it is offered, one role at a time against the suite | later |
