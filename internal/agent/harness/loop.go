@@ -89,7 +89,7 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 	if t.CheckTime > 0 {
 		b.CheckTime = tuning.Duration(t.CheckTime)
 	}
-	ws := &workspace{bounds: b, dir: t.Workspace, tests: t.Tests, widen: t.Widen, faults: t.Faults, libraries: t.Libraries, scope: slices.Clone(t.Scope), check: t.Check, first: t.First, graph: t.Graph, judge: t.Judge, quick: t.Quick, diagnose: t.Diagnose, focus: t.Focus, keep: t.Keep, ctx: ctx}
+	ws := &workspace{bounds: b, dir: t.Workspace, tests: t.Tests, widen: t.Widen, libraries: t.Libraries, scope: slices.Clone(t.Scope), check: t.Check, first: t.First, graph: t.Graph, judge: t.Judge, quick: t.Quick, diagnose: t.Diagnose, focus: t.Focus, keep: t.Keep, ctx: ctx}
 	msgs := []llm.Message{{Role: "system", Content: loopSystem}, {Role: "user", Content: prompt(t) + libraryNote(t.Libraries)}}
 	// What the agent was handed stays in every turn, whole: the tests it
 	// must pass, what it reads, the declarations around them — handed once
@@ -180,12 +180,6 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 			if ok {
 				return end(Candidate, strings.TrimSpace(msg.Content))
 			}
-			if judged == "" {
-				if outside := faultsOutside(faults(t, out), ws.scope); len(outside) > 0 {
-					res.Blames = outside
-					return end(FailedTask, "the check fails in "+strings.Join(outside, ", ")+", which this unit may not change: "+faultsIn(out, outside))
-				}
-			}
 			if refusedDone++; refusedDone >= b.Repeats {
 				return end(Exhausted, fmt.Sprintf("said it was done %d times while the check failed: %s", refusedDone, tail(out, 8)))
 			}
@@ -250,15 +244,6 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 			if !paid && (idle >= b.IdleStop || unchanged >= b.ReadStop) {
 				return end(Exhausted, fmt.Sprintf("read for %d steps without changing anything", max(idle, unchanged)))
 			}
-			// What fails only in files this unit may not change, no agent of
-			// this unit can mend: the run says so now, so that what wrote
-			// them is carried again, rather than spend its steps.
-			if ws.last.ran && !ws.last.ok && ws.last.why == "" {
-				if outside := faultsOutside(faults(t, ws.last.out), ws.scope); len(outside) > 0 {
-					res.Blames = outside
-					return end(FailedTask, "the check fails in "+strings.Join(outside, ", ")+", which this unit may not change: "+faultsIn(ws.last.out, outside))
-				}
-			}
 		}
 		// After the turn's answers, never between them: the protocol wants
 		// each call answered before anything else is said.
@@ -274,8 +259,8 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 			}
 			nudged = true
 			nudge := "You have read a good while without changing anything. You have read enough: change the file that makes the check pass now, or say in one sentence why no change in your scope can."
-			if f := firstFaults(faults(t, ws.last.out), 3); !ws.last.ok && f != "" { // the check as it last ran
-				nudge += "\n\nThe check fails here — change these lines first:\n" + f
+			if ws.last.out != "" && !ws.last.ok { // the check as it last ran
+				nudge += "\n\nThe check, as it last ran, ended:\n" + tail(ws.last.out, 12)
 			}
 			msgs = append(msgs, llm.Message{Role: "user", Content: nudge})
 		}
@@ -357,16 +342,6 @@ func argument(v any) string {
 		return strings.Join(items, "\n")
 	}
 	return fmt.Sprint(v)
-}
-
-// index is what the estate said, with each long section cut to its heading:
-// firstFaults is what the first n faults said.
-func firstFaults(fs []Fault, n int) string {
-	var got []string
-	for _, f := range fs[:min(n, len(fs))] {
-		got = append(got, f.Text)
-	}
-	return strings.Join(got, "\n")
 }
 
 // yours is the files of scope as they stand in the workspace at dir, whole

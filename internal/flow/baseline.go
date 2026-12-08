@@ -10,62 +10,53 @@ import (
 	"github.com/igannytskyi/iflow/internal/agent/harness"
 )
 
-// What a unit's check fails on before its agent has edited anything is not
-// the unit's to mend: an estate test that fails in a copy of the estate —
-// one reading the git history a copy lacks, seen five times on the server
-// on 12-06–12-07 — would otherwise stop every unit that runs it. The check
-// is run once more on a fresh copy of what the unit was handed, the first
-// time it fails only on tests no unit of the change wrote; the
-// failures found there too are the estate's, and a unit failing nothing
-// else is done.
+// Whose a failure is, is decided by what changed: a test that fails after
+// a unit's edits and failed before them, on a fresh copy of what the unit
+// was handed, is the estate's, never a reason the unit is not done. Both
+// are read from the runner's report for machines, test by test; a run the
+// runner does not report, or whose tests did not build, excuses nothing.
 
-// before is the tests a unit's check fails on in a copy of what the unit
-// was handed, found once, when first asked.
+// before is the tests that failed in a copy of what a unit was handed,
+// before its edits, found once, when first asked.
 type before struct {
 	once   sync.Once
 	failed map[string]bool
 	ran    bool
-	run    func() (out string, ran bool)
-	names  func(out string) []string
+	run    func() testRun
 }
 
 // get is the tests that failed before the unit's edits, and whether the
-// check could be run to say.
+// run was reported to say.
 func (b *before) get() (map[string]bool, bool) {
 	b.once.Do(func() {
-		out, ran := b.run()
-		if !ran {
+		t := b.run()
+		if !t.Reported || t.Unbuilt != "" {
 			return
 		}
 		b.ran, b.failed = true, map[string]bool{}
-		for _, n := range b.names(out) {
+		for _, n := range t.failing() {
 			b.failed[n] = true
 		}
 	})
 	return b.failed, b.ran
 }
 
-// failedTests is every test l's runner says failed in out.
-func failedTests(l language, out string) []string {
-	var names []string
-	for _, m := range l.failed.FindAllStringSubmatch(out, -1) {
-		names = append(names, m[1])
-	}
-	return names
-}
-
 // excusing is a judge of a unit's check that holds as passing a check that
 // failed only on tests that failed before the unit's edits — never on one
-// of the change's own (own, by top-level name), nor where the runner could
-// not run its tests at all. said is told what was excused.
-func excusing(l language, own map[string]bool, pre *before, said func(string)) func(bool, string) (bool, string) {
-	return func(passed bool, out string) (bool, string) {
+// of the change's own (own, by top-level name). after is the report of the
+// same tests as the unit left them; said is told what was excused.
+func excusing(after func() testRun, own map[string]bool, pre *before, said func(string)) func(bool, string) (bool, string) {
+	return func(passed bool, _ string) (bool, string) {
 		if passed {
 			return true, ""
 		}
-		names := failedTests(l, out)
-		if len(names) == 0 || l.broken.MatchString(out) {
+		t := after()
+		if !t.Reported || t.Unbuilt != "" {
 			return false, ""
+		}
+		names := t.failing()
+		if len(names) == 0 {
+			return false, "" // the check failed, and no test did: it is the unit's to read
 		}
 		for _, n := range names {
 			if top, _, _ := strings.Cut(n, "/"); own[top] {
@@ -86,22 +77,16 @@ func excusing(l language, own map[string]bool, pre *before, said func(string)) f
 	}
 }
 
-// beforeEdits runs check, a command resolved for the workspace ws, on a
-// fresh copy of the estate with overlays laid on it — what the unit was
-// handed — within the time a check has; whether it ran to an end, passed
-// or not, is said.
-func beforeEdits(ctx context.Context, repo string, overlays []string, ws string, check []string, within time.Duration) (string, bool) {
+// beforeEdits runs every test of the packages paths are in on a fresh copy
+// of the estate with overlays laid on it — what the unit was handed —
+// within the time a check has.
+func beforeEdits(ctx context.Context, repo string, overlays []string, prof profile, paths []string, within time.Duration) testRun {
 	dir, err := harness.Snapshot(repo, overlays...)
 	if err != nil {
-		return "", false
+		return testRun{Why: "no copy of what the unit was handed: " + err.Error()}
 	}
 	defer os.RemoveAll(dir)
-	cmd := make([]string, len(check))
-	for i, a := range check {
-		cmd[i] = strings.Replace(a, ws, dir, 1)
-	}
 	ctx, cancel := context.WithTimeout(ctx, within)
 	defer cancel()
-	_, out, _ := runIn(ctx, dir, cmd)
-	return out, ctx.Err() == nil
+	return runAll(ctx, dir, prof, paths)
 }

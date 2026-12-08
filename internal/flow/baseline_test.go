@@ -8,46 +8,59 @@ import (
 
 	"github.com/igannytskyi/iflow/internal/estate"
 	"github.com/igannytskyi/iflow/internal/method/gate"
+	"github.com/igannytskyi/iflow/internal/testrun"
 )
 
-// A unit's check that fails only on tests that failed before its edits is
-// held as passing; one failing anything else, one of the change's own tests,
-// or a build, is not — and the check before the edits is run once at most.
-func TestWhatFailedBeforeTheUnitIsNotTheUnits(t *testing.T) {
-	l, _ := languageOfFile("a.go")
-	runs := 0
-	pre := &before{
-		run: func() (string, bool) {
-			runs++
-			return "--- FAIL: TestEstate (0.00s)\n    --- FAIL: TestEstate/real.json (0.00s)\n--- FAIL: TestCriterion (0.00s)\nFAIL\n", true
-		},
-		names: func(out string) []string { return failedTests(l, out) },
+// reported is a run reported test by test: those named failed, the rest
+// passed.
+func reported(passed, failed []string, unbuilt string) testRun {
+	t := testRun{Reported: true, Results: map[string]testrun.Outcome{}, Unbuilt: unbuilt}
+	for _, n := range passed {
+		t.Results[n] = testrun.Outcome{Passed: true}
 	}
+	for _, n := range failed {
+		t.Results[n] = testrun.Outcome{}
+	}
+	return t
+}
+
+// A unit's check that fails only on tests that failed before its edits is
+// held as passing; one failing anything else, one of the change's own
+// tests, a build, or a run not reported, is not — and the run before the
+// edits is made once at most.
+func TestWhatFailedBeforeTheUnitIsNotTheUnits(t *testing.T) {
+	runs := 0
+	pre := &before{run: func() testRun {
+		runs++
+		return reported([]string{"TestOld"}, []string{"TestEstate", "TestEstate/real.json", "TestCriterion"}, "")
+	}}
 	var said []string
-	judge := excusing(l, map[string]bool{"TestCriterion": true}, pre, func(s string) { said = append(said, s) })
 	for _, c := range []struct {
-		out  string
-		pass bool
+		after testRun
+		pass  bool
 	}{
-		{"--- FAIL: TestEstate (0.00s)\n    --- FAIL: TestEstate/real.json (0.00s)\nFAIL\tx\t0.1s\n", true},
-		{"--- FAIL: TestEstate (0.00s)\n--- FAIL: TestNew (0.00s)\n", false},
-		{"--- FAIL: TestCriterion (0.00s)\n", false},
-		{"--- FAIL: TestEstate (0.00s)\n./a.go:3:1: undefined: x\nFAIL\tx [build failed]\n", false},
-		{"ok\tx\t0.1s\n", false}, // failed with no test named: what failed is not known
+		{reported([]string{"TestOld"}, []string{"TestEstate", "TestEstate/real.json"}, ""), true},
+		{reported(nil, []string{"TestEstate", "TestNew"}, ""), false},
+		{reported(nil, []string{"TestCriterion"}, ""), false},
+		{reported(nil, []string{"TestEstate"}, "./a.go:3:1: undefined: x"), false},
+		{reported([]string{"TestOld"}, nil, ""), false}, // failed with no test failing: what failed is not known
+		{testRun{Out: "FAIL"}, false},                   // not reported
 	} {
-		if ok, _ := judge(false, c.out); ok != c.pass {
-			t.Errorf("held %v, want %v:\n%s", ok, c.pass, c.out)
+		judge := excusing(func() testRun { return c.after }, map[string]bool{"TestCriterion": true}, pre, func(s string) { said = append(said, s) })
+		if ok, _ := judge(false, ""); ok != c.pass {
+			t.Errorf("held %v, want %v: %+v", ok, c.pass, c.after)
 		}
 	}
+	judge := excusing(func() testRun { t.Fatal("a check that passed was asked of"); return testRun{} }, nil, pre, func(string) {})
 	if ok, _ := judge(true, ""); !ok {
 		t.Error("a check that passed was not held as passing")
 	}
 	if runs != 1 || len(said) != 1 {
-		t.Errorf("the check before the edits ran %d times; said %v", runs, said)
+		t.Errorf("the run before the edits was made %d times; said %v", runs, said)
 	}
 }
 
-// In a run, a code unit's check that fails only on an estate test that
+// In a run, the last unit's check that fails only on an estate test that
 // failed before its edits is held as passing, the check before them run in
 // a copy of its own.
 func TestAUnitsCheckFailingOnlyAsTheEstateDidPasses(t *testing.T) {
@@ -70,6 +83,6 @@ func TestAUnitsCheckFailingOnlyAsTheEstateDidPasses(t *testing.T) {
 	})
 	_ = run.Start(context.Background()) // the estate's broken test stops it in assurance: that is not what is judged here
 	if len(judged) == 0 || !judged[len(judged)-1] {
-		t.Errorf("the code unit's check was held %v", judged)
+		t.Errorf("the last unit's check was held %v", judged)
 	}
 }

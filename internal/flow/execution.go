@@ -290,38 +290,38 @@ func (r *Run) byAgent(ctx context.Context, i int, ws string, on []onto, scope []
 			c.checks = append(c.checks, cmd)
 		}
 	}
-	if l, found := languageOfEstate(r.repo); ok && found && l.failed != nil && l.broken != nil && task.Judge == nil && len(task.Check) > 0 {
-		// What the check failed on before the unit's edits is the estate's,
-		// never a reason the unit is not done: baseline.go.
+	if ok && i == len(r.units)-1 && prof.report != nil && prof.report.all != nil {
+		// The last unit's check runs the estate's own tests: what failed
+		// there before its edits is the estate's, never a reason the unit
+		// is not done (baseline.go).
 		own := map[string]bool{}
 		r.mu.Lock()
 		for _, t := range r.ledger {
 			own[t.Test] = true
 		}
 		r.mu.Unlock()
-		check, within := task.Check, task.CheckTime
 		var overlays []string
 		for _, o := range on {
 			overlays = append(overlays, o.files)
 		}
+		within := task.CheckTime
 		if within == 0 {
 			within = r.cfg.Bounds.Agent.Filled().CheckTime.D()
 		}
-		pre := &before{
-			names: func(out string) []string { return failedTests(l, out) },
-			run:   func() (string, bool) { return beforeEdits(ctx, r.repo, overlays, ws, check, within) },
+		paths := r.touched()
+		pre := &before{run: func() testRun { return beforeEdits(ctx, r.repo, overlays, prof, paths, within) }}
+		after := func() testRun {
+			ctx, cancel := context.WithTimeout(ctx, within)
+			defer cancel()
+			return runAll(ctx, ws, prof, paths)
 		}
-		task.Judge = excusing(l, own, pre, func(names string) {
+		task.Judge = excusing(after, own, pre, func(names string) {
 			r.say(4, u.id, "%s: the check fails only on %s, which failed before its edits too: the estate's, not the unit's", u.id, names)
 		})
 	}
 	task.Keep = r.keep(u.id)
 	task.Graph = estateGraph{repo: here, root: ws}
-	// The language of what the unit writes reads its check's faults; the
-	// estate's language says where its libraries can be read.
-	if l, ok := scopeLanguage(scope); ok {
-		task.Faults = faultsOf(l, scope)
-	}
+	// The estate's language says where its libraries can be read.
 	if l, ok := languageOfEstate(r.repo); ok && l.libraries != nil {
 		task.Libraries = l.libraries()
 	}

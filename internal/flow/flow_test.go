@@ -1573,40 +1573,6 @@ func TestEachUnitWaitsForWhatItBuildsOn(t *testing.T) {
 	}
 }
 
-// Go's build says whose fault a missing name is: one missing from a package
-// the unit does not write into is the file's that uses it; one missing from
-// a package it writes into is what the unit is to declare; a failed
-// assertion blames no file.
-func TestWhoseFaultAMissingNameIs(t *testing.T) {
-	t.Parallel()
-	l, _ := languageOfFile("a.go")
-	read := faultsOf(l, []string{"internal/cli/resolve.go"})
-	fs := read("internal/flow/advise_test.go:177:46: m.usage.Out undefined (type llm.Usage has no field or method Out)\n" +
-		"internal/cli/resolve_test.go:12:3: undefined: cli.Resolve\n" +
-		"    advise_test.go:57: got 2 paths, want 3\n")
-	if len(fs) != 2 || fs[0].File != "internal/flow/advise_test.go" || fs[0].Missing || fs[1].File != "internal/cli/resolve_test.go" || !fs[1].Missing {
-		t.Errorf("faults %+v", fs)
-	}
-}
-
-// A test file written into a folder under the wrong package breaks every
-// importer of that folder, and Go blames the importer's line; the files it
-// says disagree are at fault too, so the one the unit wrote is its own to
-// mend.
-func TestAFolderOfTwoPackagesBlamesItsFiles(t *testing.T) {
-	t.Parallel()
-	l, _ := languageOfFile("a.go")
-	fs := faultsOf(l, []string{"deploy_test.go"})("found packages main (deploy_test.go) and iflow (iflow.go) in /tmp/ws\n" +
-		"internal/screen/cli/desk.go:11:2: import \"example.com/iflow\" is a program, not an importable package\n")
-	var files []string
-	for _, f := range fs {
-		files = append(files, f.File)
-	}
-	if want := []string{"/tmp/ws/deploy_test.go", "/tmp/ws/iflow.go", "internal/screen/cli/desk.go"}; !slices.Equal(files, want) {
-		t.Errorf("faults in %v, want %v", files, want)
-	}
-}
-
 // A unit that finds its work done by the unit before it changes
 // nothing, and the change lands all the same.
 func TestAUnitWithNothingLeftToDo(t *testing.T) {
@@ -1631,17 +1597,6 @@ func TestAUnitWithNothingLeftToDo(t *testing.T) {
 	if err := run.Start(context.Background()); err != nil {
 		c, _ := artifact.Load(run.View().Dir)
 		t.Fatalf("%v: %v", err, cfg.Gate.Check(context.Background(), c).Problems())
-	}
-}
-
-// Node names a failing file inside a stack frame's parentheses; the file is
-// what is between them.
-func TestANodeFaultIsTheFileInItsFrame(t *testing.T) {
-	t.Parallel()
-	l, _ := languageOfFile("a.js")
-	fs := faultsOf(l, []string{"greeting.js"})("    at TestContext.<anonymous> (/private/var/ws/shout.test.js:7:10)\n")
-	if len(fs) != 1 || fs[0].File != "/private/var/ws/shout.test.js" {
-		t.Errorf("faults %+v", fs)
 	}
 }
 

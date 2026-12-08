@@ -35,7 +35,10 @@ type testRun struct {
 // write the report to, and the reader, given what the command wrote and
 // the copy it ran in.
 type report struct {
-	cmd  func(names []string, file, dir string) []string
+	cmd func(names []string, file, dir string) []string
+	// all is the command for every test of the packages the paths are in,
+	// or of the whole suite where it cannot tell them apart.
+	all  func(paths []string, file, dir string) []string
 	read func(out []byte, file, dir string) (testrun.Report, error)
 	// again, where given, readies the runs after the first in dir: what
 	// was built for them is built once and run as often as they are, not
@@ -142,6 +145,34 @@ func runReported(ctx context.Context, at, dir string, prof profile, cmd []string
 		text = testrun.GoText([]byte(out)) // what go test says for people, out of its report
 	}
 	return testRun{Passed: ok, Out: text, Took: took, Reported: true, Results: rep.Results, Unbuilt: rep.Unbuilt, Cmd: cmd, Raw: out}
+}
+
+// runAll runs every test of the packages paths are in, in dir, and reads
+// how each ended; a run not reported where the runner writes no report.
+func runAll(ctx context.Context, dir string, prof profile, paths []string) testRun {
+	if prof.report == nil || prof.report.all == nil {
+		return testRun{Why: prof.name + " writes no report of every test this framework reads"}
+	}
+	f, err := os.CreateTemp("", "iflow-report-*")
+	if err != nil {
+		return testRun{Why: "no file for the report: " + err.Error()}
+	}
+	file := f.Name()
+	_ = f.Close()
+	defer os.Remove(file)
+	return runReported(ctx, dir, dir, prof, prof.report.all(paths, file, dir), file)
+}
+
+// failing is every test the report says did not pass.
+func (t testRun) failing() []string {
+	var out []string
+	for n, o := range t.Results {
+		if !o.Passed && !o.Skipped {
+			out = append(out, n)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // failed is those of names that did not pass: failed, or not run at all.
