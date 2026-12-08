@@ -3,7 +3,6 @@ package ui
 import (
 	"image"
 	"slices"
-	"time"
 
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -11,6 +10,7 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/widget/material"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // The window's tasks are tabs across its top, as a terminal of sessions
@@ -218,7 +218,7 @@ func (u *UI) nextTab(by int) bool {
 func (u *UI) stateMark(gtx C, state string) W {
 	switch state {
 	case "working":
-		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(50 * time.Millisecond)})
+		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(tuning.Timings().Frame.D())})
 		return u.spinning(gtx, 11, u.stateColor(state))
 	case "waiting for you":
 		return u.strong(sizeSmall, u.p.Note, "!")

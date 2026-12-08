@@ -60,6 +60,7 @@
   "models": {
     "retries": 5,
     "backoff": "1m0s",
+    "backoff_first": "2s",
     "timeout": "10m0s",
     "max_tokens": 32000,
     "think_tokens": 32000,
@@ -77,6 +78,7 @@
   },
   "service": {
     "start": "5s",
+    "clone": "1m0s",
     "end": "1m30s",
     "kept": "3m0s"
   },

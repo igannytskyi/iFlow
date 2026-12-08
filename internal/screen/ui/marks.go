@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"image"
 	"strings"
-	"time"
 
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // stepper is the path as one line of its six phases, as compact as a line
@@ -115,7 +115,7 @@ func (u *UI) stepMark(gtx C, status protocol.Status, size int) {
 		st.Pop()
 	case protocol.Working:
 		paint.FillShape(gtx.Ops, u.p.Surface, circle.Op(gtx.Ops))
-		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(50 * time.Millisecond)})
+		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(tuning.Timings().Frame.D())})
 		u.spinning(gtx, unit.Dp(float32(size)/gtx.Metric.PxPerDp), u.p.Accent)(gtx)
 	default:
 		paint.FillShape(gtx.Ops, u.p.Surface, circle.Op(gtx.Ops))

@@ -21,7 +21,7 @@ A change that breaks a rule is not made, however small. A rule found wrong is ch
 1. **The logic is the method, and nothing else.** The method's documents (`docs/method/`), its data model (`method/meta`), its rules (`method/gate`) and what a change owes (`method/ledger`) say what is decided and when. They are policy. They know no model, and no language or tool an estate is written or run with; the gate runs only the framework's own tests, which judge the framework itself (R12, R22).
 2. **The framework carries the logic.** It is `flow`, `agent/harness`, `service` and the screens. It is mechanism: it runs the areas in order, holds the agents to their bounds, runs commands and keeps the record. It decides nothing the method does not, and adds no rule of its own.
 3. **The tooling is plug-ins, and where they run.** These are `language`, `tooling` and `estate/reader`, with `sandbox` and `machine`, where every command runs. Everything particular to one language, runner, tool or format lives here, as one value of a type the framework declares. The framework names none of them: the packages listed below as the core may not hold a language's or a tool's name, mark or extension, and `layout_test.go` fails the build on one.
-4. **The configuration is files.** It lives in `config/`. What the framework is set to is kept there, never in code. That means the defaults of every bound (`tuning.json`), the models a first start chooses and those offered for picking (`models.json`, `catalogue.json`), and the languages known (`languages.json`).
+4. **The configuration is files.** It lives in `config/`. What the framework is set to is kept there, never in code. That means the defaults of every bound (`tuning.json`), the models a first start chooses and those offered for picking (`models.json`, `catalogue.json`), and the languages known (`languages.json`), and how the framework's own mechanism is paced — its polls, its waits, its graces (`timing.json`).
 
 Configuration depends on nothing. The logic reads only its own documents. The tooling knows nothing of the logic or the framework. The framework depends on the logic and on the types the tooling declares, never the other way round. The logic changes when the method does, the framework when how work is carried does, a plug-in when a tool does, and a file when a value does. None of them changes because another did.
 
@@ -64,13 +64,13 @@ Configuration depends on nothing. The logic reads only its own documents. The to
 ### Shape
 
 21. **Small packages, small interfaces, explicit dependencies.** A package is one idea, and an interface is declared where it is used and holds only what is used. Dependencies are passed in as fields or parameters, never reached through a mutable package variable. A package variable is fixed once it is made: a table, a compiled pattern, a `sync.OnceValue` of configuration.
-22. **Checked by machine where it can be.** `mise run test` runs these as tests: the order of imports, the core naming no language or tool, configuration read strictly, `gofmt`, `go vet`, and the race detector. A rule here that a machine could check and does not is owed a check, recorded in `docs/backlog.md`.
+22. **Checked by machine where it can be.** `mise run test` runs these as tests: the order of imports, the core naming no language or tool, configuration read strictly, no amount of time written into code (`TestNoAmountOfTimeIsWrittenInCode`), no comment telling an incident by its date (`TestNoCommentTellsAnIncidentByItsDate`), `gofmt`, `go vet`, and the race detector. A rule here that a machine could check and does not is owed a check, recorded in `docs/backlog.md`.
 
 ## Layout
 
 ```
 iflow.go              package iflow: embeds what the program reads of docs/
-config/               what the framework is set to, as files: tuning.json, models.json, languages.json
+config/               what the framework is set to, as files: tuning, timing, models, catalogue, languages
 layout_test.go        the order of imports below, enforced
 cmd/iflow/            the program: starts the commands or the window, nothing more
 cmd/iflow-icon/       draws the icon

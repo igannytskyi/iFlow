@@ -316,7 +316,7 @@ func (u *UI) frame(gtx C) {
 		go showBadge(n)
 	}
 	if u.intake() {
-		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(time.Second)})
+		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(tuning.Timings().Intake.D())})
 	}
 	if u.cur != nil && u.cur.ws != nil {
 		u.cur.ws.RLock()

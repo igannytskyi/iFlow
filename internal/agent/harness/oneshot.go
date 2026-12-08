@@ -451,8 +451,8 @@ func runCheck(ctx context.Context, within time.Duration, dir string, cmd []strin
 	c.Env = sandbox.Env()
 	c.Dir = dir
 	// Stopped, it is stopped: what it started that holds its output open
-	// is not waited on past a second.
-	c.WaitDelay = time.Second
+	// is not waited on past the timing's grace.
+	c.WaitDelay = tuning.Timings().Grace.D()
 	out, err := c.CombinedOutput()
 	if err != nil && ctx.Err() == nil && errors.Is(bounded.Err(), context.DeadlineExceeded) {
 		// Stopped, not failed: what it said is cut where it was, and that

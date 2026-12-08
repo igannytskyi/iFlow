@@ -10,9 +10,9 @@ import (
 	"net/url"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/coder/websocket"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // Path is where a service takes the protocol over a WebSocket.
@@ -54,7 +54,7 @@ func ListenWebSocket(ctx context.Context, addr, token string) (net.Listener, err
 		return nil, err
 	}
 	l := &wsListener{tcp: tl, token: []byte(token), conns: make(chan net.Conn), done: make(chan struct{})}
-	l.srv = &http.Server{Handler: l, ReadHeaderTimeout: 10 * time.Second}
+	l.srv = &http.Server{Handler: l, ReadHeaderTimeout: tuning.Timings().Header.D()}
 	go func() { _ = l.srv.Serve(tl) }()
 	return l, nil
 }

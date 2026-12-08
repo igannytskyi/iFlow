@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/igannytskyi/iflow/internal/screen/cli"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 func main() {
@@ -59,7 +59,7 @@ func usePersonsPath() {
 	if shell == "" {
 		shell = "/bin/zsh"
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), tuning.Timings().Login.D())
 	defer cancel()
 	out, err := exec.CommandContext(ctx, shell, "-l", "-c", `printf %s "$PATH"`).Output()
 	if path := strings.TrimSpace(string(out)); err == nil && path != "" {
