@@ -68,6 +68,11 @@ type language struct {
 	// file this work wrote is its own to mend, not the code of others that
 	// can no longer import the folder.
 	clash func(line string) []string
+	// failed is how its runner names, in what it says, a test that failed —
+	// its name the first group; broken, how it says it could not run them at
+	// all: a build that failed, a panic. Where both are known, what fails
+	// only where it failed before a unit's edits is not the unit's.
+	failed, broken *regexp.Regexp
 	// libraries is the folders of the source of the libraries an estate in
 	// it uses, which an agent may read.
 	libraries func() []string
@@ -116,6 +121,8 @@ var languages = []language{
 		servers: [][]string{{"gopls"}},
 		tests:   regexp.MustCompile(`(?m)^func ((?:Test|Fuzz)\w*)\(`), // what -run runs: tests, and fuzz tests on their seeds
 		noneRan: regexp.MustCompile(`\[no tests to run\]|\[no test files\]`),
+		failed:  regexp.MustCompile(`(?m)^\s*--- FAIL: (\S+)`),
+		broken:  regexp.MustCompile(`(?m)\[(?:build|setup) failed\]|^panic: |^\S+\.go:\d+:\d+: `),
 	},
 	{
 		name: "pytest", probe: []string{"python3", "--version"}, marks: []string{"pyproject.toml", "pytest.ini", "setup.py"}, exts: []string{".py"},

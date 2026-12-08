@@ -86,6 +86,9 @@ type stubExecutor struct {
 	// meanwhile, where set, is written into the estate itself while a code
 	// unit runs: another change landing on the same ground.
 	meanwhile func()
+	// judged, where set, gets how each code unit's judge held its check as
+	// it ran once the unit's files were written.
+	judged *[]bool
 }
 
 func (s stubExecutor) Name() string    { return "stub" }
@@ -122,6 +125,13 @@ func (s stubExecutor) Run(_ context.Context, t harness.Task, emit func(harness.E
 	}
 	if slices.Contains(t.Scope, LedgerFile) {
 		writeLedger(t)
+	}
+	if s.judged != nil && t.Judge != nil && len(t.Check) > 0 && !strings.HasSuffix(t.Scope[0], "_test.go") {
+		c := exec.Command(t.Check[0], t.Check[1:]...)
+		c.Dir = t.Workspace
+		out, err := c.CombinedOutput()
+		ok, _ := t.Judge(err == nil, string(out))
+		*s.judged = append(*s.judged, ok)
 	}
 	return harness.Result{Terminal: harness.Candidate, Summary: "wrote " + strings.Join(t.Scope, ", "), Steps: len(t.Scope)}, nil
 }
