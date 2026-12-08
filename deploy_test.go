@@ -66,7 +66,7 @@ chmod +x bin/iflow
 `, 0o755)
 	sandboxWrite(t, filepath.Join(dir, "mise-tasks/install"), `#!/usr/bin/env bash
 set -euo pipefail
-bundle="${IFLOW_BUNDLE:?}"
+bundle="${APP:?}"
 mkdir -p "$bundle/Contents/MacOS"
 cp bin/iflow "$bundle/Contents/MacOS/iflow"
 chmod +x "$bundle/Contents/MacOS/iflow"
@@ -83,7 +83,7 @@ func sandboxDeploy(t *testing.T, dir, bundle string) string {
 	cmd := exec.Command("bash", filepath.Join(dir, "mise-tasks/deploy"))
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(),
-		"IFLOW_BUNDLE="+bundle,
+		"APP="+bundle,
 		"IFLOW_SOCKET="+filepath.Join(dir, "sock"),
 		"IFLOW_DOMAIN=example.com",
 		"IFLOW_DROPLET=sandbox",
