@@ -354,7 +354,7 @@ func varyOf(set map[string]string) (protocol.RunVary, error) {
 			v.Pack, err = number()
 		case "division":
 			if val != "one" && val != "units" && val != "whole" {
-				err = fmt.Errorf("division=%s: one — one agent writes the tests and the code — units, or whole — one tests unit and one code unit", val)
+				err = fmt.Errorf("division=%s: one — one unit, derived, where it fits one agent — units, or whole — one unit, planned, whatever its size", val)
 			}
 			v.Division = val
 		case "spec":

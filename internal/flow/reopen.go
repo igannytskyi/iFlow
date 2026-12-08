@@ -75,7 +75,7 @@ func draftOf(in *meta.Intent, s *meta.Specification, repo string) draft {
 	byNew := map[string]bool{}
 	if len(d.NewTests) == 0 && len(d.SuiteTests) == 0 {
 		// A specification written before the model said which tests are
-		// written first says it all the same: they are the arbiters it keeps
+		// new says it all the same: they are the arbiters it keeps
 		// out of its scope that the estate does not hold yet, and the
 		// criteria they arbitrate are judged by them.
 		for _, a := range s.Arbiters {
@@ -271,27 +271,19 @@ func unitsOf(p *meta.Plan) ([]unit, bool) {
 			return nil, false
 		}
 		out = append(out, unit{id: u.ID, class: string(u.Class), aoe: u.AreaOfEffect, title: u.Title, brief: u.Brief,
-			kind: u.Kind, provides: u.Provides, uses: u.Uses, reads: u.Reads, scope: u.Scope, criteria: u.Criteria,
-			preparatoryFor: strings.Join(u.PreparatoryFor, ", "), dependsOn: strings.Join(u.DependsOn, ", ")})
+			reads: u.Reads, scope: u.Scope, criteria: u.Criteria, dependsOn: strings.Join(u.DependsOn, ", ")})
 	}
 	return out, true
 }
 
-// executed reports whether every unit was carried to a candidate, every
-// tests unit with its part of the ledger.
+// executed reports whether every unit was carried to a candidate.
 func executed(e *meta.Execution, units []unit) bool {
 	done := map[string]bool{}
 	for _, run := range e.Runs {
 		done[run.Unit] = run.Terminal == meta.CandidateEnd && run.Candidate != ""
 	}
-	inLedger := map[string]bool{}
-	for _, t := range e.Tests {
-		inLedger[t.Unit] = true
-	}
 	for _, u := range units {
-		// A tests unit carried before the ledger was kept left no record of
-		// which test judges what: it is carried again, not guessed at.
-		if !done[u.id] || (u.isTests() && !inLedger[u.id]) {
+		if !done[u.id] {
 			return false
 		}
 	}

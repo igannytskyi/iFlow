@@ -245,7 +245,7 @@ func vary(cfg *flow.Config, v protocol.RunVary) error {
 	case "units", "whole":
 		cfg.One, cfg.Whole = false, v.Division == "whole"
 	default:
-		return fmt.Errorf("division %s: one — one agent writes the tests and the code — units, or whole — one tests unit and one code unit", v.Division)
+		return fmt.Errorf("division %s: one — one unit, derived, where it fits one agent — units, or whole — one unit, planned, whatever its size", v.Division)
 	}
 	switch v.Spec {
 	case "":

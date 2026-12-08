@@ -25,9 +25,9 @@ import (
 // iflow migrate writes it so; one of a newer version is refused.
 const SchemaVersion = 1
 
-// PlanVersion is the version of a plan: 2 since a unit says what it writes
-// and its contract is named entries, not prose.
-const PlanVersion = 2
+// PlanVersion is the version of a plan: 3 since every unit writes its own
+// tests and code, and none declares a contract for the others.
+const PlanVersion = 3
 
 // Version is the version of the model this program writes a document in.
 func Version(doc any) int {
@@ -174,27 +174,11 @@ type WorkUnit struct {
 	Criteria       []string `json:"criteria" doc:"the acceptance criteria"`
 	DependsOn      []string `json:"depends_on,omitempty" doc:"the units it relies on"`
 	PreparatoryFor []string `json:"preparatory_for,omitempty" doc:"the criteria whose arbiter this unit writes, before their code"`
-	// Kind is what the unit writes.
-	Kind UnitKind `json:"kind" doc:"what the unit writes: the contract, the tests that judge the change, or its code"`
-	// What the unit's agent is told: its title, its brief — the ticket in
-	// units/ — the names it gives the others, and the names of theirs it
-	// uses.
-	Title    string      `json:"title,omitempty" doc:"the unit in a few words"`
-	Brief    string      `json:"brief,omitempty" doc:"its ticket: objective, what it serves and relies on, tasks, constraints, edge cases, when it is done"`
-	Provides []Provision `json:"provides,omitempty" doc:"the names it gives the other units: the contract between them"`
-	Uses     []string    `json:"uses,omitempty" doc:"the names other units of the plan provide that it uses"`
-	Reads    []string    `json:"reads,omitempty" doc:"files of the estate outside its scope that it builds on, handed to its agent whole"`
-}
-
-// Provision is one name a unit gives the others: where it is declared, as
-// what, and exactly how.
-type Provision struct {
-	File string   `json:"file,omitempty" doc:"the file it is declared in; empty only for one described"`
-	Name string   `json:"name,omitempty" doc:"the name the other units call it by; empty only for one described"`
-	Kind DeclKind `json:"kind" doc:"what the code declares it as"`
-	// Of is the type a field or method belongs to.
-	Of        string `json:"of,omitempty" doc:"the type a field or method belongs to"`
-	Signature string `json:"signature" doc:"its declaration as the estate's language writes it, or, described, what was said of it"`
+	// What the unit's agent is told: its title and its brief — the ticket
+	// in units/.
+	Title string   `json:"title,omitempty" doc:"the unit in a few words"`
+	Brief string   `json:"brief,omitempty" doc:"its ticket: objective, what it serves and relies on, tasks, constraints, edge cases, when it is done"`
+	Reads []string `json:"reads,omitempty" doc:"files of the estate outside its scope that it builds on, handed to its agent whole"`
 }
 
 // Answer is a question the method asks, and the answer given.
@@ -281,10 +265,10 @@ type Execution struct {
 	Name       string      `json:"name" doc:"the change's folder name, its slug"`
 	Runs       []Run       `json:"runs" doc:"each unit's run by its executor"`
 	Candidates []Candidate `json:"candidates" doc:"what each unit proposes, kept apart from the estate"`
-	// Tests is the test ledger: every test the tests units wrote, with the
+	// Tests is the test ledger: every test the units wrote, with the
 	// criterion it judges, as each unit stated it and the framework checked
 	// it against what was written.
-	Tests []TestRecord `json:"tests,omitempty" doc:"the test ledger: every test written first, its file, the criterion it judges and the unit that wrote it"`
+	Tests []TestRecord `json:"tests,omitempty" doc:"the test ledger: every test the change wrote, its file, the criterion it judges and the unit that wrote it"`
 	// Widened is where a unit's agent found the plan's division wrong:
 	// files of the specification's scope it was given beyond its unit's.
 	Widened []Widening `json:"widened,omitempty" doc:"files of the specification's scope a unit was given beyond its plan, by its agent's finding"`
@@ -300,7 +284,7 @@ type TestRecord struct {
 	Test      string `json:"test" doc:"the test's name, as its runner names it"`
 	File      string `json:"file" doc:"the file it is declared in"`
 	Criterion string `json:"criterion" doc:"the criterion it judges, CR-<nnn>-<nn>"`
-	Unit      string `json:"unit" doc:"the tests unit that wrote it, WU-<nnn>-<nn>"`
+	Unit      string `json:"unit" doc:"the unit that wrote it, WU-<nnn>-<nn>"`
 }
 
 // Widening is a file a unit was given beyond the scope its plan gave it,
@@ -460,7 +444,7 @@ func (s *Specification) UnmarshalJSON(b []byte) error {
 	type spec Specification
 	var w struct {
 		spec
-		Relies []Provision `json:"relies_on,omitempty"`
+		Relies json.RawMessage `json:"relies_on,omitempty"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()

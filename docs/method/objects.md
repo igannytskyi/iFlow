@@ -55,42 +55,35 @@ Written by the planner, read by a reviewer. What must hold of every plan, how it
 
 `plan.md`: **Approach** — how the change is built as a whole, the steps in order, what could go wrong — then every unit.
 
-The units come in this order:
+Every unit writes the tests of the criteria it serves and the code that passes them. Units are carried in the plan's order where they build on each other — an earlier unit that writes a file a later one writes or reads — and at once where they do not. The last unit completes the change: it runs the change's own tests, then the whole suite, and may mend any file the change wrote, never taking out a test another unit wrote to judge a criterion.
 
-1. **The contract**, where the tests and the code are written apart and the code provides names — added by the framework, not the planner: one unit that declares every such name, without behaviour, in the file its provision names. Everything after it builds against an interface that compiles, so no unit guesses what another will declare. It is judged by what the estate's own suite judges: declared, nothing else moves.
-2. **The tests**, written against the contract, before any behaviour exists, and failing until it does.
-3. **The code units**. Those that change no file in common are carried at once, a chain each — units that share a file are one chain, in order. The last unit completes the change: it runs the change's own tests, then the whole suite, and may mend any code the change wrote.
-
-Area 4 is this graph, carried by one scheduler: each unit waits for the units it builds on — the tests for the contract; a code unit for the contract, the tests and the unit before it in its chain; the last unit for all — and is carried as soon as they are done, at once with every other unit that is ready. What comes of a unit is one of a few outcomes, and each has one consequence:
+Area 4 is this graph, carried by one scheduler: each unit waits for the units it builds on, the last unit for all, and is carried as soon as they are done, at once with every other unit that is ready. What comes of a unit is one of a few outcomes, and each has one consequence:
 
 | Outcome | What follows |
 |---|---|
 | a candidate | it is kept, and the units waiting on it may go |
 | what was asked holds | the change is closed as an answer: nothing to change |
-| the contract acts | the tests pass on the contract alone: it is declared again, once, with why, and the tests written again — only where an agent declared it; the framework's declarations do nothing |
-| the tests are wrong | a code unit names the tests it cannot pass, or spends its steps on them: they are written again, once, with why, and the unit carried again |
-| it cannot be done as planned | the plan goes back to its planner, once |
+| its tests leave files where they run | it is carried again, once, told to make them under their own temporary folder |
+| it cannot be done as planned | the plan goes back to its planner, once; the specification to its author, where what must change is outside its scope |
 | it failed | area 4 stops, saying why |
 
 `units/WU-…md` — one ticket a unit, what its agent is told to do; beside it the agent is handed the specification's own decisions (below, under the candidate):
 
 1. **Objective** — what the unit is for.
 2. **Serves** — the requirements and criteria.
-3. **Relies on** — what exists, or what an earlier unit provides; the names it uses of other units' are kept apart, as data (`uses`), and the plan is sent back where one is provided only after it, or by no unit and nowhere in the estate.
+3. **Relies on** — what exists, or what an earlier unit writes; the files it reads outside its scope are kept apart, as data (`reads`), and the plan is sent back where one neither exists nor is written by an earlier unit.
 4. **Tasks** — in order.
-5. **Provides** — every name another unit uses, with its full signature.
-6. **Constraints** — what not to touch.
-7. **Edge cases**.
-8. **Done when** — the check, and what it shows.
-9. **The contract between the units** — every unit's *Provides*: each a named entry — file, name, kind, signature — so that the tests call what the code defines, no unit defines what another provides, and a unit is not done until every name it provides is in its files.
+5. **Constraints** — what not to touch.
+6. **Edge cases**.
+7. **Done when** — the check, and what it shows.
 
 ## The candidate — `candidates/CA-…/`
 
 - `files/` — the unit's files, whole, as it left them; shown as a difference from `baseline/`.
-- `pack.md` — what its agent was handed: its ticket; the specification's decisions, word for word — its requirements, data model, interfaces, components and edge cases, and for a tests unit its test strategy — so that the units, written apart, build from one source and none decides again what the specification decided; and the least of the estate the work needs.
+- `pack.md` — what its agent was handed: its ticket; the specification's decisions, word for word — its requirements, data model, interfaces, components and edge cases, and its test strategy — so that the units, written apart, build from one source and none decides again what the specification decided; and the least of the estate the work needs.
 - `trace.jsonl` — every step, with what each model turn cost.
 - `summary.txt` — what the agent said it did, in a sentence.
-- `failing-before.txt` — for tests written first: their run against the estate as it stood, failing.
+- `failing-before.txt` — the unit's tests run against the estate as it stood, failing.
 
 ## What was handed — `handed/`
 

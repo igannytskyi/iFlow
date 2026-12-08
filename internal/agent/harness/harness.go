@@ -47,9 +47,6 @@ type Task struct {
 	// in place of its exit status, and says why not: tests written before
 	// their code fail to build, and only some of those failures are theirs.
 	Judge func(passed bool, output string) (ok bool, why string)
-	// Role is what the unit writes — "contract", "tests" or "code" — for an
-	// executor that does its work differently by it.
-	Role string
 	// Faults, where given, reads a check's output as its language writes a
 	// fault: the file blamed, the line said, and whether what it says is a
 	// name missing that this unit's work is to declare. Without it, no
@@ -58,10 +55,6 @@ type Task struct {
 	// Libraries are folders of libraries' source the agent may read, as a
 	// person reads a library rather than guess its interface.
 	Libraries []string
-	// Unprovided, where given, is what the unit's contract says it gives
-	// the others that the workspace's code does not declare: the unit is
-	// not done, whatever the check says, until it is nothing.
-	Unprovided func(workspace string) []string
 	// Keep, where given, says why a file as a write left it — nil where it
 	// was deleted — takes out what the unit may not: the tests that judge
 	// the criteria. Such a write is undone and refused, whoever made it.
@@ -203,27 +196,11 @@ func ReadTrace(path string) ([]Event, error) {
 	return out, nil
 }
 
-// unprovidedSaid is what an agent is told of the names it was to give and
-// did not.
-func unprovidedSaid(missing []string) string {
-	return "The check passes, but you are not done: the contract between the units says this unit provides " + strings.Join(missing, ", ") +
-		", and your files do not have them. The units after you call them by these names — add each, exactly as the contract states it."
-}
-
 // Graph is the estate's model of its code, asked by name: each answer is
 // lines a person could read, file:line first.
 type Graph interface {
 	Defined(name string) (string, error)
 	Callers(name string) (string, error)
-}
-
-// unprovided is what the task's contract says the unit gives and its code
-// does not declare.
-func unprovided(t Task) []string {
-	if t.Unprovided == nil {
-		return nil
-	}
-	return t.Unprovided(t.Workspace)
 }
 
 // Fault is one place a check's output blames: the file, what it said there,

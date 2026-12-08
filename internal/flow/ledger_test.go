@@ -3,11 +3,9 @@ package flow
 import (
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
-	"github.com/igannytskyi/iflow/internal/agent/harness"
 	"github.com/igannytskyi/iflow/internal/estate"
 	"github.com/igannytskyi/iflow/internal/method/meta"
 )
@@ -22,7 +20,7 @@ func TestTheLedgerIsHeldToWhatWasWritten(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(ws, "shout_test.go"), []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	u := unit{id: "WU-001-02", kind: meta.TestsUnit, scope: []string{"shout_test.go"}, criteria: []string{"CR-001-01", "CR-001-02"}}
+	u := unit{id: "WU-001-02", scope: []string{"shout_test.go"}, criteria: []string{"CR-001-01", "CR-001-02"}}
 	whole := []ledgerEntry{
 		{Test: "TestShout", File: "shout_test.go", Criterion: "CR-001-01"},
 		{Test: "FuzzShout", File: "./shout_test.go", Criterion: "CR-001-01"},
@@ -64,7 +62,7 @@ func TestALedgerMayNameATestAsItsRunnerDoes(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(ws, "test_farewell.py"), []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	u := unit{id: "WU-001-02", kind: meta.TestsUnit, scope: []string{"test_farewell.py"}, criteria: []string{"CR-001-01", "CR-001-02"}}
+	u := unit{id: "WU-001-02", scope: []string{"test_farewell.py"}, criteria: []string{"CR-001-01", "CR-001-02"}}
 	got, breaks := ledgerOf(ws, u, []ledgerEntry{
 		{Test: "test_farewell.FarewellTest.test_names_the_person", File: "test_farewell.py", Criterion: "CR-001-01"},
 		{Test: "test_farewell.py::FarewellTest::test_greets_the_world", File: "test_farewell.py", Criterion: "CR-001-02"},
@@ -74,67 +72,6 @@ func TestALedgerMayNameATestAsItsRunnerDoes(t *testing.T) {
 	}
 	if _, breaks := ledgerOf(ws, u, []ledgerEntry{{Test: "test_farewell.FarewellTest.test_missing", File: "test_farewell.py", Criterion: "CR-001-01"}}); !strings.Contains(strings.Join(breaks, "\n"), "does not declare a test test_farewell.FarewellTest.test_missing") {
 		t.Errorf("a qualified name of no declared test was let stand: %v", breaks)
-	}
-}
-
-// A criterion is judged at the code unit that serves it last, by the tests
-// the ledger says judge it; that unit waits for every other that serves it.
-func TestACriterionIsJudgedWhereItIsServedLast(t *testing.T) {
-	t.Parallel()
-	r := &Run{units: []unit{
-		{id: "C", kind: meta.ContractUnit, scope: []string{"greet.go"}},
-		{id: "T", kind: meta.TestsUnit, scope: []string{"greet_test.go"}, criteria: []string{"CR-1", "CR-2", "CR-3"}},
-		{id: "A", kind: meta.CodeUnit, scope: []string{"a.go"}, criteria: []string{"CR-1", "CR-2"}},
-		{id: "B", kind: meta.CodeUnit, scope: []string{"b.go"}, criteria: []string{"CR-2"}},
-		{id: "L", kind: meta.CodeUnit, scope: []string{"l.go"}, criteria: []string{"CR-3"}},
-	}, ledger: []meta.TestRecord{
-		{Test: "TestOne", File: "greet_test.go", Criterion: "CR-1", Unit: "T"},
-		{Test: "TestTwo", File: "greet_test.go", Criterion: "CR-2", Unit: "T"},
-		{Test: "TestThree", File: "greet_test.go", Criterion: "CR-3", Unit: "T"},
-	}}
-	for i, want := range map[int][]string{2: {"CR-1"}, 3: {"CR-2"}, 1: nil} {
-		if got := r.judgedAt(i); !slices.Equal(got, want) {
-			t.Errorf("unit %s judges %v, want %v", r.units[i].id, got, want)
-		}
-	}
-	if got := r.criterionTests(2); !slices.Equal(got, []string{"TestOne"}) {
-		t.Errorf("A must pass %v", got)
-	}
-	if got := r.criterionTests(3); !slices.Equal(got, []string{"TestTwo"}) {
-		t.Errorf("B must pass %v", got)
-	}
-	if deps := r.dependencies(); !slices.Contains(deps[3], 2) {
-		t.Errorf("B, judging CR-2, does not wait for A, which serves it too: %v", deps[3])
-	}
-}
-
-// A failure is blamed on a tests unit through the ledger, exactly: by a
-// test's name or a file's path, never a file of a like name.
-func TestBlameGoesThroughTheLedger(t *testing.T) {
-	t.Parallel()
-	r := &Run{units: []unit{
-		{id: "T1", kind: meta.TestsUnit, scope: []string{"a/greet_test.go"}},
-		{id: "T2", kind: meta.TestsUnit, scope: []string{"b/greet_test.go"}},
-		{id: "C", kind: meta.CodeUnit},
-	}, ledger: []meta.TestRecord{
-		{Test: "TestOne", File: "a/greet_test.go", Criterion: "CR-1", Unit: "T1"},
-		{Test: "TestTwo", File: "b/greet_test.go", Criterion: "CR-2", Unit: "T2"},
-	}}
-	failed := func(tests, files []string) carried {
-		return carried{res: harness.Result{Terminal: harness.FailedTask, BlamedTests: tests, Blames: files}}
-	}
-	for _, c := range []struct {
-		c    carried
-		want int
-	}{
-		{failed([]string{"TestTwo"}, nil), 1},
-		{failed(nil, []string{"./a/greet_test.go"}), 0},
-		{failed(nil, []string{"greet_test.go"}), -1}, // two files of that name: neither is guessed
-		{failed([]string{"TestNowhere"}, nil), -1},
-	} {
-		if got := r.blamed(c.c, nil); got != c.want {
-			t.Errorf("%v %v blamed unit %d, want %d", c.c.res.BlamedTests, c.c.res.Blames, got, c.want)
-		}
 	}
 }
 
@@ -167,12 +104,12 @@ func TestEachCriterionStandsByItsOwnTests(t *testing.T) {
 func TestAUnitIsGivenWhatThePlanMissed(t *testing.T) {
 	t.Parallel()
 	r := &Run{spec: draft{Scope: []string{"internal/ui/"}, NewTests: []string{"internal/ui/feed_test.go"}}, units: []unit{
-		{id: "C", kind: meta.ContractUnit, scope: []string{"internal/ui/feed.go"}},
-		{id: "T", kind: meta.TestsUnit, scope: []string{"internal/ui/feed_test.go"}},
-		{id: "A", kind: meta.CodeUnit, scope: []string{"internal/ui/remote.go"}},
-		{id: "B", kind: meta.CodeUnit, scope: []string{"internal/ui/feed.go"}, reads: []string{"internal/ui/remote.go"}},
-		{id: "D", kind: meta.CodeUnit, scope: []string{"internal/ui/app.go"}},
-		{id: "L", kind: meta.CodeUnit, scope: []string{"internal/ui/view.go"}},
+		{id: "C", scope: []string{"internal/ui/feed.go"}},
+		{id: "T", scope: []string{"internal/ui/feed_test.go"}},
+		{id: "A", scope: []string{"internal/ui/remote.go"}},
+		{id: "B", scope: []string{"internal/ui/feed.go"}, reads: []string{"internal/ui/remote.go"}},
+		{id: "D", scope: []string{"internal/ui/app.go"}},
+		{id: "L", scope: []string{"internal/ui/view.go"}},
 	}}
 	for _, c := range []struct {
 		unit int
@@ -202,21 +139,6 @@ func TestThePlannerSeesFieldsMethodsAndCalls(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("the outline lacks %q:\n%s", want, got)
 		}
-	}
-}
-
-// A test the agent took out of the file the ledger puts it in is said to be
-// removed, not to fail; one still declared, or one the ledger places
-// nowhere, is not.
-func TestATestTakenOutOfItsFileIsSaidRemoved(t *testing.T) {
-	t.Parallel()
-	ws := t.TempDir()
-	if err := os.WriteFile(filepath.Join(ws, "a_test.go"), []byte("package a\n\nimport \"testing\"\n\nfunc TestKept(t *testing.T) {}\n\nfunc TestProbe(t *testing.T) {}\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	r := &Run{ledger: []meta.TestRecord{{Test: "TestKept", File: "a_test.go"}, {Test: "TestGone", File: "a_test.go"}, {Test: "TestInLost", File: "lost_test.go"}}}
-	if got := r.removed(ws, []string{"TestKept", "TestGone", "TestInLost", "TestUnplaced"}); !slices.Equal(got, []string{"TestGone", "TestInLost"}) {
-		t.Errorf("removed %v", got)
 	}
 }
 

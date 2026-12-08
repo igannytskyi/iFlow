@@ -284,7 +284,7 @@ func (m Model) plan(doc protocol.ChangeDoc, width int) ([]string, []int) {
 		}
 	}
 	for i, u := range doc.Plan.Units {
-		line := fmt.Sprintf("%s  %-8s %s", u.ID, u.Kind, u.Title)
+		line := fmt.Sprintf("%s  %s", u.ID, u.Title)
 		if i != m.row {
 			add(i, fold(line, width, "  ")...)
 			continue
@@ -294,11 +294,6 @@ func (m Model) plan(doc protocol.ChangeDoc, width int) ([]string, []int) {
 		}
 		for _, l := range fold("scope: "+strings.Join(u.Scope, ", ")+"   criteria: "+strings.Join(u.Criteria, ", "), width-2, "  ") {
 			add(i, m.st.faint.Render("  "+l))
-		}
-		for _, p := range u.Provides {
-			for _, l := range fold("provides: "+p.Signature+" — "+p.File, width-2, "  ") {
-				add(i, m.st.faint.Render("  "+l))
-			}
 		}
 		for _, l := range strings.Split(wrap(u.Brief, width-4), "\n") {
 			add(i, "  "+l)
@@ -333,11 +328,11 @@ func (m Model) admission(doc protocol.ChangeDoc, width int) []string {
 // chosen did: live as its run tells it, or as its candidate keeps it; and
 // the unit each line chooses.
 func (m Model) execution(t task, doc protocol.ChangeDoc, s service.State, live bool, width, height int) ([]string, []int) {
-	type unit struct{ id, kind, title, terminal, candidate string }
+	type unit struct{ id, title, terminal, candidate string }
 	var units []unit
 	if doc.Plan != nil {
 		for _, u := range doc.Plan.Units {
-			units = append(units, unit{id: u.ID, kind: string(u.Kind), title: u.Title})
+			units = append(units, unit{id: u.ID, title: u.Title})
 		}
 	} else {
 		for _, id := range slices.Sorted(maps.Keys(s.Agent)) {
@@ -366,7 +361,7 @@ func (m Model) execution(t task, doc protocol.ChangeDoc, s service.State, live b
 		case len(s.Agent[u.id]) > 0:
 			sign = m.st.active.Render("●")
 		}
-		for _, l := range fold(fmt.Sprintf("%s %s  %-8s %s", sign, u.id, u.kind, u.title), width, "  ") {
+		for _, l := range fold(fmt.Sprintf("%s %s  %s", sign, u.id, u.title), width, "  ") {
 			if i == m.row {
 				l = m.lit(l, width)
 			}

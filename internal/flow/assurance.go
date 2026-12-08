@@ -53,8 +53,8 @@ func (r *Run) assure(ctx context.Context) error {
 	critHolds := map[string]bool{}
 	var testsWrong string // what the reviewer of a change unit's tests found
 	for i, prep := range r.units {
-		if !prep.isTests() && !prep.isChange() {
-			continue
+		if len(r.ledgerOf(prep.id)) == 0 {
+			continue // it wrote no test: what it serves the existing tests or the person decide
 		}
 		ca := r.id("CA", i+1)
 		names := r.ledgerTests(prep.id)
@@ -62,7 +62,7 @@ func (r *Run) assure(ctx context.Context) error {
 		run := runTests(ctx, ws, prof, names)
 		ok, out, took := len(run.failed(names)) == 0, run.Out, run.Took
 		ev := r.id("EV", i+1, 1)
-		r.cost(artifact.Cost{Area: 5, Unit: prep.id, What: ev + ": the tests written first", Actor: prof.name}, llm.Usage{}, took)
+		r.cost(artifact.Cost{Area: 5, Unit: prep.id, What: ev + ": the change's tests", Actor: prof.name}, llm.Usage{}, took)
 		passed[ev] = ok
 		r.keepOutput(ev, out)
 		if run.Reported && run.Cmd != nil && len(run.Results) > 0 {
@@ -72,26 +72,22 @@ func (r *Run) assure(ctx context.Context) error {
 			cmd = run.Cmd
 			r.keepReport(ev, run.Raw)
 		}
-		how := "written by " + prep.id + " and failed against the unchanged estate before the change existed — candidates/" + ca + "/failing-before.txt"
-		independence, sound := meta.ByPrecommitment, true
-		if prep.isChange() {
-			// Written by the agent that wrote the code, they stand apart from
-			// it only once someone who wrote neither holds them to the
-			// criteria: without that, they support no verdict (R3).
-			how = "written by " + prep.id + " with the code, and failed against the estate as it stood without it — candidates/" + ca + "/failing-before.txt"
-			v, err := r.reviewTests(ctx, prep, ws)
-			switch {
-			case err != nil:
-				independence, sound = meta.NotIndependent, false
-				how += "; held to the criteria by nobody who did not write them: the reviewer could not be had (" + err.Error() + ")"
-			case !v.sufficient():
-				independence, sound = meta.NotIndependent, false
-				how += "; " + testsReviewer + " found them wrong"
-				testsWrong = v.blocking()
-			default:
-				independence = meta.ByExecutor
-				how += "; held to the criteria by " + testsReviewer + " who found nothing that stops them"
-			}
+		// Written by the agent that wrote the code, they stand apart from it
+		// only once someone who wrote neither holds them to the criteria:
+		// without that, they support no verdict (R3).
+		independence, sound := meta.ByExecutor, true
+		how := "written by " + prep.id + " with the code, and failed against the estate as it stood without it — candidates/" + ca + "/failing-before.txt"
+		v, err := r.reviewTests(ctx, prep, ws)
+		switch {
+		case err != nil:
+			independence, sound = meta.NotIndependent, false
+			how += "; held to the criteria by nobody who did not write them: the reviewer could not be had (" + err.Error() + ")"
+		case !v.sufficient():
+			independence, sound = meta.NotIndependent, false
+			how += "; " + testsReviewer + " found them wrong"
+			testsWrong = v.blocking()
+		default:
+			how += "; held to the criteria by " + testsReviewer + " who found nothing that stops them"
 		}
 		if !run.Reported {
 			how += "; " + run.Why

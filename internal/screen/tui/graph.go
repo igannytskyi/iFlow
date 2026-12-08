@@ -90,7 +90,7 @@ func (m Model) unitGraph(doc protocol.ChangeDoc, s service.State, live bool, wid
 	for n, level := range levels(doc.Plan.Units) {
 		var nodes []string
 		for _, u := range level {
-			node := fmt.Sprintf("%s %s %s", sign(u.ID), short(u.ID), u.Kind)
+			node := fmt.Sprintf("%s %s", sign(u.ID), short(u.ID))
 			if len(u.DependsOn) > 0 {
 				var after []string
 				for _, d := range u.DependsOn {

@@ -550,15 +550,15 @@ func TestTheSettingsAreSwitchedInTheTerminal(t *testing.T) {
 func TestTheUnitsAreDrawnAsTheirGraph(t *testing.T) {
 	m := New(context.Background(), &service.Client{}, nil, "/estate", Terminal)
 	doc := protocol.ChangeDoc{Plan: &meta.Plan{Units: []meta.WorkUnit{
-		{ID: "WU-001-01", Kind: meta.ContractUnit},
-		{ID: "WU-001-02", Kind: meta.TestsUnit, DependsOn: []string{"WU-001-01"}},
-		{ID: "WU-001-03", Kind: meta.TestsUnit, DependsOn: []string{"WU-001-01"}},
-		{ID: "WU-001-04", Kind: meta.CodeUnit, DependsOn: []string{"WU-001-01", "WU-001-02", "WU-001-03"}},
+		{ID: "WU-001-01"},
+		{ID: "WU-001-02", DependsOn: []string{"WU-001-01"}},
+		{ID: "WU-001-03", DependsOn: []string{"WU-001-01"}},
+		{ID: "WU-001-04", DependsOn: []string{"WU-001-01", "WU-001-02", "WU-001-03"}},
 	}}, Execution: &meta.Execution{Runs: []meta.Run{{Unit: "WU-001-01", Terminal: meta.CandidateEnd, Candidate: "CA-001-01"}}}}
 	s := service.State{}
 	s.Agent = map[string][]protocol.Event{"WU-001-02": {{Kind: "called", Tool: "read_file", Detail: "greet.go"}}}
 	got := ansi.Strip(strings.Join(m.unitGraph(doc, s, true, 120), "\n"))
-	for _, want := range []string{"1 ✓ 01 contract", "2 ● 02 tests ←01   ○ 03 tests ←01", "3 ○ 04 code ←01,02,03", "● 02 now: read_file greet.go"} {
+	for _, want := range []string{"1 ✓ 01", "2 ● 02 ←01   ○ 03 ←01", "3 ○ 04 ←01,02,03", "● 02 now: read_file greet.go"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the graph lacks %q:\n%s", want, got)
 		}

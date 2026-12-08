@@ -1,9 +1,6 @@
 package flow
 
 import (
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,7 +12,6 @@ import (
 
 	"github.com/igannytskyi/iflow/internal/agent/harness"
 	"github.com/igannytskyi/iflow/internal/estate/reader"
-	"github.com/igannytskyi/iflow/internal/method/meta"
 	"github.com/igannytskyi/iflow/internal/testrun"
 )
 
@@ -43,11 +39,9 @@ type language struct {
 	timeout func(cmd []string, within time.Duration) []string
 	only    func(names []string) []string
 	focus   func(pattern, path string) []string
-	// build builds the whole estate, running nothing; vet builds the tests
-	// of the files named, running none; check checks the files named, in a
+	// build builds the whole estate, running nothing; check checks the files named, in a
 	// moment, running nothing; format writes them in the one form.
 	build  []string
-	vet    func(files []string) []string
 	check  func(files []string) []string
 	format func(files []string) []string
 	// tests, for Go alone, is how a test is declared, its last group the
@@ -76,14 +70,6 @@ type language struct {
 	// libraries is the folders of the source of the libraries an estate in
 	// it uses, which an agent may read.
 	libraries func() []string
-	// declares, where the language has a parser of its own here, is every
-	// name a file of it declares, fields among them; where it has none,
-	// the estate's reader says what is declared, and a field it cannot see.
-	declares func(src []byte) (map[string]bool, error)
-	// declare is, by extension, how provisions are written into a file of
-	// it without behaviour: the contract, which the framework declares
-	// wherever a file's extension has a declarer.
-	declare map[string]declarer
 	// report, where the runner writes one for machines, runs the tests
 	// named and reads how each ended: what every step that must know which
 	// test failed reads, in place of the runner's prose.
@@ -116,7 +102,7 @@ var languages = []language{
 			pkgs, _ := goPackagesOf(dir, n)
 			return append([]string{"go", "test", "-json", "-count=1", "-run", "^(" + strings.Join(n, "|") + ")$"}, pkgs...)
 		}, read: testrun.ReadGo, again: goAgain},
-		build: []string{"go", "build", "./..."}, vet: goVet, check: goBuild, format: gofmt, declares: goDeclares, declare: map[string]declarer{".go": goDeclare},
+		build: []string{"go", "build", "./..."}, check: goBuild, format: gofmt,
 		fault: regexp.MustCompile(`^\s*(?:# |vet: )?([\w./-]+\.go):\d+:\d+:`), missing: goMissing, clash: goClash, libraries: goLibraries,
 		servers: [][]string{{"gopls"}},
 		tests:   regexp.MustCompile(`(?m)^func ((?:Test|Fuzz)\w*)\(`), // what -run runs: tests, and fuzz tests on their seeds
@@ -126,8 +112,7 @@ var languages = []language{
 	},
 	{
 		name: "pytest", probe: []string{"python3", "--version"}, marks: []string{"pyproject.toml", "pytest.ini", "setup.py"}, exts: []string{".py"},
-		declare: map[string]declarer{".py": pyDeclare},
-		suite:   []string{"python3", "-m", "pytest", "-q"},
+		suite: []string{"python3", "-m", "pytest", "-q"},
 		only: func(n []string) []string {
 			return []string{"python3", "-m", "pytest", "-q", "-k", strings.Join(n, " or ")}
 		},
@@ -147,8 +132,7 @@ var languages = []language{
 	},
 	{
 		name: "node --test", probe: []string{"node", "--version"}, marks: []string{"package.json"}, exts: []string{".js", ".cjs", ".mjs", ".ts", ".tsx", ".jsx"},
-		declare: map[string]declarer{".js": jsDeclare, ".cjs": jsDeclare, ".mjs": jsDeclare},
-		suite:   []string{"node", "--test"},
+		suite: []string{"node", "--test"},
 		only: func(n []string) []string {
 			out := []string{"node", "--test"}
 			for _, name := range n {
@@ -244,94 +228,6 @@ func testsIn(file, content string) []string {
 	var out []string
 	for _, m := range l.tests.FindAllStringSubmatch(content, -1) {
 		out = append(out, m[len(m)-1])
-	}
-	return out
-}
-
-// goDeclares is every name a Go file declares: its functions and methods,
-// its types, the fields and methods of its structs and interfaces, its
-// variables and constants.
-func goDeclares(src []byte) (map[string]bool, error) {
-	f, err := parser.ParseFile(token.NewFileSet(), "", src, parser.SkipObjectResolution)
-	if err != nil {
-		return nil, err
-	}
-	names := map[string]bool{}
-	fieldsOf := func(fl *ast.FieldList) {
-		for _, fd := range fl.List {
-			for _, id := range fd.Names {
-				names[id.Name] = true
-			}
-		}
-	}
-	// What the file declares is what its package does: its top-level
-	// declarations, and the fields and methods of the types among them —
-	// never a parameter, never a function's own variable.
-	for _, d := range f.Decls {
-		switch d := d.(type) {
-		case *ast.FuncDecl:
-			names[d.Name.Name] = true
-		case *ast.GenDecl:
-			for _, spec := range d.Specs {
-				switch spec := spec.(type) {
-				case *ast.TypeSpec:
-					names[spec.Name.Name] = true
-					switch t := spec.Type.(type) {
-					case *ast.StructType:
-						fieldsOf(t.Fields)
-					case *ast.InterfaceType:
-						fieldsOf(t.Methods)
-					}
-				case *ast.ValueSpec:
-					for _, id := range spec.Names {
-						names[id.Name] = true
-					}
-				}
-			}
-		}
-	}
-	return names, nil
-}
-
-// declaredIn is every name a file declares, as its language's parser reads
-// it, or its tree where it has none — and whether fields are among what was
-// read.
-func declaredIn(file string, src []byte) (names map[string]bool, fields bool) {
-	if l, ok := languageOfFile(file); ok && l.declares != nil {
-		if names, err := l.declares(src); err == nil {
-			return names, true
-		}
-	}
-	names = map[string]bool{}
-	read := reader.Read(file, src)
-	for _, s := range append(read.Symbols, read.Fields...) {
-		names[s.Name] = true
-	}
-	return names, reader.FieldsRead(file)
-}
-
-// undeclared is what the provisions say is declared that the files in dir
-// do not declare: read by the language's own parser where it has one, by
-// the estate's reader where not. A field a reader cannot see is not said
-// missing — it cannot be told either way.
-func undeclared(dir string, provides []meta.Provision) []string {
-	var out []string
-	for _, p := range provides {
-		if p.Kind == meta.Described {
-			continue
-		}
-		src, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(p.File)))
-		if err != nil {
-			out = append(out, p.Name)
-			continue
-		}
-		names, fields := declaredIn(p.File, src)
-		if p.Kind == meta.Field && !fields {
-			continue // a field its reader cannot see, neither said there nor missing
-		}
-		if !names[p.Name] {
-			out = append(out, p.Name)
-		}
 	}
 	return out
 }

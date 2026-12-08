@@ -46,9 +46,6 @@ func (s stubModel) Ask(_ context.Context, system, prompt string) (string, llm.Us
 			return `{"verdict":"insufficient","findings":[{"severity":"blocking","where":"Edge cases","finding":"an empty name is not covered","suggestion":"say what shouting nothing gives"},{"severity":"major","where":"Risks","finding":"the risks are thin","suggestion":""}],"questions_for_the_person":["should shouting add an exclamation mark?"]}`, llm.Usage{Model: "stub"}, nil
 		}
 		return `{"verdict":"sufficient","findings":[{"severity":"minor","where":"Risks","finding":"thin","suggestion":""}],"questions_for_the_person":[]}`, llm.Usage{Model: "stub"}, nil
-	case disputeSystem:
-		// The tests a code unit says are wrong are, here.
-		return `{"verdict":"insufficient","findings":[{"severity":"blocking","where":"TestShout","finding":"it calls what no code can give","suggestion":"call Shout"}],"questions_for_the_person":[]}`, llm.Usage{Model: "stub"}, nil
 	case planReviewSystem, testsReviewSystem:
 		return `{"verdict":"sufficient","findings":[],"questions_for_the_person":[]}`, llm.Usage{Model: "stub"}, nil
 	}
@@ -66,18 +63,17 @@ func countReviews(prompts []string) int {
 	return n
 }
 
-// plan is what the planner answers: the tests, then the change.
+// plan is what the planner answers: one unit, writing the test and the
+// change.
 const plan = `{"approach":{"summary":"Add Shout beside Greet.","steps":["write the test","add Shout"],"risks":["none"]},
 "units":[
- {"title":"the shout test","kind":"tests","scope":["shout_test.go"],"criteria":["CR-001-01"],"requirements":["FR-1"],"objective":"Judge shouting from outside.","tasks":["Test that Shout(\"a\") is HELLO, A."],"done_when":["it fails before Shout exists"]},
- {"title":"Shout","kind":"code","scope":["greet.go"],"criteria":["CR-001-01","CR-001-02"],"requirements":["FR-1"],"objective":"Shout greets in capitals.","tasks":["Add func Shout(n string) string returning Greet(n) in capitals."],"provides":[{"file":"greet.go","name":"Shout","kind":"function","signature":"func Shout(n string) string"}],"constraints":["leave Greet as it is"],"done_when":["the suite passes"]}]}`
+ {"title":"Shout","scope":["shout_test.go","greet.go"],"criteria":["CR-001-01","CR-001-02"],"requirements":["FR-1"],"objective":"Shout greets in capitals.","tasks":["Test that Shout(\"a\") is HELLO, A.","Add func Shout(n string) string returning Greet(n) in capitals."],"constraints":["leave Greet as it is"],"done_when":["the suite passes"]}]}`
 
 // humanPlan is plan with the criterion only a person sees given, as every
 // criterion is, to the code unit that makes it true.
 var humanPlan = strings.Replace(plan, `"criteria":["CR-001-01","CR-001-02"]`, `"criteria":["CR-001-01","CR-001-02","CR-001-03"]`, 1)
 
-// stubExecutor writes what each unit's scope asks for: the test first, then
-// the repair; and keeps the pack each unit was handed where asked to.
+// stubExecutor writes what each unit's scope asks for, and keeps the pack each unit was handed where asked to.
 type stubExecutor struct {
 	files  map[string]string
 	packs  *[]string
@@ -103,7 +99,7 @@ func (s stubExecutor) Run(_ context.Context, t harness.Task, emit func(harness.E
 	if s.checks != nil {
 		*s.checks = append(*s.checks, strings.Join(t.Check, " "))
 	}
-	if s.meanwhile != nil && !strings.HasSuffix(t.Scope[0], "_test.go") {
+	if s.meanwhile != nil && writesCode(t) {
 		s.meanwhile()
 	}
 	for _, p := range t.Scope {
@@ -111,22 +107,14 @@ func (s stubExecutor) Run(_ context.Context, t harness.Task, emit func(harness.E
 			continue // written last, of what was written
 		}
 		emit(harness.Event{At: time.Now(), Kind: harness.Called, Tool: "write_file", Detail: p})
-		body := s.files[p]
-		if t.Role == string(meta.ContractUnit) {
-			d, ok := s.files["declared "+p]
-			if !ok {
-				continue // a contract declares, and does nothing; here, it has nothing to declare
-			}
-			body = d
-		}
-		if err := os.WriteFile(filepath.Join(t.Workspace, p), []byte(body), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(t.Workspace, p), []byte(s.files[p]), 0o644); err != nil {
 			return harness.Result{Terminal: harness.FailedTask}, err
 		}
 	}
 	if slices.Contains(t.Scope, LedgerFile) {
 		writeLedger(t)
 	}
-	if s.judged != nil && t.Judge != nil && len(t.Check) > 0 && !strings.HasSuffix(t.Scope[0], "_test.go") {
+	if s.judged != nil && t.Judge != nil && len(t.Check) > 0 && writesCode(t) {
 		c := exec.Command(t.Check[0], t.Check[1:]...)
 		c.Dir = t.Workspace
 		out, err := c.CombinedOutput()
@@ -136,7 +124,12 @@ func (s stubExecutor) Run(_ context.Context, t harness.Task, emit func(harness.E
 	return harness.Result{Terminal: harness.Candidate, Summary: "wrote " + strings.Join(t.Scope, ", "), Steps: len(t.Scope)}, nil
 }
 
-// writeLedger states, as a tests unit's agent would, which criterion each
+// writesCode says whether a task may write a file that is not a test.
+func writesCode(t harness.Task) bool {
+	return slices.ContainsFunc(t.Scope, func(p string) bool { return p != LedgerFile && !strings.HasSuffix(p, "_test.go") })
+}
+
+// writeLedger states, as a unit's agent would, which criterion each
 // test it wrote judges: the criteria its goal names, in turn.
 func writeLedger(t harness.Task) {
 	_, rest, _ := strings.Cut(t.Goal, "The criteria are ")
@@ -192,28 +185,25 @@ func TestATaskTravelsThePath(t *testing.T) {
 	cfg := Config{
 		Model: stubModel{spec, &prompts},
 		Executor: stubExecutor{packs: &packs, goals: &goals, files: map[string]string{
-			"shout_test.go":     "package greet\n\nimport \"testing\"\n\nfunc TestShout(t *testing.T) {\n\tif Shout(\"a\") != \"HELLO, A\" {\n\t\tt.Fatal()\n\t}\n}\n",
-			"greet.go":          "package greet\n\nimport \"strings\"\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Shout(n string) string { return strings.ToUpper(Greet(n)) }\n",
-			"declared greet.go": "package greet\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Shout(n string) string { return \"\" }\n",
+			"shout_test.go": "package greet\n\nimport \"testing\"\n\nfunc TestShout(t *testing.T) {\n\tif Shout(\"a\") != \"HELLO, A\" {\n\t\tt.Fatal()\n\t}\n}\n",
+			"greet.go":      "package greet\n\nimport \"strings\"\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Shout(n string) string { return strings.ToUpper(Greet(n)) }\n",
 		}},
 		Estate: est, Gate: gate.New(est), Person: "a test",
 	}
 	defer func() {
-		// The contract is the framework's to declare; the agents write the
-		// tests against it, then the code.
-		if len(goals) != 2 || !strings.Contains(goals[0], "Write only the tests") || !strings.Contains(goals[1], "Add func Shout") {
+		// One unit writes the tests and the code, from its brief.
+		if len(goals) != 1 || !strings.Contains(goals[0], "Add func Shout") {
 			t.Errorf("the units were not handed their briefs: %q", goals)
 		}
 		if b, _ := os.ReadFile(filepath.Join(landed, "plan.md")); !strings.Contains(string(b), "## The units") || !strings.Contains(string(b), "Planned by stub") {
 			t.Errorf("the plan does not describe its units:\n%s", b)
 		}
-		if b, _ := os.ReadFile(filepath.Join(landed, "units", "WU-001-03.md")); !strings.Contains(string(b), "Add func Shout") {
-			t.Errorf("the code unit's ticket is not kept:\n%s", b)
+		if b, _ := os.ReadFile(filepath.Join(landed, "units", "WU-001-01.md")); !strings.Contains(string(b), "Add func Shout") {
+			t.Errorf("the unit's ticket is not kept:\n%s", b)
 		}
 		// Each agent is handed the least it needs: the model stating the
 		// intent sees what the estate defines, never its code; the agent
-		// writing the tests sees the code they will exercise; the agent
-		// changing the code sees the tests it must pass.
+		// carrying the unit sees the code it changes.
 		if len(prompts) == 0 || !strings.Contains(prompts[0], "greet.go: Greet") || strings.Contains(prompts[0], `"Hello, "`) {
 			t.Errorf("the intent was handed the wrong view of the estate:\n%s", prompts)
 		}
@@ -245,14 +235,12 @@ func TestATaskTravelsThePath(t *testing.T) {
 				t.Errorf("review %s was not kept", f)
 			}
 		}
-		if len(packs) != 2 {
+		if len(packs) != 1 {
 			t.Fatalf("%d packs handed", len(packs))
 		}
-		for i, want := range [][]string{{"May change: shout_test.go", "The code these tests exercise, as declared", "func Shout(n string) string"}, {"Must pass after you — TestShout — written by WU-001-02", "May change: greet.go"}} {
-			for _, w := range want {
-				if !strings.Contains(packs[i], w) {
-					t.Errorf("unit %d was not handed %q:\n%s", i+1, w, packs[i])
-				}
+		for _, w := range []string{"May change:", "shout_test.go", "func Greet(n string) string"} {
+			if !strings.Contains(packs[0], w) {
+				t.Errorf("the unit was not handed %q:\n%s", w, packs[0])
 			}
 		}
 	}()
@@ -285,15 +273,8 @@ func TestATaskTravelsThePath(t *testing.T) {
 		t.Error("the person was never asked to accept the criteria")
 	}
 	c, err := artifact.Load(v.Dir)
-	if err == nil && c.Meta.Plan != nil {
-		// The plan records what each unit waits for as the scheduler
-		// carries it: the code unit, the contract and the tests.
-		if u := c.Meta.Plan.Units[len(c.Meta.Plan.Units)-1]; !slices.Equal(u.DependsOn, []string{"WU-001-01", "WU-001-02"}) {
-			t.Errorf("the code unit is recorded as waiting for %v", u.DependsOn)
-		}
-	}
 	if err == nil {
-		if e := c.Meta.Execution; e == nil || len(e.Tests) != 1 || e.Tests[0] != (meta.TestRecord{Test: "TestShout", File: "shout_test.go", Criterion: "CR-001-01", Unit: "WU-001-02"}) {
+		if e := c.Meta.Execution; e == nil || len(e.Tests) != 1 || e.Tests[0] != (meta.TestRecord{Test: "TestShout", File: "shout_test.go", Criterion: "CR-001-01", Unit: "WU-001-01"}) {
 			t.Errorf("the execution does not keep the test ledger: %+v", e)
 		}
 	}
@@ -322,7 +303,7 @@ func TestATaskTravelsThePath(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(repo, "greet.go")); !strings.Contains(string(b), "Shout") {
 		t.Error("the repair did not enter the estate")
 	}
-	if b, _ := os.ReadFile(filepath.Join(v.Dir, "candidates", "CA-001-02", "failing-before.txt")); !strings.Contains(string(b), "FAIL") {
+	if b, _ := os.ReadFile(filepath.Join(v.Dir, "candidates", "CA-001-01", "failing-before.txt")); !strings.Contains(string(b), "FAIL") {
 		t.Errorf("the reproduction was not shown to fail before the change: %s", b)
 	}
 	if b, _ := os.ReadFile(filepath.Join(v.Dir, "05-assurance.md")); !strings.Contains(string(b), "| earlier#1 | this change |") {
@@ -563,130 +544,6 @@ func TestNumbersAreTakenOnce(t *testing.T) {
 	}
 }
 
-// secondTry is an executor whose tests are wrong the first wrong times they
-// are written: the code cannot pass them, says so, and passes them once
-// they are written right.
-type secondTry struct {
-	goals *[]string
-	calls map[string]int
-	wrong int
-	found *[]string // what a tests unit carried again found it had written
-}
-
-func (s secondTry) Name() string    { return "second try" }
-func (s secondTry) Version() string { return "1" }
-func (s secondTry) Run(_ context.Context, t harness.Task, _ func(harness.Event)) (harness.Result, error) {
-	*s.goals = append(*s.goals, t.Goal)
-	if t.Role == string(meta.ContractUnit) {
-		return harness.Result{Terminal: harness.Candidate, Summary: "every name is declared already"}, nil
-	}
-	scope := t.Scope[0]
-	s.calls[scope]++
-	files := map[string]string{
-		"shout_test.go": "package greet\n\nimport \"testing\"\n\nfunc TestShout(t *testing.T) {\n\tif Shout(\"a\") != \"HELLO, A\" {\n\t\tt.Fatal()\n\t}\n}\n",
-		"greet.go":      "package greet\n\nimport \"strings\"\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Shout(n string) string { return strings.ToUpper(Greet(n)) }\n",
-	}
-	if scope == "greet.go" && s.calls["shout_test.go"] <= s.wrong {
-		return harness.Result{Terminal: harness.FailedTask, Summary: "the check fails in shout_test.go, which this unit may not change: undefined: strings.Shouty", Blames: []string{"shout_test.go"}}, nil
-	}
-	if s.found != nil && scope == "shout_test.go" && s.calls[scope] > 1 {
-		for _, f := range []string{scope, LedgerFile} {
-			if _, err := os.Stat(filepath.Join(t.Workspace, f)); err == nil {
-				*s.found = append(*s.found, f)
-			}
-		}
-		if len(*s.found) == 2 {
-			// What it wrote stands: the mend is in the code it was wrong of.
-			return harness.Result{Terminal: harness.Candidate, Summary: "mended " + scope}, nil
-		}
-	}
-	if err := os.WriteFile(filepath.Join(t.Workspace, scope), []byte(files[scope]), 0o644); err != nil {
-		return harness.Result{}, err
-	}
-	if slices.Contains(t.Scope, LedgerFile) {
-		writeLedger(t)
-	}
-	return harness.Result{Terminal: harness.Candidate, Summary: "wrote " + scope}, nil
-}
-
-// Tests the code cannot pass, because they are wrong, are carried again
-// with what the code found, and the code is carried on what comes back.
-func TestWrongTestsAreCarriedAgain(t *testing.T) {
-	t.Parallel()
-	repo := estateFixture(t)
-	est := estate.NewLocal()
-	var goals, found []string
-	ex := secondTry{goals: &goals, calls: map[string]int{}, wrong: 1, found: &found}
-	cfg := Config{Model: stubModel{answer: spec}, Executor: ex, Estate: est, Gate: gate.New(est), Person: "a test"}
-	var run *Run
-	run = New(cfg, repo, "make it possible to shout the greeting", func() {
-		if v := run.View(); v.Question != "" {
-			go run.Accept()
-		}
-	})
-	if err := run.Start(context.Background()); err != nil {
-		for _, s := range run.View().Steps {
-			t.Logf("%d %s", s.Area, s.Text)
-		}
-		t.Fatalf("the task stopped: %v", err)
-	}
-	if ex.calls["shout_test.go"] != 2 || ex.calls["greet.go"] != 2 {
-		t.Errorf("carried %v", ex.calls)
-	}
-	// Carried again, the tests unit mends what it wrote: its tests and its
-	// ledger are there, and what it leaves as it was is its candidate still.
-	if !slices.Equal(found, []string{"shout_test.go", LedgerFile}) {
-		t.Errorf("carried again, the tests unit found %v of what it wrote", found)
-	}
-	again := ""
-	for _, g := range goals {
-		if strings.Contains(g, "Why you are asked again") {
-			again = g
-		}
-	}
-	if !strings.Contains(again, "strings.Shouty") || !strings.Contains(again, "do not write them again") {
-		t.Errorf("the tests were not handed what the code found, to mend:\n%s", strings.Join(goals, "\n---\n"))
-	}
-	if b, _ := os.ReadFile(filepath.Join(repo, "greet.go")); !strings.Contains(string(b), "Shout") {
-		t.Error("the code did not land")
-	}
-}
-
-// Tests still wrong when written again were written from a specification
-// that asks for what cannot be: the specification goes back to its author
-// with why, the person accepts it again, and the change is carried on.
-func TestTestsWrongTwiceSendTheSpecificationBack(t *testing.T) {
-	t.Parallel()
-	repo := estateFixture(t)
-	est := estate.NewLocal()
-	var goals, prompts []string
-	ex := secondTry{goals: &goals, calls: map[string]int{}, wrong: 2}
-	cfg := Config{Model: stubModel{spec, &prompts}, Executor: ex, Estate: est, Gate: gate.New(est), Person: "a test"}
-	var run *Run
-	run = New(cfg, repo, "make it possible to shout the greeting", func() {
-		if v := run.View(); v.Question != "" {
-			go run.Accept()
-		}
-	})
-	if err := run.Start(context.Background()); err != nil {
-		for _, s := range run.View().Steps {
-			t.Logf("%d %s", s.Area, s.Text)
-		}
-		t.Fatalf("the task stopped: %v", err)
-	}
-	if !slices.ContainsFunc(prompts, func(p string) bool {
-		return strings.Contains(p, "What could not be built from it") && strings.Contains(p, "strings.Shouty")
-	}) {
-		t.Error("the author was not handed why its specification could not be built")
-	}
-	if _, err := os.Stat(filepath.Join(run.View().Dir, "superseded", "1", "01-specification.json")); err != nil {
-		t.Error("the specification sent back was not kept")
-	}
-	if ex.calls["shout_test.go"] != 3 {
-		t.Errorf("the tests were written %d times, want 3: twice, then from the specification written again", ex.calls["shout_test.go"])
-	}
-}
-
 // A change whose ground moved, where the other change's edits are apart
 // from its own, lands merged with them: neither undoes the other, and the
 // record says the suite passed on the merged ground.
@@ -774,9 +631,8 @@ func TestAReopenedChangeIsCarriedAgain(t *testing.T) {
 		files["shout_test.go"] = "package greet\n\nimport \"testing\"\n\nfunc TestShout(t *testing.T) {\n\tif Shout(\"a\") != \"HELLO, A" + bang + "\" {\n\t\tt.Fatal()\n\t}\n}\n"
 		files["greet.go"] = "package greet\n\nimport \"strings\"\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Shout(n string) string { return strings.ToUpper(Greet(n)) + \"" + bang + "\" }\n"
 		prompts = nil
-		// Shout exists now: planned again, it is changed, not provided.
 		again := cfg
-		again.Planner = planned{stubModel{spec, &prompts}, strings.Replace(plan, `,"provides":[{"file":"greet.go","name":"Shout","kind":"function","signature":"func Shout(n string) string"}]`, "", 1)}
+		again.Planner = planned{stubModel{spec, &prompts}, plan}
 		run, err := Reopen(again, repo, dir, from, "shout with an exclamation mark", nil)
 		if err != nil {
 			t.Fatal(err)
@@ -823,7 +679,7 @@ type failing struct {
 }
 
 func (f failing) Run(ctx context.Context, t harness.Task, emit func(harness.Event)) (harness.Result, error) {
-	if *f.fail && !strings.HasSuffix(t.Scope[0], "_test.go") {
+	if *f.fail && writesCode(t) {
 		*f.fail = false
 		return harness.Result{Terminal: harness.FailedSubstrate, Summary: "the process ended"}, nil
 	}
@@ -1063,7 +919,7 @@ type saysCannot struct {
 }
 
 func (s saysCannot) Run(ctx context.Context, t harness.Task, emit func(harness.Event)) (harness.Result, error) {
-	if !*s.said && !strings.HasSuffix(t.Scope[0], "_test.go") {
+	if !*s.said && writesCode(t) {
 		*s.said = true
 		return harness.Result{Terminal: harness.FailedTask, Summary: "the helper Shoutify it relies on does not exist", Cannot: "the helper Shoutify it relies on does not exist"}, nil
 	}
@@ -1122,7 +978,7 @@ type saysOutside struct {
 }
 
 func (s saysOutside) Run(ctx context.Context, t harness.Task, emit func(harness.Event)) (harness.Result, error) {
-	if !*s.said && !strings.HasSuffix(t.Scope[0], "_test.go") {
+	if !*s.said && writesCode(t) {
 		*s.said = true
 		why := "the shout must be bound in main.go, outside my scope"
 		return harness.Result{Terminal: harness.FailedTask, Summary: why, Cannot: why, Blames: []string{"main.go", "greet.go"}}, nil
@@ -1446,7 +1302,7 @@ func TestWhatAUnitReadsIsHanded(t *testing.T) {
 	repo := estateFixture(t)
 	est := estate.NewLocal()
 	r := &Run{repo: repo, cfg: Config{Estate: est}}
-	p := r.pack(unit{kind: meta.CodeUnit, scope: []string{"shout.go"}, reads: []string{"greet.go"}}, est.Repo(repo), nil, 16000)
+	p := r.pack(unit{scope: []string{"shout.go"}, reads: []string{"greet.go"}}, est.Repo(repo), nil, 16000)
 	if !strings.Contains(p.String(), "Read: greet.go") || !strings.Contains(p.String(), "func Greet") {
 		t.Errorf("what the unit reads was not handed:\n%s", p.String())
 	}
@@ -1470,10 +1326,10 @@ func TestAUnitIsHandedWhatItIsCarriedOn(t *testing.T) {
 	upper := keep("upper.go", "package greet\n\nfunc Upper(s string) string { return s }\n")
 	other := keep("other.go", "package greet\n\nfunc Other() {}\n")
 	r := &Run{repo: repo, cfg: Config{Estate: est}, units: []unit{
-		{id: "WU-1", kind: meta.TestsUnit, scope: []string{"shout_test.go"}},
-		{id: "WU-2", kind: meta.CodeUnit, scope: []string{"upper.go"}},
-		{id: "WU-3", kind: meta.CodeUnit, scope: []string{"other.go"}},
-		{id: "WU-4", kind: meta.CodeUnit, scope: []string{"shout.go"}},
+		{id: "WU-1", scope: []string{"shout_test.go"}},
+		{id: "WU-2", scope: []string{"upper.go"}},
+		{id: "WU-3", scope: []string{"other.go"}},
+		{id: "WU-4", scope: []string{"shout.go"}},
 	}, ledger: []meta.TestRecord{{Test: "TestShout", File: "shout_test.go", Criterion: "CR-1", Unit: "WU-1"}}}
 	on := []onto{{0, tests}, {1, upper}}
 	ws, err := harness.Snapshot(repo, tests, upper)
@@ -1482,7 +1338,7 @@ func TestAUnitIsHandedWhatItIsCarriedOn(t *testing.T) {
 	}
 	defer os.RemoveAll(ws)
 	got := r.pack(r.units[3], est.Repo(repo).Over(ws), on, 16000).String()
-	for _, want := range []string{"Must pass after you — TestShout — written by WU-1: shout_test.go", "func TestShout", "upper.go   (WU-2)"} {
+	for _, want := range []string{"shout_test.go   (WU-1)", "upper.go   (WU-2)"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the pack lacks %q:\n%s", want, got)
 		}
@@ -1507,143 +1363,12 @@ func TestAPackKeepsToItsBudget(t *testing.T) {
 	}
 	est := estate.NewLocal()
 	r := &Run{repo: repo, cfg: Config{Estate: est}}
-	p := r.pack(unit{kind: meta.CodeUnit, scope: []string{"greet.go"}, reads: []string{"long.go"}}, est.Repo(repo), nil, 2000)
+	p := r.pack(unit{scope: []string{"greet.go"}, reads: []string{"long.go"}}, est.Repo(repo), nil, 2000)
 	if p.Tokens() > 2000 {
 		t.Errorf("handed %d tokens against a budget of 2000:\n%s", p.Tokens(), p.String())
 	}
 	if !strings.Contains(p.String(), "func Greet") {
 		t.Errorf("the file to change was not handed whole:\n%s", p.String())
-	}
-}
-
-// What a contract says is declared is read from the code: Go's own parser
-// sees fields and methods, the estate's reader what it reads; a comment
-// that names a name declares nothing.
-func TestWhatIsDeclaredIsReadFromTheCode(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	for f, src := range map[string]string{
-		"app.go":  "package ui\n\n// Notify and quiet are to come.\ntype Options struct{ Port int }\n\nfunc (u *UI) frame() {}\n",
-		"util.py": "def greet(name):\n    return name\n",
-	} {
-		if err := os.WriteFile(filepath.Join(dir, f), []byte(src), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	got := undeclared(dir, []meta.Provision{
-		{File: "app.go", Name: "Options", Kind: meta.TypeDecl, Signature: "type Options struct"},
-		{File: "app.go", Name: "Port", Kind: meta.Field, Signature: "Port int"},
-		{File: "app.go", Name: "frame", Kind: meta.Method, Signature: "func (u *UI) frame()"},
-		{File: "app.go", Name: "Notify", Kind: meta.Field, Signature: "Notify notify.Sender"},
-		{File: "app.go", Name: "quiet", Kind: meta.Method, Signature: "func (u *UI) quiet() bool"},
-		{File: "util.py", Name: "greet", Kind: meta.Function, Signature: "def greet(name)"},
-		{File: "util.py", Name: "farewell", Kind: meta.Function, Signature: "def farewell(name)"},
-		{File: "util.py", Name: "language", Kind: meta.Field, Signature: "self.language"},
-		{Kind: meta.Described, Signature: "nothing named"},
-	})
-	// Python's own parser sees fields too, where python3 is here.
-	want := []string{"Notify", "quiet", "farewell"}
-	if _, err := exec.LookPath("python3"); err == nil {
-		want = append(want, "language")
-	}
-	if !slices.Equal(got, want) {
-		t.Errorf("undeclared %v, want %v", got, want)
-	}
-}
-
-// The code units are carried in an order derived from what they use: a
-// unit after the one that provides its names, whatever order the planner
-// wrote; a circle of uses, and a name nothing provides, are sent back.
-func TestCodeUnitsAreOrderedByWhatTheyUse(t *testing.T) {
-	t.Parallel()
-	repo := estateFixture(t)
-	r := &Run{repo: repo, cfg: Config{Estate: estate.NewLocal()}}
-	fn := func(file, name string) meta.Provision {
-		return meta.Provision{File: file, Name: name, Kind: meta.Function, Signature: "func " + name + "()"}
-	}
-	helper := unit{title: "the helper", scope: []string{"project.go"}, provides: []meta.Provision{fn("project.go", "notifyStates")}, uses: []string{"notify", "Greet"}}
-	fields := unit{title: "the fields", scope: []string{"app.go"}, provides: []meta.Provision{{File: "app.go", Name: "notify", Kind: meta.Field, Of: "App", Signature: "notify notify.Sender"}}}
-	wire := unit{title: "the wiring", scope: []string{"main.go"}, uses: []string{"notifyStates"}}
-	got, why := orderByUse([]unit{wire, helper, fields})
-	if why != "" {
-		t.Fatal(why)
-	}
-	var order []string
-	for _, u := range got {
-		order = append(order, u.title)
-	}
-	if want := []string{"the fields", "the helper", "the wiring"}; !slices.Equal(order, want) {
-		t.Errorf("ordered %v, want %v", order, want)
-	}
-	fields.uses = []string{"notifyStates"}
-	if _, why := orderByUse([]unit{helper, fields}); !strings.Contains(why, "in a circle") {
-		t.Errorf("a circle of uses was ordered: %q", why)
-	}
-	helper.uses = append(helper.uses, "Nowhere")
-	fields.uses = nil
-	if got := r.orderOf([]unit{fields, helper}); !strings.Contains(got, "no unit provides and the estate does not define") {
-		t.Errorf("a name nothing provides passed: %q", got)
-	}
-}
-
-// tiring is an executor whose code unit spends its steps while the tests
-// written first are ones no code can pass, until those tests are written
-// again; then it carries the unit.
-type tiring struct {
-	goals *[]string
-	calls map[string]int
-}
-
-func (s tiring) Name() string    { return "tiring" }
-func (s tiring) Version() string { return "1" }
-func (s tiring) Run(_ context.Context, t harness.Task, _ func(harness.Event)) (harness.Result, error) {
-	*s.goals = append(*s.goals, t.Goal)
-	if t.Role == string(meta.ContractUnit) {
-		return harness.Result{Terminal: harness.Candidate, Summary: "every name is declared already"}, nil
-	}
-	scope := t.Scope[0]
-	s.calls[scope]++
-	body := "package greet\n\nimport \"strings\"\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Shout(n string) string { return strings.ToUpper(Greet(n)) }\n"
-	if scope == "shout_test.go" {
-		body = "package greet\n\nimport \"testing\"\n\nfunc TestShout(t *testing.T) {\n\tif Shout(\"a\") != \"HELLO, A\" || Shout(\"a\") == \"HELLO, A\" {\n\t\tt.Fatal(\"asks for two things at once\")\n\t}\n}\n"
-		if s.calls[scope] > 1 {
-			body = "package greet\n\nimport \"testing\"\n\nfunc TestShout(t *testing.T) {\n\tif Shout(\"a\") != \"HELLO, A\" {\n\t\tt.Fatal()\n\t}\n}\n"
-		}
-	}
-	if err := os.WriteFile(filepath.Join(t.Workspace, scope), []byte(body), 0o644); err != nil {
-		return harness.Result{}, err
-	}
-	if slices.Contains(t.Scope, LedgerFile) {
-		writeLedger(t)
-	}
-	if scope != "shout_test.go" && s.calls["shout_test.go"] == 1 {
-		return harness.Result{Terminal: harness.Exhausted, Summary: "stopped after 30 steps without finishing"}, nil
-	}
-	return harness.Result{Terminal: harness.Candidate, Summary: "wrote " + scope}, nil
-}
-
-// A code unit that spends its steps on tests no code can pass sends the
-// tests back to be written again, with where they fail, and is carried
-// again after them.
-func TestTestsNoCodeCanPassAreWrittenAgain(t *testing.T) {
-	t.Parallel()
-	repo := estateFixture(t)
-	est := estate.NewLocal()
-	var goals []string
-	cfg := Config{Model: stubModel{answer: spec}, Executor: tiring{goals: &goals, calls: map[string]int{}}, Estate: est, Gate: gate.New(est), Person: "a test"}
-	var run *Run
-	run = New(cfg, repo, "make it possible to shout the greeting", func() {
-		if run.View().Question != "" {
-			go run.Accept()
-		}
-	})
-	if err := run.Start(context.Background()); err != nil {
-		t.Fatalf("the run ended: %v", err)
-	}
-	if !slices.ContainsFunc(goals, func(g string) bool {
-		return strings.Contains(g, "Why you are asked again") && strings.Contains(g, "shout_test.go:")
-	}) {
-		t.Error("the tests were not written again with where they failed")
 	}
 }
 
@@ -1669,8 +1394,8 @@ func TestEveryAgentIsHandedTheSpecificationsDecisions(t *testing.T) {
 	if err := run.Start(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if len(goals) < 2 {
-		t.Fatalf("%d units were carried", len(goals))
+	if len(goals) == 0 {
+		t.Fatal("no unit was carried")
 	}
 	for i, g := range goals {
 		if !strings.Contains(g, "What the specification decides") || !strings.Contains(g, "func Shout(n string) string") || !strings.Contains(g, "A shouted greeting is the greeting in capitals") {
@@ -1678,7 +1403,7 @@ func TestEveryAgentIsHandedTheSpecificationsDecisions(t *testing.T) {
 		}
 	}
 	if !slices.ContainsFunc(goals, func(g string) bool {
-		return strings.Contains(g, "Write only the tests") && strings.Contains(g, "shout_test.go calls Shout")
+		return strings.Contains(g, "Write the tests first") && strings.Contains(g, "shout_test.go calls Shout")
 	}) {
 		t.Error("the tests were not handed the test strategy")
 	}
@@ -1698,116 +1423,6 @@ func (s planned) Ask(ctx context.Context, system, prompt string) (string, llm.Us
 		return s.plan, llm.Usage{Model: "stub"}, nil
 	}
 	return s.stubModel.Ask(ctx, system, prompt)
-}
-
-// Two code units that give each other names are preceded by a contract
-// that declares them: it is carried first, the tests are handed it, and
-// the code units come after.
-func TestTwoCodeUnitsBuildOnAContract(t *testing.T) {
-	t.Parallel()
-	repo := estateFixture(t)
-	est := estate.NewLocal()
-	twoFiles := strings.Replace(spec, `"scope":["greet.go"]`, `"scope":["greet.go","shout.go"]`, 1)
-	twoUnits := `{"approach":{"summary":"Shout, then Loud.","steps":["test","shout","loud"],"risks":["none"]},
-"units":[
- {"title":"the tests","kind":"tests","scope":["shout_test.go"],"criteria":["CR-001-01"],"objective":"Judge from outside.","tasks":["Test Loud."],"done_when":["it fails first"]},
- {"title":"Shout","kind":"code","scope":["shout.go"],"criteria":["CR-001-01"],"objective":"Shout.","tasks":["Add Shout."],"provides":[{"file":"shout.go","name":"Shout","kind":"function","signature":"func Shout(n string) string"}],"done_when":["builds"]},
- {"title":"Loud","kind":"code","scope":["greet.go"],"criteria":["CR-001-01","CR-001-02"],"objective":"Loud greets.","relies_on":["Shout, from the unit before"],"tasks":["Add Loud using Shout."],"provides":[{"file":"greet.go","name":"Loud","kind":"function","signature":"func Loud(n string) string"}],"uses":["Shout"],"done_when":["the suite passes"]}]}`
-	files := map[string]string{
-		"shout_test.go":     "package greet\n\nimport \"testing\"\n\nfunc TestShout(t *testing.T) {\n\tif Loud(\"a\") != \"HELLO, A\" {\n\t\tt.Fatal()\n\t}\n}\n",
-		"shout.go":          "package greet\n\nimport \"strings\"\n\nfunc Shout(n string) string { return strings.ToUpper(n) }\n",
-		"greet.go":          "package greet\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Loud(n string) string { return Shout(Greet(n)) }\n",
-		"declared shout.go": "package greet\n\nfunc Shout(n string) string { return \"\" }\n",
-		"declared greet.go": "package greet\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Loud(n string) string { return \"\" }\n",
-	}
-	var goals, packs []string
-	cfg := Config{Model: planned{stubModel{answer: twoFiles}, twoUnits}, Executor: stubExecutor{files: files, goals: &goals, packs: &packs}, Estate: est, Gate: gate.New(est), Person: "a test"}
-	var run *Run
-	run = New(cfg, repo, "make it possible to shout the greeting", func() {
-		if run.View().Question != "" {
-			go run.Accept()
-		}
-	})
-	if err := run.Start(context.Background()); err != nil {
-		c, _ := artifact.Load(run.View().Dir)
-		t.Fatalf("%v: %v", err, cfg.Gate.Check(context.Background(), c).Problems())
-	}
-	if len(goals) != 3 || !strings.Contains(goals[0], "Write only the tests") || !strings.Contains(packs[0], "func Loud(n string) string") {
-		t.Fatalf("the tests were not written first, on the contract declared: %d agents, the first asked\n%.400s", len(goals), goals[0])
-	}
-	c, _ := artifact.Load(run.View().Dir)
-	if rep := cfg.Gate.Check(context.Background(), c); !rep.Passed() {
-		t.Errorf("it does not pass the gate: %v", rep.Problems())
-	}
-}
-
-// Code units that share no file are put in chains of their own; units that
-// change a file in common share one, in the plan's order.
-func TestChainsOfCodeUnits(t *testing.T) {
-	t.Parallel()
-	r := &Run{units: []unit{
-		{id: "c", kind: meta.ContractUnit},
-		{id: "t", kind: meta.TestsUnit},
-		{id: "a", scope: []string{"notify.go"}},
-		{id: "b", scope: []string{"settings.go"}},
-		{id: "c1", scope: []string{"app.go"}},
-		{id: "c2", scope: []string{"project.go", "app.go"}},
-		{id: "last", scope: []string{"view.go"}},
-	}}
-	got := r.chains(2, 6)
-	want := [][]int{{2}, {3}, {4, 5}}
-	if fmt.Sprint(got) != fmt.Sprint(want) {
-		t.Errorf("chains %v, want %v", got, want)
-	}
-	r.units[0].kind = meta.CodeUnit
-	r.units[3].uses = []string{"Send"}
-	r.units[2].provides = []meta.Provision{{File: "notify.go", Name: "Send", Kind: meta.Function, Signature: "func Send()"}}
-	if got := r.chains(2, 6); fmt.Sprint(got) != fmt.Sprint([][]int{{2, 3}, {4, 5}}) {
-		t.Errorf("without a contract, a unit using another's name was not chained to it: %v", got)
-	}
-}
-
-// Code units in chains of their own are carried at once, and the change
-// lands as if they had been carried one by one.
-func TestChainsAreCarriedAtOnce(t *testing.T) {
-	t.Parallel()
-	repo := estateFixture(t)
-	est := estate.NewLocal()
-	threeFiles := strings.Replace(spec, `"scope":["greet.go"]`, `"scope":["greet.go","shout.go","whisper.go"]`, 1)
-	plan := `{"approach":{"summary":"Shout and whisper, then loud.","steps":["test","shout","whisper","loud"],"risks":["none"]},
-"units":[
- {"title":"the tests","kind":"tests","scope":["shout_test.go"],"criteria":["CR-001-01"],"objective":"Judge from outside.","tasks":["Test Loud."],"done_when":["it fails first"]},
- {"title":"Shout","kind":"code","scope":["shout.go"],"criteria":["CR-001-01"],"objective":"Shout.","tasks":["Add Shout."],"provides":[{"file":"shout.go","name":"Shout","kind":"function","signature":"func Shout(n string) string"}],"done_when":["builds"]},
- {"title":"Whisper","kind":"code","scope":["whisper.go"],"criteria":["CR-001-01"],"objective":"Whisper.","tasks":["Add Whisper."],"provides":[{"file":"whisper.go","name":"Whisper","kind":"function","signature":"func Whisper(n string) string"}],"done_when":["builds"]},
- {"title":"Loud","kind":"code","scope":["greet.go"],"criteria":["CR-001-01","CR-001-02"],"objective":"Loud greets.","tasks":["Add Loud using Shout."],"provides":[{"file":"greet.go","name":"Loud","kind":"function","signature":"func Loud(n string) string"}],"uses":["Shout"],"done_when":["the suite passes"]}]}`
-	files := map[string]string{
-		"shout_test.go":       "package greet\n\nimport \"testing\"\n\nfunc TestShout(t *testing.T) {\n\tif Loud(\"a\") != \"HELLO, A\" || Whisper(\"A\") != \"a\" {\n\t\tt.Fatal()\n\t}\n}\n",
-		"shout.go":            "package greet\n\nimport \"strings\"\n\nfunc Shout(n string) string { return strings.ToUpper(n) }\n",
-		"whisper.go":          "package greet\n\nimport \"strings\"\n\nfunc Whisper(n string) string { return strings.ToLower(n) }\n",
-		"greet.go":            "package greet\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Loud(n string) string { return Shout(Greet(n)) }\n",
-		"declared shout.go":   "package greet\n\nfunc Shout(n string) string { return \"\" }\n",
-		"declared whisper.go": "package greet\n\nfunc Whisper(n string) string { return \"\" }\n",
-		"declared greet.go":   "package greet\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Loud(n string) string { return \"\" }\n",
-	}
-	var goals []string
-	cfg := Config{Model: planned{stubModel{answer: threeFiles}, plan}, Executor: stubExecutor{files: files, goals: &goals}, Estate: est, Gate: gate.New(est), Person: "a test"}
-	var run *Run
-	run = New(cfg, repo, "make it possible to shout and whisper", func() {
-		if run.View().Question != "" {
-			go run.Accept()
-		}
-	})
-	if err := run.Start(context.Background()); err != nil {
-		c, _ := artifact.Load(run.View().Dir)
-		t.Fatalf("%v: %v", err, cfg.Gate.Check(context.Background(), c).Problems())
-	}
-	if len(goals) != 4 {
-		t.Errorf("%d units were handed to agents, want the tests and three code units — the contract is declared by the framework", len(goals))
-	}
-	b, _ := os.ReadFile(filepath.Join(repo, "whisper.go"))
-	if !strings.Contains(string(b), "ToLower") {
-		t.Errorf("what a chain carried did not land:\n%s", b)
-	}
 }
 
 // A specification's scope and tests are paths of files; an entry that
@@ -1876,7 +1491,7 @@ func TestARunnerTheEstateKeepsAndItsLanguage(t *testing.T) {
 		}
 	}
 	p, ok := detect(repo)
-	if !ok || p.name != "test.sh" || p.vet == nil || p.format == nil || len(p.build) == 0 {
+	if !ok || p.name != "test.sh" || p.format == nil || len(p.build) == 0 {
 		t.Fatalf("a Go estate with its own runner lost its language: %+v", p)
 	}
 	if got := p.only([]string{"TestA", "greet (names)"}); !slices.Equal(got, []string{"test.sh", "TestA", `greet \(names\)`}) {
@@ -1906,71 +1521,6 @@ func TestTheEstateAnswersAnAgentByName(t *testing.T) {
 	callers, err := g.Callers("Greet")
 	if err != nil || !strings.Contains(callers, "_test.go:") {
 		t.Errorf("Greet is called from %q (%v)", callers, err)
-	}
-}
-
-// overreach declares the contract with its behaviour the first time.
-type overreach struct {
-	stubExecutor
-	contracts *int
-}
-
-func (o overreach) Run(ctx context.Context, t harness.Task, emit func(harness.Event)) (harness.Result, error) {
-	if t.Role == string(meta.ContractUnit) {
-		if *o.contracts++; *o.contracts == 1 {
-			full := o.stubExecutor
-			full.files = map[string]string{}
-			for k, v := range o.files {
-				if !strings.HasPrefix(k, "declared ") {
-					full.files[k] = v
-				}
-			}
-			t.Role = string(meta.CodeUnit) // it writes as if it were the code
-			return full.Run(ctx, t, emit)
-		}
-	}
-	return o.stubExecutor.Run(ctx, t, emit)
-}
-
-// The contract is declared by the framework from the plan's provisions, so
-// it cannot do what it was only to declare: no agent is handed it — not
-// even one that would overreach — and the change lands on it.
-func TestTheContractIsDeclaredByTheFramework(t *testing.T) {
-	t.Parallel()
-	repo := estateFixture(t)
-	est := estate.NewLocal()
-	twoFiles := strings.Replace(spec, `"scope":["greet.go"]`, `"scope":["greet.go","shout.go"]`, 1)
-	twoUnits := `{"approach":{"summary":"Shout, then Loud.","steps":["test","shout","loud"],"risks":["none"]},
-"units":[
- {"title":"the tests","kind":"tests","scope":["shout_test.go"],"criteria":["CR-001-01"],"objective":"Judge from outside.","tasks":["Test Loud."],"done_when":["it fails first"]},
- {"title":"Shout","kind":"code","scope":["shout.go"],"criteria":["CR-001-01"],"objective":"Shout.","tasks":["Add Shout."],"provides":[{"file":"shout.go","name":"Shout","kind":"function","signature":"func Shout(n string) string"}],"done_when":["builds"]},
- {"title":"Loud","kind":"code","scope":["greet.go"],"criteria":["CR-001-01","CR-001-02"],"objective":"Loud greets.","tasks":["Add Loud using Shout."],"provides":[{"file":"greet.go","name":"Loud","kind":"function","signature":"func Loud(n string) string"}],"uses":["Shout"],"done_when":["the suite passes"]}]}`
-	files := map[string]string{
-		"shout_test.go":     "package greet\n\nimport \"testing\"\n\nfunc TestShout(t *testing.T) {\n\tif Loud(\"a\") != \"HELLO, A\" {\n\t\tt.Fatal()\n\t}\n}\n",
-		"shout.go":          "package greet\n\nimport \"strings\"\n\nfunc Shout(n string) string { return strings.ToUpper(n) }\n",
-		"greet.go":          "package greet\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Loud(n string) string { return Shout(Greet(n)) }\n",
-		"declared shout.go": "package greet\n\nfunc Shout(n string) string { return \"\" }\n",
-		"declared greet.go": "package greet\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Loud(n string) string { return \"\" }\n",
-	}
-	var goals []string
-	contracts := 0
-	cfg := Config{Model: planned{stubModel{answer: twoFiles}, twoUnits}, Executor: overreach{stubExecutor{files: files, goals: &goals}, &contracts}, Estate: est, Gate: gate.New(est), Person: "a test"}
-	var run *Run
-	run = New(cfg, repo, "make it possible to shout the greeting", func() {
-		if run.View().Question != "" {
-			go run.Accept()
-		}
-	})
-	if err := run.Start(context.Background()); err != nil {
-		t.Fatalf("the run ended: %v", err)
-	}
-	if contracts != 0 {
-		t.Errorf("an agent was handed the contract %d times", contracts)
-	}
-	c, _ := artifact.Load(run.View().Dir)
-	declared, err := os.ReadFile(filepath.Join(run.View().Dir, "candidates", c.Meta.Execution.Candidates[0].ID, "files", "shout.go"))
-	if err != nil || !strings.Contains(string(declared), `panic("not yet: Shout")`) {
-		t.Errorf("the contract was not declared without behaviour (%v):\n%s", err, declared)
 	}
 }
 
@@ -2005,27 +1555,21 @@ func TestEachLanguageIsOneEntry(t *testing.T) {
 	}
 }
 
-// Every unit waits for what it builds on: the tests for the contract, the
-// code for the contract and the tests and the unit before it in its chain,
-// the last unit for all.
+// Every unit waits for what it builds on — an earlier unit that writes a
+// file it writes or reads — and the last unit for all.
 func TestEachUnitWaitsForWhatItBuildsOn(t *testing.T) {
 	t.Parallel()
 	r := &Run{units: []unit{
-		{kind: meta.ContractUnit},
-		{kind: meta.TestsUnit},
-		{kind: meta.CodeUnit, scope: []string{"a.go"}},
-		{kind: meta.CodeUnit, scope: []string{"b.go"}},
-		{kind: meta.CodeUnit, scope: []string{"b.go", "c.go"}},
-		{kind: meta.CodeUnit, scope: []string{"d.go"}},
+		{scope: []string{"a.go"}},
+		{scope: []string{"b.go"}},
+		{scope: []string{"b.go", "c.go"}},
+		{scope: []string{"d.go"}, reads: []string{"a.go"}},
+		{scope: []string{"e.go"}},
 	}}
 	got := r.dependencies()
-	want := [][]int{nil, {0}, {0, 1}, {0, 1}, {0, 1, 3}, {0, 1, 2, 3, 4}}
+	want := [][]int{nil, nil, {1}, {0}, {0, 1, 2, 3}}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("dependencies %v, want %v", got, want)
-	}
-	r.units = []unit{{kind: meta.TestsUnit}, {kind: meta.CodeUnit, scope: []string{"a.go"}}, {kind: meta.CodeUnit, scope: []string{"b.go"}}}
-	if got := r.dependencies(); fmt.Sprint(got) != fmt.Sprint([][]int{nil, {0}, {0, 1}}) {
-		t.Errorf("one code unit before the last: %v", got)
 	}
 }
 
@@ -2063,7 +1607,7 @@ func TestAFolderOfTwoPackagesBlamesItsFiles(t *testing.T) {
 	}
 }
 
-// A code unit that finds its work done by the unit before it changes
+// A unit that finds its work done by the unit before it changes
 // nothing, and the change lands all the same.
 func TestAUnitWithNothingLeftToDo(t *testing.T) {
 	t.Parallel()
@@ -2071,13 +1615,11 @@ func TestAUnitWithNothingLeftToDo(t *testing.T) {
 	est := estate.NewLocal()
 	twoUnits := `{"approach":{"summary":"Shout, then check.","steps":["test","shout","check"],"risks":["none"]},
 "units":[
- {"title":"the tests","kind":"tests","scope":["shout_test.go"],"criteria":["CR-001-01"],"objective":"Judge from outside.","tasks":["Test Shout."],"done_when":["it fails first"]},
- {"title":"Shout","kind":"code","scope":["greet.go"],"criteria":["CR-001-01"],"objective":"Shout.","tasks":["Add Shout."],"provides":[{"file":"greet.go","name":"Shout","kind":"function","signature":"func Shout(n string) string"}],"done_when":["builds"]},
- {"title":"the suite","kind":"code","scope":["greet.go"],"criteria":["CR-001-01","CR-001-02"],"objective":"Pass the suite.","tasks":["Mend what fails."],"done_when":["the suite passes"]}]}`
+ {"title":"Shout","scope":["shout_test.go","greet.go"],"criteria":["CR-001-01"],"objective":"Shout.","tasks":["Test Shout.","Add Shout."],"done_when":["builds"]},
+ {"title":"the suite","scope":["greet.go"],"criteria":["CR-001-01","CR-001-02"],"objective":"Pass the suite.","tasks":["Mend what fails."],"done_when":["the suite passes"]}]}`
 	files := map[string]string{
-		"shout_test.go":     "package greet\n\nimport \"testing\"\n\nfunc TestShout(t *testing.T) {\n\tif Shout(\"a\") != \"HELLO, A\" {\n\t\tt.Fatal()\n\t}\n}\n",
-		"greet.go":          "package greet\n\nimport \"strings\"\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Shout(n string) string { return strings.ToUpper(Greet(n)) }\n",
-		"declared greet.go": "package greet\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Shout(n string) string { return \"\" }\n",
+		"shout_test.go": "package greet\n\nimport \"testing\"\n\nfunc TestShout(t *testing.T) {\n\tif Shout(\"a\") != \"HELLO, A\" {\n\t\tt.Fatal()\n\t}\n}\n",
+		"greet.go":      "package greet\n\nimport \"strings\"\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Shout(n string) string { return strings.ToUpper(Greet(n)) }\n",
 	}
 	cfg := Config{Model: planned{stubModel{answer: spec}, twoUnits}, Executor: stubExecutor{files: files}, Estate: est, Gate: gate.New(est), Person: "a test"}
 	var run *Run
@@ -2103,58 +1645,6 @@ func TestANodeFaultIsTheFileInItsFrame(t *testing.T) {
 	}
 }
 
-// A plan whose unit provides a name its file declares already is sent
-// back: a contract that declared it again would break its users.
-func TestANameProvidedIsANewName(t *testing.T) {
-	t.Parallel()
-	repo := estateFixture(t)
-	r := &Run{repo: repo}
-	if why := r.providedAlready(unit{provides: []meta.Provision{{File: "greet.go", Name: "Greet", Kind: meta.Function, Signature: "func Greet(n string) string"}}}); !strings.Contains(why, "declares already") {
-		t.Errorf("a name declared already passed: %q", why)
-	}
-	if why := r.providedAlready(unit{provides: []meta.Provision{{File: "greet.go", Name: "Shout", Kind: meta.Function, Signature: "func Shout(n string) string"}, {File: "new.go", Name: "New", Kind: meta.Function, Signature: "func New()"}}}); why != "" {
-		t.Errorf("new names were sent back: %q", why)
-	}
-	// In Go a name is its package's: a method may not take the name of a
-	// field of its type declared in another file, nor a function a name
-	// another file holds; a method of another type may.
-	if err := os.WriteFile(filepath.Join(repo, "ui.go"), []byte("package greet\n\ntype UI struct{ runOf func() int }\n\nfunc (u *UI) Draw() {}\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	for _, p := range []meta.Provision{
-		{File: "new.go", Name: "runOf", Kind: meta.Method, Of: "*UI", Signature: "func (u *UI) runOf() int"},
-		{File: "new.go", Name: "Draw", Kind: meta.Method, Of: "greet.UI", Signature: "func (u *UI) Draw()"},
-		{File: "new.go", Name: "UI", Kind: meta.TypeDecl, Signature: "type UI int"},
-	} {
-		if why := r.providedAlready(unit{provides: []meta.Provision{p}}); !strings.Contains(why, "ui.go declares already in the same package") {
-			t.Errorf("%s, held by its package, passed: %q", p.Name, why)
-		}
-	}
-	if why := r.providedAlready(unit{provides: []meta.Provision{{File: "new.go", Name: "Draw", Kind: meta.Method, Of: "Other", Signature: "func (o Other) Draw()"}}}); why != "" {
-		t.Errorf("a method of another type was sent back: %q", why)
-	}
-}
-
-// What a Go file declares is its package's: a parameter, a result, a
-// function's own variable declare nothing.
-func TestAGoFileDeclaresWhatItsPackageDoes(t *testing.T) {
-	t.Parallel()
-	names, err := goDeclares([]byte("package ui\n\nvar quiet bool\n\ntype UI struct{ notify func() }\n\ntype Sender interface{ Send(m string) }\n\nfunc newUI(s *settings) (u *UI) {\n\tvar local int\n\t_ = local\n\treturn nil\n}\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{"quiet", "UI", "notify", "Sender", "Send", "newUI"} {
-		if !names[want] {
-			t.Errorf("%s is not read as declared", want)
-		}
-	}
-	for _, not := range []string{"s", "u", "m", "local"} {
-		if names[not] {
-			t.Errorf("%s is read as declared", not)
-		}
-	}
-}
-
 // A unit whose files do not fit what one agent is handed goes back to its
 // planner, to be divided; a unit of one file too long for it cannot be
 // divided, and its agent reads that file by parts.
@@ -2168,16 +1658,16 @@ func TestAUnitTooLargeForOneAgentIsSentBack(t *testing.T) {
 		}
 	}
 	r := &Run{repo: repo, dir: t.TempDir(), cfg: Config{Estate: estate.NewLocal(), Bounds: tuning.Set{Flow: tuning.Flow{PackTokens: 3000}}}}
-	if why := r.oversized(unit{kind: meta.CodeUnit, scope: []string{"a.go", "b.go"}}); !strings.Contains(why, "divide it") {
+	if why := r.oversized(unit{scope: []string{"a.go", "b.go"}}); !strings.Contains(why, "divide it") {
 		t.Errorf("a unit changing two files over the budget was let be: %q", why)
 	}
-	if why := r.oversized(unit{kind: meta.CodeUnit, scope: []string{"greet.go"}, reads: []string{"a.go", "b.go"}}); why != "" {
+	if why := r.oversized(unit{scope: []string{"greet.go"}, reads: []string{"a.go", "b.go"}}); why != "" {
 		t.Errorf("a unit was sent back for what it only reads, which is outlined where it does not fit: %q", why)
 	}
-	if why := r.oversized(unit{kind: meta.CodeUnit, scope: []string{"a.go"}}); why != "" {
+	if why := r.oversized(unit{scope: []string{"a.go"}}); why != "" {
 		t.Errorf("a unit of one file was sent back, though no plan can divide it: %q", why)
 	}
-	if why := r.oversized(unit{kind: meta.CodeUnit, scope: []string{"greet.go"}, reads: []string{"greet_test.go"}}); why != "" {
+	if why := r.oversized(unit{scope: []string{"greet.go"}, reads: []string{"greet_test.go"}}); why != "" {
 		t.Errorf("a small unit was sent back: %q", why)
 	}
 }
@@ -2203,7 +1693,7 @@ func TestTheAuthorIsToldWhatTheProjectIsFor(t *testing.T) {
 	}
 }
 
-// A plan that leaves a criterion to no code unit has it served by the unit
+// A plan that leaves a criterion to no unit has it served by the unit
 // that completes the change: which unit makes it true is the method's to
 // say, not a model's (backlog 116), and the planner is not asked again.
 func TestAPlanLeavingACriterionHasItServed(t *testing.T) {
@@ -2224,68 +1714,39 @@ func TestAPlanLeavingACriterionHasItServed(t *testing.T) {
 		t.Fatalf("no plan was made: %v", err)
 	}
 	last := p.Units[len(p.Units)-1]
-	if last.Kind != meta.CodeUnit || !slices.Contains(last.Criteria, "CR-001-02") {
-		t.Errorf("the criterion left to no unit is not served by the last code unit: %+v", last)
+	if !slices.Contains(last.Criteria, "CR-001-02") {
+		t.Errorf("the criterion left to no unit is not served by the last unit: %+v", last)
 	}
 }
 
-// A plan with tests and no code is sent back, saying so; it does not bring
-// the run down.
-func TestAPlanWithNoCodeIsSentBack(t *testing.T) {
-	t.Parallel()
-	repo := estateFixture(t)
-	est := estate.NewLocal()
-	testsOnly := `{"approach":{"summary":"Test.","steps":["test"],"risks":["none"]},"units":[
- {"title":"the shout test","kind":"tests","scope":["shout_test.go"],"criteria":["CR-001-01"],"objective":"Judge shouting.","tasks":["Test Shout."],"done_when":["it fails"]}]}`
-	cfg := Config{Model: planned{stubModel{answer: spec}, testsOnly}, Executor: stubExecutor{}, Estate: est, Gate: gate.New(est), Person: "a test"}
-	var run *Run
-	run = New(cfg, repo, "make it possible to shout the greeting", func() {
-		if run.View().Question != "" {
-			go run.Accept()
-		}
-	})
-	if err := run.Start(context.Background()); err == nil || !strings.Contains(err.Error(), "has no code unit") {
-		t.Fatalf("a plan with no code was not sent back for it: %v", err)
-	}
-}
-
-// Tests may read a file that exists — the code they judge — though a code
-// unit writes it after them; a file that does not exist yet they may read
-// only where the contract declares in it, for nothing else is there before
-// them.
-func TestWhatTestsMayRead(t *testing.T) {
+// What a unit reads exists, or a unit before it writes it: a file only a
+// later unit will write is not there to read, and the plan goes back to its
+// planner to mend.
+func TestWhatAUnitMayRead(t *testing.T) {
 	t.Parallel()
 	repo := estateFixture(t)
 	r := &Run{repo: repo, dir: t.TempDir(), cfg: Config{Estate: estate.NewLocal()}, changed: func() {}}
-	plan := func(reads string, provides string) planDraft {
+	plan := func(reads string, first bool) planDraft {
 		var p planDraft
-		js := `{"units":[
- {"title":"tests","kind":"tests","scope":["shout_test.go"],"criteria":["CR-001-01"],"objective":"o","tasks":["t"],"reads":["` + reads + `"]},
- {"title":"code","kind":"code","scope":["greet.go","loud.go"],"criteria":["CR-001-01"],"objective":"o","tasks":["t"],"provides":[` + provides + `]}]}`
+		reader := `{"title":"reader","scope":["shout_test.go"],"criteria":["CR-001-01"],"objective":"o","tasks":["t"],"reads":["` + reads + `"]}`
+		writer := `{"title":"writer","scope":["greet.go","loud.go"],"criteria":["CR-001-01"],"objective":"o","tasks":["t"]}`
+		js := `{"units":[` + reader + `,` + writer + `]}`
+		if !first {
+			js = `{"units":[` + writer + `,` + reader + `]}`
+		}
 		if err := json.Unmarshal([]byte(js), &p); err != nil {
 			t.Fatal(err)
 		}
 		return p
 	}
-	reads := func(units []unit) []string {
-		for _, u := range units {
-			if u.isTests() {
-				return u.reads
-			}
-		}
-		return nil
+	if _, why := r.unitsOf(plan("greet.go", true)); why != "" {
+		t.Errorf("a unit reading a file that exists was not let read it: %s", why)
 	}
-	if units, why := r.unitsOf(plan("greet.go", "")); why != "" || !slices.Equal(reads(units), []string{"greet.go"}) {
-		t.Errorf("tests reading the code they judge were not let read it: %s", why)
+	if _, why := r.unitsOf(plan("loud.go", true)); !strings.Contains(why, "neither exists nor is written before it") {
+		t.Errorf("a unit reading what only a later unit writes was let be: %q", why)
 	}
-	// What only the code will write is no read for tests written before it:
-	// the plan goes back to its planner, who reads the code, to mend it.
-	if _, why := r.unitsOf(plan("loud.go", "")); !strings.Contains(why, "neither exists nor is written before it") {
-		t.Errorf("tests reading what only the code will write were let be: %q", why)
-	}
-	loud := `{"file":"loud.go","name":"Loud","kind":"function","signature":"func Loud(n string) string"}`
-	if units, why := r.unitsOf(plan("loud.go", loud)); why != "" || !slices.Equal(reads(units), []string{"loud.go"}) {
-		t.Errorf("tests reading what the contract declares were not let read it: %s", why)
+	if _, why := r.unitsOf(plan("loud.go", false)); why != "" {
+		t.Errorf("a unit reading what an earlier unit writes was not let read it: %s", why)
 	}
 }
 
@@ -2294,8 +1755,8 @@ func TestWhatTestsMayRead(t *testing.T) {
 func TestASentBackIsNotAFailure(t *testing.T) {
 	t.Parallel()
 	s := &scheduler{r: &Run{}}
-	sb := &sentBack{area: 2, unit: "WU-1", why: "the contract cannot be declared"}
-	if out, _ := s.outcomeOf(0, finished{err: fmt.Errorf("wrapped: %w", sb)}); out != outSentBack {
+	sb := &sentBack{area: 2, unit: "WU-1", why: "what it relies on is nowhere"}
+	if out := s.outcomeOf(finished{err: fmt.Errorf("wrapped: %w", sb)}); out != outSentBack {
 		t.Errorf("a carrying sent back was read as outcome %d", out)
 	}
 }
@@ -2322,71 +1783,6 @@ func TestNewBehaviourIsJudgedByNewTests(t *testing.T) {
 	}
 }
 
-// A tests unit is handed the code it exercises by its declarations, not
-// whole: what it costs to hand is what it changes and reads, and a long
-// file of the scope does not keep it from fitting one agent.
-func TestTestsAreHandedTheCodeByItsDeclarations(t *testing.T) {
-	t.Parallel()
-	repo := estateFixture(t)
-	long := "package greet\n\n" + strings.Repeat("// a line of the long file, to give it weight\n", 2000) + "func Long() int { return 1 }\n"
-	if err := os.WriteFile(filepath.Join(repo, "long.go"), []byte(long), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	est := estate.NewLocal()
-	r := &Run{repo: repo, dir: t.TempDir(), cfg: Config{Estate: est}, spec: draft{Scope: []string{"greet.go", "long.go"}}}
-	u := unit{kind: meta.TestsUnit, scope: []string{"long_test.go"}}
-	if why := r.oversized(u); why != "" {
-		t.Errorf("a tests unit was weighed with the code it exercises: %s", why)
-	}
-	p := r.pack(u, est.Repo(repo), nil, 16000).String()
-	if strings.Contains(p, "a line of the long file") || !strings.Contains(p, "func Long() int") || !strings.Contains(p, "func Greet(n string) string") {
-		t.Errorf("the tests were not handed the code by its declarations:\n%s", p)
-	}
-}
-
-// A name the planner qualified by the package it is declared in is that
-// package's own: a type a field is given to, a name a unit uses, a name a
-// unit provides. A field given to a type of another package is sent back.
-func TestNamesQualifiedByTheirPackageAreTheirPackagesOwn(t *testing.T) {
-	t.Parallel()
-	repo := estateFixture(t)
-	r := &Run{repo: repo, dir: t.TempDir(), cfg: Config{Estate: estate.NewLocal()}, changed: func() {}}
-	plan := func(of string) planDraft {
-		var p planDraft
-		js := `{"units":[
- {"title":"tests","kind":"tests","scope":["shout_test.go"],"criteria":["CR-001-01"],"objective":"o","tasks":["t"],"uses":["greet.Shout"]},
- {"title":"types","kind":"code","scope":["types.go"],"criteria":["CR-001-01"],"objective":"o","tasks":["t"],
-  "provides":[{"file":"types.go","name":"greet.Options","kind":"type","signature":"type Options struct{}"},
-              {"file":"types.go","name":"Loud","kind":"field","of":"` + of + `","signature":"Loud bool"}]},
- {"title":"shout","kind":"code","scope":["greet.go"],"criteria":["CR-001-01"],"objective":"o","tasks":["t"],
-  "uses":["greet.Options","greet.Greet"],
-  "provides":[{"file":"greet.go","name":"Shout","kind":"function","signature":"func Shout(n string) string"}]}]}`
-		if err := json.Unmarshal([]byte(js), &p); err != nil {
-			t.Fatal(err)
-		}
-		return p
-	}
-	units, why := r.unitsOf(plan("greet.Options"))
-	if why != "" {
-		t.Fatalf("names qualified by their own package were refused: %s", why)
-	}
-	for _, u := range units {
-		for _, n := range u.uses {
-			if strings.Contains(n, ".") {
-				t.Errorf("%s still uses %s", u.title, n)
-			}
-		}
-		for _, p := range u.provides {
-			if strings.Contains(p.Name, ".") || strings.Contains(p.Of, ".") {
-				t.Errorf("%s still provides %s of %s", u.title, p.Name, p.Of)
-			}
-		}
-	}
-	if _, why := r.unitsOf(plan("http.Request")); !strings.Contains(why, "a type of another package") {
-		t.Errorf("a field given to another package's type was let be: %q", why)
-	}
-}
-
 // widePlanner plans, the first time it is asked, a code unit that writes a
 // file outside the specification's scope — what it found the change must
 // touch — and the plan as written after that.
@@ -2399,7 +1795,7 @@ func (w widePlanner) Ask(ctx context.Context, system, prompt string) (string, ll
 	if system == plannerSystem {
 		*w.asked++
 		if *w.asked == 1 {
-			return strings.Replace(plan, `"scope":["greet.go"]`, `"scope":["greet.go","main.go"]`, 1), llm.Usage{Model: "stub"}, nil
+			return strings.Replace(plan, `"scope":["shout_test.go","greet.go"]`, `"scope":["shout_test.go","greet.go","main.go"]`, 1), llm.Usage{Model: "stub"}, nil
 		}
 	}
 	return w.stubModel.Ask(ctx, system, prompt)
@@ -2487,7 +1883,7 @@ func TestASmallChangeTakesTheShortRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := c.Meta.Plan
-	if p == nil || len(p.Units) != 1 || p.Units[0].Kind != meta.CodeUnit || p.Planner != shortPlanner {
+	if p == nil || len(p.Units) != 1 || p.Planner != shortPlanner {
 		t.Fatalf("the plan: %+v", p)
 	}
 	if !c.Meta.Specification.Short() {

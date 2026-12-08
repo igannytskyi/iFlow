@@ -20,28 +20,26 @@ import (
 )
 
 // testSetup is how a test reaches the state it judges, told alike to the
-// planner who writes a tests unit's brief and to the agent who writes the
-// tests: a test that drives the whole program instead fails for what the
-// program does on the way, which no code unit can mend (bench, 12-02: a
+// planner who writes a unit's brief and to the agent who writes its tests:
+// a test that drives the whole program instead fails for what the program
+// does on the way, which no code can mend (bench, 12-02: a
 // unit's agent read 58 turns before it found its tests ran a real flow).
 const testSetup = "A test sets up the state it judges the way the example test you are shown does, with the helpers beside it; it never drives the whole program to reach that state — a fake model answering the program's own prompts, a service started to reach a screen — where a helper sets the state directly."
 
 const plannerSystem = `You divide a specified change into units of work. Each unit is carried out by an agent that sees its own unit — the brief you write, the files it may change, the code around them — and the specification's decisions; it never sees the person or the other units' briefs. You answer with one JSON object and nothing else.
 
 Rules you must follow:
-- Tests come first: one or more units of kind "tests", whose scope is only among the new test files you are given; each new test file is written by exactly one tests unit, whole — a file too large for one is two files, never two units on one. They judge the change from outside, calling the code by the names the code units will give it; they never define what the change itself provides — only fakes of what it depends on. ` + testSetup + ` A tests unit is done when its test files are written: its tests fail until the code units come after it, so it never runs the suite or waits to see them pass.
-- Then units of kind "code", whose scope is only among the files the change may touch. Their order is derived from what each provides and uses: a unit is carried after every unit whose names it uses. Say in "uses" every name of another unit's provides a unit builds on, and nothing more — a field or a method by its type and name, as Config.Floor. A unit never defines what another unit provides. Keep a unit to one coherent piece; wiring something into what exists is a unit of its own when it touches another file.
-- "provides" of a code unit is the contract: every name it declares that another unit or the tests use, each as {"file": where it is declared, "name": the name it is called by, "kind": one of "function", "method", "type", "field", "variable", "constant", "of": for a field or a method, the type it belongs to, "signature": its declaration in the estate's language, without a body} — for Go, {"file": "server.go", "name": "NewServer", "kind": "function", "signature": "func NewServer(c *Catalog, clock Clock) *Server"}. A field added to a type is a "field" whose signature is the field as the type declares it — in Python and JavaScript, "name: type" and "name" — and whose "of" is the type. The framework declares every provision itself, before the tests, from exactly what you write here. Provides lists only names the unit adds: a name that exists already, whose body or type the unit changes, is not provided — what it changes belongs in its tasks. Every agent is handed every unit's provides, and the tests call exactly these.
-- "uses" of a unit is the names, from other units' provides, that it builds on — exactly as they are named there. A unit uses only what an earlier unit provides. A test is never in "uses": which tests a code unit must pass, the framework knows from the tests units' ledger.
-- "reads" of a unit is the files outside its scope that it builds on — a helper it calls, a test whose setup it follows — each a file that exists, or one another unit of the plan writes. Its agent is handed each whole: what exists as it is, what another unit writes as that unit left it.
+- Every unit writes the tests of the criteria it serves and the code that passes them: one agent, its tests and its code together. Its scope is the files it may change — among the files the change may touch and the new test files you are given; each new test file is written by exactly one unit, whole. ` + testSetup + `
+- Units are carried in the order you write them. A unit that writes a file another writes, or reads one, comes after it and builds on what it left. Keep a unit to one coherent piece; divide only where the change does not fit one agent.
+- "reads" of a unit is the files outside its scope that it builds on — a helper it calls, a test whose setup it follows — each a file that exists, or one an earlier unit writes. Its agent is handed each whole: what exists as it is, what an earlier unit writes as that unit left it.
 - A unit fits what one agent is handed: its brief, the specification's decisions, and the files it changes, whole, within the budget you are told, with each file's weight. An agent does its best work on the least it needs: a unit whose files to change do not fit is two units. A file it reads is handed whole where it fits beside them, by its outline where not; read a file only when the unit builds on it.
-- Every criterion is assigned to at least one code unit; the last code unit carries the criterion that nothing else moves. A tests unit carries the criteria its tests judge. A criterion the person decides needs no test: assign it to the code unit that makes it true.
-- A unit relies only on what exists — as the estate you are shown says — or on what an earlier unit provides. Never on a helper, method or ability you assume is there: if it is not in what you are shown, a unit provides it first, or the unit does without it.
-- Each unit is written as a ticket complete for someone who has read nothing else: its objective; the requirements (FR-n) and criteria it serves; what it relies on that exists or that earlier units provide; its tasks in order; the names and signatures it provides, exactly — the same in the tests units and the code units; its constraints (what not to touch or change); its edge cases; and when it is done.
+- Every criterion is assigned to at least one unit; the last unit carries the criterion that nothing else moves. A criterion the person decides needs no test: assign it to the unit that makes it true.
+- A unit relies only on what exists — as the estate you are shown says — or on what an earlier unit writes, as its brief says. Never on a helper, method or ability you assume is there.
+- Each unit is written as a ticket complete for someone who has read nothing else: its objective; the requirements (FR-n) and criteria it serves; what it relies on that exists or that earlier units write, by name; its tasks in order; its constraints (what not to touch or change); its edge cases; and when it is done.
 
 The JSON object has exactly these keys:
 - "approach": {"summary": one paragraph, "steps": points in order, "risks": points}
-- "units": a list of {"title", "kind": "tests" or "code", "scope": [paths], "criteria": [criterion ids], "requirements": [FR ids], "objective": one paragraph, "relies_on": [points], "tasks": [points, in order], "provides": [{"file", "name", "kind", "of", "signature"}], "uses": [names], "reads": [paths], "constraints": [points], "edge_cases": [points], "done_when": [points]}`
+- "units": a list of {"title", "scope": [paths], "criteria": [criterion ids], "requirements": [FR ids], "objective": one paragraph, "relies_on": [points], "tasks": [points, in order], "reads": [paths], "constraints": [points], "edge_cases": [points], "done_when": [points]}`
 
 // planDraft is what the planner answers.
 type planDraft struct {
@@ -195,14 +193,9 @@ func (r *Run) plan(ctx context.Context) error {
 		// place. The person reopens the change from its plan, saying more.
 		return r.fail(2, "no plan could be made: %s", planner)
 	}
-	units = r.withContract(units)
 	repo := r.cfg.Estate.Repo(r.repo)
 	totalFirm, totalReach := 0, 0
 	for i := range units {
-		if units[i].isTests() {
-			units[i].aoe = "the arbiter only, derived, high"
-			continue
-		}
 		reach, err := repo.Affects(units[i].scope)
 		if err != nil {
 			return r.fail(2, "the estate could not say what the scope reaches: %v", err)
@@ -230,13 +223,10 @@ func (r *Run) plan(ctx context.Context) error {
 	}
 	// doc is the plan described, for plan.md; record, below, is the plan's
 	// record in the data model.
-	intermediate := "yes — the tests alone fail and nothing ships on them; each code unit leaves the estate building"
-	if planner == shortPlanner || planner == oneAgent {
-		intermediate = "yes — one unit, which leaves the estate building"
-	}
+	intermediate := "yes — each unit leaves the estate building, its tests passing"
 	doc := artifact.PlanDoc{Name: r.slug, Spec: r.id("SPEC"), Phases: "1",
 		Intermediate: intermediate,
-		Residue:      "none — remove the new tests and what the code units added",
+		Residue:      "none — remove the new tests and what the units added",
 		Coverage: fmt.Sprintf("The units cover all %d criteria. The estate reached %d file(s) from the scope, %d of them firmly.",
 			len(all), totalReach, totalFirm),
 		Approach: approach, Planner: planner}
@@ -270,14 +260,12 @@ func (r *Run) plan(ctx context.Context) error {
 func (r *Run) planRecord(units []unit) meta.Plan {
 	p := meta.Plan{Schema: meta.PlanVersion, Name: r.slug, Specification: r.id("SPEC"), Phases: 1}
 	for _, u := range units {
-		p.Units = append(p.Units, meta.WorkUnit{ID: u.id, Phase: 1, Class: meta.Class(u.class), Scope: u.scope,
-			AreaOfEffect: u.aoe, Criteria: u.criteria, DependsOn: splitIDs(u.dependsOn), PreparatoryFor: splitIDs(u.preparatoryFor),
-			Kind: u.kind, Title: u.title, Brief: u.brief, Provides: u.provides, Uses: u.uses, Reads: u.reads})
+		p.Units = append(p.Units, planUnit(u))
 	}
 	return p
 }
 
-// breaches is every invariant the units, with their contract, break against
+// breaches is every invariant the units break against
 // the specification as it was accepted (meta.PlanBreaches), said for the
 // planner; or nothing.
 func (r *Run) breaches(units []unit) string {
@@ -285,7 +273,6 @@ func (r *Run) breaches(units []unit) string {
 	if ok, err := artifact.LoadJSON(r.dir, artifact.Specification, &spec); !ok || err != nil {
 		return fmt.Sprintf("the specification could not be read (%v)", err)
 	}
-	units = r.withContract(units)
 	var out []string
 	for _, b := range meta.PlanBreaches(r.planRecord(units), spec) {
 		// The planner knows its units by their titles, not by the ids they
@@ -309,18 +296,18 @@ func (r *Run) planned(ctx context.Context, byTests []string, feedback string, fr
 	repo := r.cfg.Estate.Repo(r.repo)
 	var b strings.Builder
 	b.WriteString("# The specification\n\n" + spec + "\n# What the units may touch\n\n")
-	b.WriteString("New test files, for tests units: " + strings.Join(r.spec.NewTests, ", ") + "\n")
-	b.WriteString("Files the change may touch, for code units: " + strings.Join(r.weighed(r.spec.Scope), ", ") + "\n")
+	b.WriteString("New test files: " + strings.Join(r.spec.NewTests, ", ") + "\n")
+	b.WriteString("Files the change may touch: " + strings.Join(r.weighed(r.spec.Scope), ", ") + "\n")
 	fmt.Fprintf(&b, "What one agent is handed: at most %d tokens — the specification's decisions weigh %d of them; the rest is its brief and its files.\n",
-		r.cfg.packBudget(), estate.Tokens(specDecisions(r.dir, true)))
+		r.cfg.packBudget(), estate.Tokens(specDecisions(r.dir)))
 	b.WriteString("Criteria judged by the new tests: " + strings.Join(byTests, ", ") + "\n")
 	if r.cfg.Whole {
-		b.WriteString("\nThis change is carried whole: exactly one tests unit, writing every new test file and judging every criterion the new tests judge, and exactly one code unit, whose scope is every file the change may touch and which serves every criterion.\n")
+		b.WriteString("\nThis change is carried whole: exactly one unit, whose scope is every file the change may touch and every new test file, and which serves every criterion.\n")
 	}
 	b.WriteString("\n# The estate, as names — no code\n\n" + repo.Map(r.cfg.packBudget()/4))
-	b.WriteString("\n# What exists where the change works — every definition by its first line, tests and their helpers among them. A unit relies on these, or on what an earlier unit provides, and on nothing else.\n\n" + r.signatures())
+	b.WriteString("\n# What exists where the change works — every definition by its first line, tests and their helpers among them. A unit relies on these, or on what an earlier unit writes, and on nothing else.\n\n" + r.signatures())
 	if ex := r.cfg.Estate.Repo(r.repo).TestExample(r.spec.NewTests, r.cfg.packBudget()/8); ex != "" {
-		b.WriteString("\n# A test beside the new tests, whole — how a test there sets up the state it judges; a tests unit's tests set theirs up the same way\n\n" + ex)
+		b.WriteString("\n# A test beside the new tests, whole — how a test there sets up the state it judges; a unit's tests set theirs up the same way\n\n" + ex)
 	}
 	prompt := b.String() + feedback
 	var why string
@@ -374,15 +361,6 @@ func (r *Run) planned(ctx context.Context, byTests []string, feedback string, fr
 			r.say(2, "", "the framework mended the plan where the method decides: %s", strings.Join(mended, "; "))
 		}
 		units, problem := r.unitsOf(p)
-		r.mu.Lock()
-		fault := r.envFault
-		r.envFault = nil
-		r.mu.Unlock()
-		if fault != nil {
-			// No planner can mend what a tool could not do: it is not sent
-			// back, and the change stops saying whose it is.
-			return nil, nil, fault.Error(), nil
-		}
 		if problem == "" {
 			problem = r.breaches(units)
 		}
@@ -402,15 +380,12 @@ func (r *Run) planned(ctx context.Context, byTests []string, feedback string, fr
 	return nil, nil, "the planner's answers could not be used (" + strings.TrimSpace(strings.TrimPrefix(why, "\n\nYour last plan cannot be used: ")) + ")", nil
 }
 
-// planOutsideScope is the files the planner's code units would write that
+// planOutsideScope is the files the planner's units would write that
 // lie outside the specification's scope and judge nothing: what the change
 // must touch, by the planner's reading of the code, and was not given.
 func (r *Run) planOutsideScope(p planDraft) []string {
 	var out []string
 	for _, pu := range p.Units {
-		if meta.UnitKind(pu.Kind) != meta.CodeUnit {
-			continue
-		}
 		for _, f := range pu.Scope {
 			f = path.Clean(strings.TrimPrefix(filepath.ToSlash(f), "./"))
 			if inScope(f, r.spec.Scope) || slices.Contains(r.spec.NewTests, f) || slices.Contains(r.spec.SuiteTests, f) || r.declaresTests(f) || slices.Contains(out, f) {
@@ -469,10 +444,10 @@ func (r *Run) derivedChange(lines int) drafting {
 			scope = append(scope, t)
 		}
 	}
-	u := unit{title: d.Name, class: d.Class, kind: meta.ChangeUnit, scope: scope, criteria: r.criterionIDs(),
+	u := unit{title: d.Name, class: d.Class, scope: scope, criteria: r.criterionIDs(),
 		brief: ticket{Objective: strings.TrimSpace(d.Statement + " " + d.Document.Summary), Tasks: tasks,
 			Constraints: points{"touch only " + strings.Join(scope, ", ")}, EdgeCases: d.Document.EdgeCases, DoneWhen: crit}.brief()}
-	why := fmt.Sprintf("There was nothing to review apart from the specification: the change fits one agent — the files it may touch hold %d lines, of %d one agent carries — so its plan is derived from the specification, one change unit whose agent writes the new tests and the code together, serving every criterion. Nothing is divided that a reviewer could find wrong; the verdict on what the unit makes, its tests among it, is assurance's, independent of it.", lines, r.cfg.Bounds.Flow.Filled().OneLines)
+	why := fmt.Sprintf("There was nothing to review apart from the specification: the change fits one agent — the files it may touch hold %d lines, of %d one agent carries — so its plan is derived from the specification, one unit whose agent writes the new tests and the code together, serving every criterion. Nothing is divided that a reviewer could find wrong; the verdict on what the unit makes, its tests among it, is assurance's, independent of it.", lines, r.cfg.Bounds.Flow.Filled().OneLines)
 	if dir := filepath.Join(r.dir, "reviews"); os.MkdirAll(dir, 0o755) == nil {
 		kept, _ := filepath.Glob(filepath.Join(dir, "plan-*.md"))
 		_ = os.WriteFile(filepath.Join(dir, fmt.Sprintf("plan-%d.md", len(kept)+1)), []byte("# Review of the plan\n\nBy: "+oneAgent+"\n\n"+why+"\n"), 0o644)
@@ -483,7 +458,7 @@ func (r *Run) derivedChange(lines int) drafting {
 }
 
 // derived is the plan of a change on the short route, which no planner
-// divides: one code unit, its scope the specification's, serving every
+// divides: one unit, its scope the specification's, serving every
 // criterion (meta.ShortPlanBreaches), its ticket the specification's own
 // words. Its review says why there was nothing to review apart from the
 // specification, and is kept as every review is.
@@ -497,17 +472,14 @@ func (r *Run) derived() drafting {
 	if len(tasks) == 0 {
 		tasks = crit // a specification resumed keeps its criteria, not its document
 	}
-	t := ticket{Title: d.Name, Kind: string(meta.CodeUnit), Scope: d.Scope, Criteria: r.criterionIDs(),
+	t := ticket{Title: d.Name, Scope: d.Scope, Criteria: r.criterionIDs(),
 		Objective: strings.TrimSpace(d.Statement + " " + d.Document.Summary), Tasks: tasks,
 		Constraints: points{"touch only " + strings.Join(d.Scope, ", ")}, EdgeCases: d.Document.EdgeCases, DoneWhen: crit}
 	units, problem := r.unitsOf(planDraft{Units: tickets{t}})
-	r.mu.Lock()
-	r.envFault = nil // said in problem, which stops the change: nothing is sent back here
-	r.mu.Unlock()
 	if problem != "" {
 		return drafting{planner: "the short route's one unit could not be derived: " + problem}
 	}
-	why := "There was nothing to review apart from the specification: on the short route the plan is derived from it — one code unit, its scope the specification's, serving every criterion — and divides nothing a reviewer could find wrong. The specification was reviewed; the verdict on what the unit makes is assurance's, independent of it."
+	why := "There was nothing to review apart from the specification: on the short route the plan is derived from it — one unit, its scope the specification's, serving every criterion — and divides nothing a reviewer could find wrong. The specification was reviewed; the verdict on what the unit makes is assurance's, independent of it."
 	if dir := filepath.Join(r.dir, "reviews"); os.MkdirAll(dir, 0o755) == nil {
 		kept, _ := filepath.Glob(filepath.Join(dir, "plan-*.md"))
 		_ = os.WriteFile(filepath.Join(dir, fmt.Sprintf("plan-%d.md", len(kept)+1)), []byte("# Review of the plan\n\nBy: "+shortPlanner+"\n\n"+why+"\n"), 0o644)

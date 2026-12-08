@@ -122,7 +122,7 @@ A document fit to build from is the usual case: then the verdict is "sufficient"
 // reads, told to its reviewer so that what the framework always writes is
 // never taken for the author's contradiction.
 const recordFrame = `How the record reads — the framework writes this part, and it is never a finding:
-- Scope: Included are the files the code may change. Excluded are the new tests and the estate's suite, which the code may not touch. The new tests are written first, by agents of their own, before any code; they do not exist yet, and the arbiters name them. A new test that is excluded and arbitrates a criterion is the case, not a contradiction.
+- Scope: Included are the files the code may change. Excluded are the new tests and the estate's suite, which the code may not touch. The new tests are written with the code, by the units that write it; they do not exist yet, and the arbiters name them. A new test that is excluded and arbitrates a criterion is the case, not a contradiction.
 
 `
 
@@ -158,13 +158,12 @@ const planReviewSystem = `You review a plan that divides a specified change into
 
 Judge each unit as its agent will need it:
 - Could it be carried out from its brief alone, without guessing names, signatures or behaviour?
-- Do the tests units and the code units use the same names and signatures?
 - Is every requirement and criterion of the specification served by some unit, and nothing done twice or by no one?
 - Does any unit rely on a helper, a method or an ability that is neither in what exists — the definitions you are given — nor provided by an earlier unit? A test that needs machinery the estate does not have, assumed to be there, is blocking: name what is missing.
-- Is the order right: does each unit have what it relies on from the units before it, and leave the estate building? A unit that uses a type or function another unit provides must come after it; two units defining the same name is blocking.
+- Is the order right: does each unit have what it relies on from the units before it, and leave the estate building? A unit that uses what another unit writes must come after it; two units defining the same name is blocking.
 - Is any unit too large for one agent in one answer, or split where it should not be?
 
-The plan is held to rules the framework checks, and a finding never asks it to break one: each new test file is written by exactly one tests unit, the tests units before the code units, and a tests unit is done when its files are written — its tests fail until the code comes, and it is never asked to see them pass; a code unit writes only files of the specification's scope, a tests unit only its new test files; every name a unit provides is declared once. A tests unit too large is answered by more test files, not by two units on one file.
+The plan is held to rules the framework checks, and a finding never asks it to break one: every unit writes the tests that judge what it serves and the code that passes them, and is done when they and the suite pass; a unit writes only files of the specification's scope and its new test files; units that share a file run in the plan's order.
 
 ` + reviewForm
 

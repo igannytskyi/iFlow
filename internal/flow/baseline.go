@@ -15,7 +15,7 @@ import (
 // one reading the git history a copy lacks, seen five times on the server
 // on 12-06–12-07 — would otherwise stop every unit that runs it. The check
 // is run once more on a fresh copy of what the unit was handed, the first
-// time it fails only on tests none of the change's tests units wrote; the
+// time it fails only on tests no unit of the change wrote; the
 // failures found there too are the estate's, and a unit failing nothing
 // else is done.
 

@@ -48,9 +48,6 @@ func (r *Run) rebased(ctx context.Context) (merged map[string][]byte, moved []st
 func (r *Run) drift() (merged map[string][]byte, moved, conflicts []string) {
 	merged = map[string][]byte{}
 	for _, u := range r.units {
-		if u.isTests() {
-			continue // the change's own files; no baseline holds them
-		}
 		dir := r.cands[u.id]
 		_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
 			if err != nil || d.IsDir() || d.Name() == "CHANGES" {

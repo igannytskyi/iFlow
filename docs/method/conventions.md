@@ -38,8 +38,8 @@ The way a change is carried. Both routes keep every area and every document; the
 
 | Code | Meaning |
 |---|---|
-| `full` | The plan divided by a planner and reviewed; tests written first where the criteria need new ones |
-| `short` | A small change: its criteria decided by the person or by the tests already there, at most three files named one by one. Its plan is one code unit derived from the specification, its reviews are its author's, and its verdict stays independent ([rules.md](rules.md) R25) |
+| `full` | The plan divided by a planner and reviewed; each unit writes the tests of its criteria and the code that passes them |
+| `short` | A small change: its criteria decided by the person or by the tests already there, at most three files named one by one. Its plan is one unit derived from the specification, its reviews are its author's, and its verdict stays independent ([rules.md](rules.md) R25) |
 
 ## Provenance
 
@@ -122,31 +122,6 @@ Evidence about a `transformation` is amortized across every application of it, a
 | `held` | One of the three failed; states which, and the age at which it escalates |
 | `refused` | It cannot be admitted at all; states why |
 | `awaiting-authority` | Blocked on another organization. Not a hold: no gate here controls the outcome |
-
-## Unit kind
-
-What a unit of work writes. Every other unit builds on the contract; the tests are written against it before any behaviour exists; the code fills it in. A change that fits one agent is one `change` unit instead, which writes both.
-
-| Code | Meaning |
-|---|---|
-| `contract` | Declares, without behaviour, every name the units give each other, each in the file of the unit that provides it |
-| `tests` | Writes the tests that judge the change, before its code |
-| `code` | Writes the change's code |
-| `change` | Writes the criteria's tests and the code together, alone in its plan: one agent carries a change that fits it, and assurance's reviewer, who wrote neither, holds the tests to the criteria |
-
-## Declaration kind
-
-What a name a unit provides is, as the code declares it. A provision names its file, its name and its signature; one carried over from before names were kept apart is `described`, its words kept as they were, with no name or file.
-
-| Code | Meaning |
-|---|---|
-| `function` | A function |
-| `method` | A method of a type |
-| `type` | A type: a struct, an interface, a class, an alias |
-| `field` | A field of a type |
-| `variable` | A variable |
-| `constant` | A constant |
-| `described` | Said in words, before names were kept apart; names nothing |
 
 ## Unit terminal state
 

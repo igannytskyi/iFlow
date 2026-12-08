@@ -239,8 +239,7 @@ func DecodePlan(name, text string) (meta.Plan, []string) {
 				for _, r := range rows {
 					out.Units = append(out.Units, meta.WorkUnit{ID: r.Cell("Id"), Phase: d.int("Phase of "+r.Cell("Id"), r.Cell("Phase")), Class: meta.Class(r.Cell("Class")),
 						Scope: ids(r.Cell("Scope")), AreaOfEffect: r.Cell("Area of effect"), Criteria: ids(r.Cell("Criteria")),
-						DependsOn: ids(r.Cell("Depends on")), PreparatoryFor: ids(r.Cell("Preparatory for")),
-						Kind: kindOf(ids(r.Cell("Preparatory for")))})
+						DependsOn: ids(r.Cell("Depends on")), PreparatoryFor: ids(r.Cell("Preparatory for"))})
 				}
 			case t.Has("Question", "Answer"):
 				for _, r := range rows {

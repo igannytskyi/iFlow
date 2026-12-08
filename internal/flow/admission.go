@@ -53,7 +53,7 @@ func (r *Run) admit(ctx context.Context) error {
 	for i, c := range r.spec.Criteria {
 		if c.Plan == "required" {
 			doc.Plans = append(doc.Plans, meta.EvidencePlan{Criterion: r.id("CR", i+1), Observed: observed,
-				Method: "the tests written first, run once before the change and once after", Unchanged: "the behaviour stands as it does now",
+				Method: "the change's tests, run once before the change and once after", Unchanged: "the behaviour stands as it does now",
 				DerivedFrom: "the area of effect of " + strings.Join(r.spec.Scope, ", ") + ", derived, medium", FixedAt: today()})
 		}
 	}

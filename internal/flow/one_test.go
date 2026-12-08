@@ -86,7 +86,7 @@ func TestOneAgentCarriesAChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p := c.Meta.Plan; p == nil || len(p.Units) != 1 || p.Units[0].Kind != meta.ChangeUnit {
+	if p := c.Meta.Plan; p == nil || len(p.Units) != 1 {
 		t.Fatalf("the plan is not one change unit: %+v", p)
 	}
 	u := c.Meta.Plan.Units[0]
@@ -139,15 +139,14 @@ func TestTestsTheReviewerRefusesAreMendedByTheSameAgent(t *testing.T) {
 	}
 }
 
-// A change too large for one agent is divided as before.
+// A change too large for one agent is handed to the planner to divide.
 func TestAChangeTooLargeForOneAgentIsDivided(t *testing.T) {
 	t.Parallel()
 	est := estate.NewLocal()
 	var goals []string
 	cfg := Config{Model: stubModel{answer: spec}, Executor: stubExecutor{goals: &goals, files: map[string]string{
-		"shout_test.go":     shoutFiles["shout_test.go"],
-		"greet.go":          shoutFiles["greet.go"],
-		"declared greet.go": "package greet\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Shout(n string) string { return \"\" }\n",
+		"shout_test.go": shoutFiles["shout_test.go"],
+		"greet.go":      shoutFiles["greet.go"],
 	}}, Estate: est, Gate: gate.New(est), Person: "a test", One: true}
 	cfg.Bounds.Flow.OneLines = 1
 	run, _, err := carry(t, cfg)
@@ -155,8 +154,8 @@ func TestAChangeTooLargeForOneAgentIsDivided(t *testing.T) {
 		t.Fatalf("the task stopped: %v", err)
 	}
 	c, _ := artifact.Load(run.View().Dir)
-	if p := c.Meta.Plan; p == nil || len(p.Units) < 2 {
-		t.Errorf("a change too large for one agent was not divided: %+v", p)
+	if p := c.Meta.Plan; p == nil || p.Planner == oneAgent {
+		t.Errorf("a change too large for one agent was not handed to the planner: %+v", p)
 	}
 }
 
