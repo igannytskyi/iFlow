@@ -113,12 +113,24 @@ func (u *UI) taskCard(p *project, c *workspace.Change) func(minH int) W {
 			if len(c.Costs) > 0 {
 				spent = money(c.Spent.CostUSD) + " spent"
 			}
+			unreadable := c.Unreadable != ""
+			// A state the palette may not know is drawn in the failure
+			// colour, so that a change that will not read is seen.
+			stateCol := u.p.Fail
+			if !unreadable {
+				stateCol = u.stateColor(state)
+			}
 			return u.pressable(gtx, btn, false, cardRadius, u.card(minH, column(6,
 				func(gtx C) D {
 					return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(8)}.Layout(gtx,
-						layout.Rigid(dot(u.stateColor(state), 8)),
-						layout.Flexed(1, u.oneLine(sizeSmall, u.stateColor(state), state)),
-						layout.Rigid(u.gateBadge(c)),
+						layout.Rigid(dot(stateCol, 8)),
+						layout.Flexed(1, u.oneLine(sizeSmall, stateCol, state)),
+						layout.Rigid(func(gtx C) D {
+							if unreadable {
+								return inset(2, 6, u.text(sizeSmall, u.p.Fail, "unreadable"))(gtx)
+							}
+							return u.gateBadge(c)(gtx)
+						}),
 					)
 				},
 				// Two lines at most, so that one long title does not make
@@ -128,7 +140,14 @@ func (u *UI) taskCard(p *project, c *workspace.Change) func(minH int) W {
 					l.Color, l.MaxLines, l.Font.Weight = u.p.Text, 2, font.SemiBold
 					return l.Layout(gtx)
 				},
-				u.oneLine(sizeSmall, u.p.Faint, c.Name()+" · "+spent),
+				func(gtx C) D {
+					if unreadable {
+						// Where the name and its spending stand, the reason it
+						// would not read is shown, on one line.
+						return u.oneLine(sizeSmall, u.p.Fail, c.Unreadable)(gtx)
+					}
+					return u.oneLine(sizeSmall, u.p.Faint, c.Name()+" · "+spent)(gtx)
+				},
 			)))
 		}
 	}

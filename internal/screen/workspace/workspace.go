@@ -77,6 +77,11 @@ type Change struct {
 	// Costs are the change's cost records, and Spent their sum.
 	Costs []artifact.Cost
 	Spent artifact.Cost
+
+	// Unreadable is the reason the change's documents could not be read as
+	// a change, empty when it read. Such a change carries no items, no
+	// costs and no record.
+	Unreadable string
 }
 
 // Name is the change's slug.
@@ -364,7 +369,8 @@ func OpenFrom(f artifact.Files, model *method.Model, roots ...string) (*Workspac
 	for _, dir := range artifact.FoldersIn(f, roots...) {
 		c, err := artifact.LoadFrom(f, dir)
 		if err != nil {
-			return nil, err
+			ws.Changes = append(ws.Changes, &Change{Change: &artifact.Change{Dir: dir}, Unreadable: err.Error()})
+			continue
 		}
 		ws.Changes = append(ws.Changes, BuildFrom(f, c))
 	}
@@ -384,6 +390,9 @@ func (ws *Workspace) Check(ctx context.Context, check Checker, parallel int, don
 	limit := make(chan struct{}, max(parallel, 1))
 	var wg sync.WaitGroup
 	for _, c := range ws.Changes {
+		if c.Unreadable != "" {
+			continue
+		}
 		if c.Settled() {
 			done(c)
 			continue
