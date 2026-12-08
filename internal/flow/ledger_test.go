@@ -204,3 +204,18 @@ func TestThePlannerSeesFieldsMethodsAndCalls(t *testing.T) {
 		}
 	}
 }
+
+// A test the agent took out of the file the ledger puts it in is said to be
+// removed, not to fail; one still declared, or one the ledger places
+// nowhere, is not.
+func TestATestTakenOutOfItsFileIsSaidRemoved(t *testing.T) {
+	t.Parallel()
+	ws := t.TempDir()
+	if err := os.WriteFile(filepath.Join(ws, "a_test.go"), []byte("package a\n\nimport \"testing\"\n\nfunc TestKept(t *testing.T) {}\n\nfunc TestProbe(t *testing.T) {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := &Run{ledger: []meta.TestRecord{{Test: "TestKept", File: "a_test.go"}, {Test: "TestGone", File: "a_test.go"}, {Test: "TestInLost", File: "lost_test.go"}}}
+	if got := r.removed(ws, []string{"TestKept", "TestGone", "TestInLost", "TestUnplaced"}); !slices.Equal(got, []string{"TestGone", "TestInLost"}) {
+		t.Errorf("removed %v", got)
+	}
+}

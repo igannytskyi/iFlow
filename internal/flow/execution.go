@@ -484,7 +484,13 @@ func (r *Run) byAgent(ctx context.Context, i int, ws string, on []onto, scope []
 		if i == len(r.units)-1 {
 			names = r.newTestNames(prof)
 		}
-		if len(names) > 0 {
+		if gone := r.removed(ws, names); len(gone) > 0 {
+			// Tests the agent took out of their files did not fail: they are
+			// not there to run, and that is what is said.
+			res.Terminal, res.Blames = harness.FailedTask, r.ledgerFiles(gone)
+			res.Summary = "its agent spent its steps and took the change's own tests " + strings.Join(gone, ", ") + " out of " + strings.Join(res.Blames, ", ") +
+				", where they judge the criteria"
+		} else if len(names) > 0 {
 			run := runTests(ctx, ws, prof, names)
 			if failed := run.failed(names); len(failed) > 0 && run.Reported {
 				// The report names the tests that fail; the ledger, the files
@@ -726,6 +732,30 @@ func (r *Run) ledgerFiles(tests []string) []string {
 	}
 	slices.Sort(files)
 	return slices.Compact(files)
+}
+
+// removed is the tests named that the file the ledger puts each in, as the
+// copy ws holds it, no longer declares; a test the ledger places nowhere is
+// not among them.
+func (r *Run) removed(ws string, names []string) []string {
+	var gone []string
+	for _, n := range names {
+		files := r.ledgerFiles([]string{n})
+		if len(files) == 0 {
+			continue
+		}
+		declared := false
+		for _, f := range files {
+			src, err := os.ReadFile(filepath.Join(ws, filepath.FromSlash(f)))
+			if err == nil && slices.Contains(testsIn(f, string(src)), n) {
+				declared = true
+			}
+		}
+		if !declared {
+			gone = append(gone, n)
+		}
+	}
+	return gone
 }
 
 // failedSaid is what the first n of the tests named that failed said, as
