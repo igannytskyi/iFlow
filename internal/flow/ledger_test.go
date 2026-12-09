@@ -164,7 +164,35 @@ func TestATestAnotherUnitWroteIsKept(t *testing.T) {
 	if why := keep("a_test.go", nil); !strings.Contains(why, "TestOther") {
 		t.Errorf("deleting a_test.go: %q", why)
 	}
-	if (&Run{ledger: r.ledger}).keep("WU-001-01") == nil {
-		t.Error("the other unit's tests were not kept from the first")
+	if why := (&Run{ledger: r.ledger}).keep("WU-001-01")("b_test.go", []byte("package a\n")); !strings.Contains(why, "TestMine") {
+		t.Errorf("the other unit's tests were not kept from the first: %q", why)
+	}
+}
+
+// A test the estate had before the change is kept: a unit that rewrites
+// its file may change it, never leave it out — unless the specification
+// names it, as what is to go.
+func TestATestTheEstateHadIsKept(t *testing.T) {
+	t.Parallel()
+	repo := t.TempDir()
+	had := "package a\n\nimport \"testing\"\n\nfunc TestStall(t *testing.T) {}\n\nfunc TestGone(t *testing.T) {}\n"
+	if err := os.WriteFile(filepath.Join(repo, "a_test.go"), []byte(had), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := &Run{repo: repo, spec: draft{Criteria: []draftCriterion{{Criterion: "TestGone is taken out with what it judged"}}}}
+	keep := r.keep("WU-001-01")
+	rewritten := "package a\n\nimport \"testing\"\n\nfunc TestTurns(t *testing.T) {}\n"
+	why := keep("a_test.go", []byte(rewritten))
+	if !strings.Contains(why, "TestStall") {
+		t.Errorf("a rewrite that left out the estate's TestStall was let through: %q", why)
+	}
+	if strings.Contains(why, "TestGone") {
+		t.Errorf("TestGone, which the specification names, was kept: %q", why)
+	}
+	if why := keep("a_test.go", []byte(rewritten+"\nfunc TestStall(t *testing.T) { t.Log() }\n")); why != "" {
+		t.Errorf("a rewrite that keeps the estate's test, changed: %q", why)
+	}
+	if why := keep("b_test.go", []byte(rewritten)); why != "" {
+		t.Errorf("a new file: %q", why)
 	}
 }
