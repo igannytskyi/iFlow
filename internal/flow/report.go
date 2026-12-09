@@ -146,6 +146,31 @@ func runAll(ctx context.Context, dir string, prof profile, paths []string) testR
 	return runReported(ctx, dir, dir, prof, prof.Report.All(paths, file, dir), file)
 }
 
+// runSuite runs every test of the estate in dir, bounded by within: as
+// the runner reports it where it writes a report this framework reads, so
+// that a repeat of the run is set against it test by test, not word by
+// word — a toolchain's notes, printed when it builds afresh and not when
+// it does not, are no result — and as the estate's suite otherwise.
+func runSuite(ctx context.Context, dir string, prof profile, within time.Duration) testRun {
+	whole := prof.Bounded(prof.Suite, within)
+	if prof.Report == nil || prof.Report.All == nil {
+		ok, out, took := sandbox.Run(ctx, dir, sandbox.Resolve(dir, whole))
+		return testRun{Passed: ok, Out: out, Took: took, Cmd: whole, Why: prof.Name + " writes no report of every test this framework reads"}
+	}
+	f, err := os.CreateTemp("", "iflow-report-*")
+	if err != nil {
+		ok, out, took := sandbox.Run(ctx, dir, sandbox.Resolve(dir, whole))
+		return testRun{Passed: ok, Out: out, Took: took, Cmd: whole, Why: "no file for the report: " + err.Error()}
+	}
+	file := f.Name()
+	_ = f.Close()
+	defer os.Remove(file)
+	cmd := prof.Bounded(prof.Report.All(nil, file, dir), within)
+	run := runReported(ctx, dir, dir, prof, cmd, file)
+	run.Cmd = cmd // what was run, read or not
+	return run
+}
+
 // failing is every test the report says did not pass.
 func (t testRun) failing() []string {
 	var out []string

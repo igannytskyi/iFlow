@@ -12,7 +12,6 @@ import (
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/method/meta"
-	"github.com/igannytskyi/iflow/internal/sandbox"
 )
 
 // refused is a finished change the person read and did not affirm: its
@@ -113,8 +112,8 @@ func (r *Run) assure(ctx context.Context) error {
 		}
 		r.say(5, ev, "%s: %s %s", ev, shown(cmd), verdictWord(ok))
 	}
-	whole := prof.Bounded(prof.Suite, r.cfg.Bounds.Agent.Filled().SuiteTime.D())
-	ok2, out, took := sandbox.Run(ctx, ws, sandbox.Resolve(ws, whole))
+	whole := runSuite(ctx, ws, prof, r.cfg.Bounds.Agent.Filled().SuiteTime.D())
+	ok2, out, took := whole.Passed, whole.Out, whole.Took
 	// What the whole change is judged on is numbered after the last unit's
 	// own tests, never as them: one id, one run, or a repeat of the suite
 	// is set against the unit's report.
@@ -122,10 +121,13 @@ func (r *Run) assure(ctx context.Context) error {
 	r.cost(artifact.Cost{Area: 5, What: suite + ": the whole suite", Actor: prof.Name}, llm.Usage{}, took)
 	passed[suite] = ok2
 	r.keepOutput(suite, out)
-	doc.Evidence = append(doc.Evidence, meta.Evidence{ID: suite, Subject: meta.OfCandidate, Kind: meta.TestRun, Producer: shown(whole),
+	if whole.Reported && len(whole.Results) > 0 {
+		r.keepReport(suite, whole.Raw)
+	}
+	doc.Evidence = append(doc.Evidence, meta.Evidence{ID: suite, Subject: meta.OfCandidate, Kind: meta.TestRun, Producer: shown(whole.Cmd),
 		Independence: meta.ByExecutor, How: "the estate's own suite, written before this change and outside everything it touched",
 		Repeatable: meta.Yes, ObtainedAt: today(), ValidUntil: "next change to the estate"})
-	r.say(5, suite, "%s: %s %s", suite, shown(whole), verdictWord(ok2))
+	r.say(5, suite, "%s: %s %s", suite, shown(whole.Cmd), verdictWord(ok2))
 	// What only a person can see, the person affirms, reading the finished
 	// change before it lands: one question, every such criterion in it.
 	var byPerson []string

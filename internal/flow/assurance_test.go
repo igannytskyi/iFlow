@@ -2,6 +2,8 @@ package flow
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -89,7 +91,10 @@ func TestAPersonAffirmsWhatOnlyAPersonCanSee(t *testing.T) {
 
 // Every piece of evidence a change is judged on has an id of its own: the
 // last unit's tests and the whole suite are two runs, and a repeat of one
-// is never set against the other.
+// is never set against the other. The suite is kept as its runner reported
+// it, so that its repeat is set against it test by test: a toolchain's
+// note, printed when it builds afresh and not when it does not, is no
+// result.
 func TestEveryPieceOfEvidenceHasItsOwnID(t *testing.T) {
 	t.Parallel()
 	est := estate.NewLocal()
@@ -108,5 +113,13 @@ func TestEveryPieceOfEvidenceHasItsOwnID(t *testing.T) {
 	}
 	if len(seen) < 2 {
 		t.Errorf("the change was judged on %d piece(s) of evidence, want its tests and the whole suite", len(seen))
+	}
+	for _, e := range c.Meta.Assurance.Evidence {
+		if e.Kind != meta.TestRun {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(run.View().Dir, "evidence", e.ID+".report")); err != nil {
+			t.Errorf("%s (%s) is not kept as its runner reported it", e.ID, e.Producer)
+		}
 	}
 }
