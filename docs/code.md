@@ -140,6 +140,7 @@ Imports run downward only, in this order. The table is read by [`test/architectu
 | 11 tests of the whole | `test/architecture` `test/deploy` | The program and its tree, checked whole |
 
 - The core is `flow` `agent/harness` `method` `method/meta` `method/artifact` `method/ledger` `service/protocol`: the method, carried. Not one string in it names a language, a tool or a file that marks one — every name, mark, extension and program that `language` and `tooling` know — as [`test/architecture`](../test/architecture/levels_test.go) checks. The gate is left out of it because it judges the framework's own Go (R12, R22), not an estate's.
+- The program built without the window (`-tags nowindow`), as the server builds it, holds nothing of it: what a command shows it says through its own words or the protocol's, never by importing `screen/ui`, as `test/architecture` checks.
 - A package imports only from levels below its own. Two packages on one level do not import each other; when one must, it belongs a level up.
 - A screen — the window, the terminal — shows what the service holds and asks the service to act. It reads the method's data — documents, the workspace, the messages of the protocol — and never imports what carries or judges the work — `flow`, `agent/harness`, `agent/chat`, `method/gate`, `estate`, as `test/architecture` names them. Whatever a screen needs of them is a method of the protocol.
 - Nothing outside `screen/` and `cmd/` imports a package under `screen/`: the service knows no screen.

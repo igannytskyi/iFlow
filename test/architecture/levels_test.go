@@ -166,3 +166,19 @@ func TestOnlyScreensImportScreens(t *testing.T) {
 		}
 	}
 }
+
+// The program built without the window, as the server builds it, holds
+// nothing of the window: no package of it, nor what it draws with.
+func TestTheProgramWithoutTheWindowHoldsNoneOfIt(t *testing.T) {
+	out, err := exec.Command("go", "list", "-tags", "nowindow", "-deps", "./cmd/iflow").Output()
+	if err != nil {
+		t.Fatalf("go list: %v", err)
+	}
+	for pkg := range strings.Lines(string(out)) {
+		pkg = strings.TrimSpace(pkg)
+		if pkg == module+"/internal/screen/ui" || strings.HasPrefix(pkg, "gioui.org/") {
+			t.Errorf("built without the window, the program still holds %s: a package below the window imports it", pkg)
+			return
+		}
+	}
+}
