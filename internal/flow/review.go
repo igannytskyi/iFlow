@@ -137,6 +137,7 @@ Judge it as they will need it:
 - Is every requirement judged by some criterion, and does every criterion judge something a person can observe, at the estate's own entry point?
 - Does at least one criterion judge the behaviour where it is really reached — a key or a click in the window, a command, a route — and not only a part working alone? A wiring nothing judges is where a change that passes its tests still does nothing; its absence is a major finding, blocking only where nothing at all would show the change works.
 - Is it short? The specification states what changes and how it is judged; the design — data, interfaces, files, tests — is the plan's, written by a planner who reads the code. Never ask for design, for more detail, or for sections it leaves out: a specification that says what to build and how to judge it is fit to build from.
+- Is a criterion left to the person's reading ("procedure": "human") that a test could judge — a figure, a sum, a count, a value, what a command prints? That is blocking: what code computes is judged by tests; only how something looks or reads to a person is the person's.
 - Does it fit the estate as its names show, without inventing what is there or missing what must change?
 - Is anything contradictory, vague, or left to taste that should be decided?
 
@@ -148,6 +149,7 @@ Judge it as they will need it:
 - Is every requirement judged by some criterion, and does every criterion judge something a person can observe, at the estate's own entry point?
 - Does at least one test go through the way the behaviour is really reached — the window's input router for a key or a click, the command line for a command, the HTTP handler for a route — and not only call an inner function by hand? A wiring nobody exercises is where a change that passes its tests still does nothing; its absence is a major finding, blocking only where nothing at all would show the change works.
 - Is the design concrete enough to build without guessing: data kept, interfaces with their methods, routes or commands, which file holds what, what tests stand in for?
+- Is a criterion left to the person's reading ("procedure": "human") that a test could judge — a figure, a sum, a count, a value, what a command prints? That is blocking: what code computes is judged by tests; only how something looks or reads to a person is the person's.
 - Does it fit the estate as its names show, without inventing what is there or missing what must change?
 - Is anything contradictory, vague, or left to taste that should be decided?
 
