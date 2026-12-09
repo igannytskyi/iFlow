@@ -45,6 +45,22 @@ func (r *Run) assure(ctx context.Context) error {
 		return r.fail(5, "a workspace could not be made: %v", err)
 	}
 	defer os.RemoveAll(ws)
+	// The estate may have moved since the candidates were made: another
+	// change landed on the same files. The evidence is gathered on the
+	// ground the change would land on — its edits merged with what moved
+	// them, as the landing does — and not on whole files that undo the other.
+	merged, moved, conflicts := r.drift()
+	if len(conflicts) > 0 {
+		return r.fail(5, "the estate moved since this change was executed (%s), and it cannot be laid on the estate as it is now: %s. Carry it again from the estate as it is now", strings.Join(moved, "; "), strings.Join(conflicts, "; "))
+	}
+	for rel, b := range merged {
+		if err := os.WriteFile(filepath.Join(ws, filepath.FromSlash(rel)), b, 0o644); err != nil {
+			return r.fail(5, "the merged %s could not be written: %v", rel, err)
+		}
+	}
+	if len(merged) > 0 {
+		r.say(5, r.id("SPEC"), "the estate moved under it (%s): judged merged with what moved it", strings.Join(moved, "; "))
+	}
 	// The evidence is gathered where it is repeated at landing: in a
 	// repository of the estate's history, as the estate is.
 	if err := harness.Versioned(ctx, r.repo, ws); err != nil {
