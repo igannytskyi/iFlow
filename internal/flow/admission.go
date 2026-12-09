@@ -11,7 +11,6 @@ import (
 
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/method/meta"
-	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // admit is area 3: conflict, allowance and permission settled together, the
@@ -201,7 +200,7 @@ func (r *Run) awaitAhead(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(tuning.Timings().Ahead.D()):
+		case <-time.After(r.cfg.Bounds.Flow.Filled().AheadLooked.D()):
 		}
 	}
 	if waited {

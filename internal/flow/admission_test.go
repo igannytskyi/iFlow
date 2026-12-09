@@ -8,10 +8,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/igannytskyi/iflow/internal/estate"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/method/gate"
+	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
 // Admission names every other change in flight whose scope meets this one's.
@@ -71,6 +73,7 @@ func TestAdmissionWaitsForAChangeAhead(t *testing.T) {
 		"shout_test.go": "package greet\n\nimport \"testing\"\n\nfunc TestShout(t *testing.T) {\n\tif Shout(\"a\") != \"HELLO, A\" {\n\t\tt.Fatal()\n\t}\n}\n",
 		"greet.go":      "package greet\n\nimport \"strings\"\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Shout(n string) string { return strings.ToUpper(Greet(n)) }\n",
 	}}, Estate: est, Gate: gate.New(est), Person: "a test"}
+	cfg.Bounds.Flow.AheadLooked = tuning.Duration(10 * time.Millisecond)
 	var run *Run
 	var once sync.Once
 	waited := false

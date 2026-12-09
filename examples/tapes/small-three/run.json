@@ -1,0 +1,9 @@
+{
+  "commit": "27b327e",
+  "label": "small-three",
+  "tasks": [
+    "go-farewell",
+    "js-shout",
+    "py-farewell"
+  ]
+}
