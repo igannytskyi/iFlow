@@ -331,6 +331,17 @@ func (o Oneshot) Run(ctx context.Context, t Task, emit func(Event)) (Result, err
 			continue
 		}
 		res.Summary = summary
+		if t.HoldTests != nil {
+			// Its tests are held before the code they judge is checked: what
+			// is wrong with them is mended by the next attempt of this unit,
+			// not found in assurance after the whole change.
+			if why := t.HoldTests(ctx); why != "" {
+				said = "Your tests do not stand yet; they are held to their criteria before the code is checked:\n\n" + why
+				res.Summary = "its tests did not stand after " + fmt.Sprint(n) + " agent(s)"
+				emit(Event{At: time.Now(), Kind: Refused, Detail: said})
+				continue
+			}
+		}
 		if len(t.Check) == 0 {
 			res.Terminal = Candidate
 			break

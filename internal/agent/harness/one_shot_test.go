@@ -263,3 +263,31 @@ func TestAOneShotCannotNamesItsFiles(t *testing.T) {
 		t.Errorf("the files were not read: %q", got)
 	}
 }
+
+// A one-shot answer's tests are held before its code is checked: what is
+// wrong with them is the next attempt's to mend, told why.
+func TestAOneShotsTestsAreHeldBeforeItsCodeIsChecked(t *testing.T) {
+	ws := t.TempDir()
+	var asked []string
+	m := scripted{asked: &asked, answers: []string{
+		"=== FILE: a_test.txt\njudges a field\n=== END\n=== SUMMARY: first",
+		"=== FILE: a_test.txt\njudges the outcome\n=== END\n=== SUMMARY: second",
+	}}
+	hold := func(context.Context) string {
+		if b, _ := os.ReadFile(filepath.Join(ws, "a_test.txt")); !strings.Contains(string(b), "outcome") {
+			return "- [blocking] a_test.txt: it judges a field, not the outcome"
+		}
+		return ""
+	}
+	res, err := Oneshot{Model: m, Attempts: 2}.Run(context.Background(),
+		Task{Workspace: ws, Goal: "g", Scope: []string{"a_test.txt"}, Check: []string{"true"}, HoldTests: hold}, func(Event) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Terminal != Candidate || res.Summary != "second" {
+		t.Fatalf("the run ended %+v", res)
+	}
+	if len(asked) != 2 || !strings.Contains(asked[1], "judges a field, not the outcome") {
+		t.Errorf("the second attempt was not told what was wrong with the tests: %q", asked)
+	}
+}

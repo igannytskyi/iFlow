@@ -73,6 +73,14 @@ type Task struct {
 	// Tests is the tests the unit must pass, by name: those its agent may
 	// hold wrong.
 	Tests []string
+	// HoldTests, where given, is asked when the tests a unit writes are
+	// written, before the code they judge is: whether they judge what
+	// their criteria state and fail on the estate as it stood — asked by a
+	// loop's agent when it says so (tests_written), and of a one-shot's
+	// answer once its files are written. "" holds them; anything else is
+	// what to mend, which the agent is told. Until it holds them the agent
+	// is not done.
+	HoldTests func(ctx context.Context) (why string)
 	// Held, where given, is the Context without the files the unit may
 	// change: handed whole in every turn, those files beside it as they
 	// stand, so that the agent never reads again what it was handed.

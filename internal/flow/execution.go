@@ -1,7 +1,9 @@
 package flow
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -143,6 +145,7 @@ func (r *Run) carry(ctx context.Context, i int, on []onto, prof profile, ok bool
 	if err != nil {
 		return c, err
 	}
+	r.stillHeld(u.id, ws)
 	// The ledger is the unit's answer, not part of the change: read, held
 	// to what was written, and taken out of the copy. A unit that writes no
 	// new test file keeps none: what it serves, the tests of the units
@@ -255,6 +258,9 @@ func (r *Run) byAgent(ctx context.Context, i int, ws string, on []onto, scope []
 	_ = os.WriteFile(filepath.Join(c.store, "pack.md"), []byte("# Goal\n\n"+goal+"\n\n"+pack.String()), 0o644)
 	task := harness.Task{Workspace: ws, Goal: goal, Scope: scope, Context: pack.String(), Held: pack.Held().String(), BudgetUSD: r.left()}
 	task.Widen = func(path string) string { return r.widen(i, path) }
+	if own := r.testsOf(u); ok && len(own.scope) > 0 {
+		task.HoldTests = func(ctx context.Context) string { return r.holdTests(ctx, u, own, c, ws, prof) }
+	}
 	task.Tests = r.criterionTests(i)
 	if i == len(r.units)-1 {
 		task.Tests = r.newTestNames(prof)
@@ -720,4 +726,100 @@ func (r *Run) touched() []string {
 		out = append(out, w...)
 	}
 	return out
+}
+
+// heldTests is a unit's tests as they stood when they were held to their
+// criteria, and what the reviewer found: what assurance takes as it is,
+// while the tests are those it read.
+type heldTests struct {
+	review review
+	files  map[string][]byte // path → content, as they were read
+}
+
+// holdTests holds the tests a unit says it has written, before its code:
+// its ledger holds, the tests fail on the estate as it stood, and a
+// reviewer who wrote neither finds nothing in them that stops them. ""
+// holds them, and keeps them held; anything else is what to mend. After
+// as many rounds as a document is reviewed, the tests are let go on
+// unheld: assurance reads them again with the code.
+// The rounds are those a document is mended in after its review.
+func (r *Run) holdTests(ctx context.Context, u, own unit, c *carried, ws string, prof profile) string {
+	if r.heldAsTheyAre(u.id, ws) {
+		return ""
+	}
+	tests, breaks := r.readLedger(ws, own)
+	if len(breaks) > 0 {
+		return "the ledger does not hold: " + strings.Join(breaks, "; ")
+	}
+	err := r.judgesSomething(ctx, u, carried{ca: c.ca, store: c.store, tests: tests}, ws, prof)
+	var holds *holds
+	switch {
+	case errors.As(err, &holds):
+		return "they pass on the repository as it stood: they judge nothing the change makes. A test fails until the change is made"
+	case err != nil:
+		return err.Error()
+	}
+	r.mu.Lock()
+	r.ledger = append(slices.DeleteFunc(r.ledger, func(t meta.TestRecord) bool { return t.Unit == u.id }), tests...)
+	r.mu.Unlock()
+	v, err := r.reviewTests(ctx, u, ws, 4)
+	if err != nil {
+		r.say(4, u.id, "%s: its tests could not be reviewed as they were written (%v): assurance reads them with the code", u.id, err)
+		return ""
+	}
+	if !v.sufficient() {
+		r.mu.Lock()
+		if r.heldRounds == nil {
+			r.heldRounds = map[string]int{}
+		}
+		r.heldRounds[u.id]++
+		n := r.heldRounds[u.id]
+		r.mu.Unlock()
+		if n <= r.cfg.reviewRounds() {
+			return v.forAuthor()
+		}
+		r.say(4, u.id, "%s: its tests were found wrong %d times as they were written: assurance reads them again with the code", u.id, n)
+		return ""
+	}
+	files := map[string][]byte{}
+	for _, t := range tests {
+		if b, err := os.ReadFile(filepath.Join(ws, filepath.FromSlash(t.File))); err == nil {
+			files[t.File] = b
+		}
+	}
+	r.mu.Lock()
+	if r.held == nil {
+		r.held = map[string]heldTests{}
+	}
+	r.held[u.id] = heldTests{review: v, files: files}
+	r.mu.Unlock()
+	r.say(4, u.id, "%s: its tests are held to their criteria as they were written, before the code", u.id)
+	return ""
+}
+
+// heldAsTheyAre is whether a unit's tests were held and stand in ws as
+// they were then.
+func (r *Run) heldAsTheyAre(unit, ws string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	h, ok := r.held[unit]
+	if !ok {
+		return false
+	}
+	for f, was := range h.files {
+		if now, err := os.ReadFile(filepath.Join(ws, filepath.FromSlash(f))); err != nil || !bytes.Equal(now, was) {
+			return false
+		}
+	}
+	return true
+}
+
+// stillHeld lets go of a unit's held tests where its agent changed them
+// after they were held: assurance then reads them as they are.
+func (r *Run) stillHeld(unit, ws string) {
+	if !r.heldAsTheyAre(unit, ws) {
+		r.mu.Lock()
+		delete(r.held, unit)
+		r.mu.Unlock()
+	}
 }

@@ -31,7 +31,8 @@ func ledgerAsk(u unit) string {
 	return "\n\n## The test ledger\n\nWhen your tests are written, write `" + LedgerFile + "` at the root of the repository: a JSON array with one object for every test you wrote, " +
 		`{"test": its name as the test runner names it, "file": the file it is in, "criterion": the one criterion it judges}. ` +
 		"The criteria are " + strings.Join(u.criteria, ", ") + "; each has at least one test, and every test judges one of them. " +
-		"The framework holds the ledger to what you wrote: a test not in it, or in it and not in its file, keeps the unit from being done. It is how every later step knows which test judges what; it is not part of the change."
+		"The framework holds the ledger to what you wrote: a test not in it, or in it and not in its file, keeps the unit from being done. It is how every later step knows which test judges what; it is not part of the change.\n\n" +
+		"Write the tests and the ledger first, then call `tests_written`, before any code: the tests must fail on the repository as it stood, and a reviewer who wrote neither holds each to its criterion by this rule — mend what is found, and call it again.\n\n" + testsRule
 }
 
 // readLedger is a unit's ledger as it left it in ws, checked against

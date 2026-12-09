@@ -47,6 +47,9 @@ type workspace struct {
 	quick     func(files []string) []string
 	diagnose  func(ctx context.Context, files []string) (bool, string, error)
 	focus     func(pattern, path string) []string
+	holdTests func(ctx context.Context) (why string)
+	// testsHeld is whether holdTests last held the tests.
+	testsHeld bool
 	ctx       context.Context
 
 	// seen is what was read, and at which call; calls counts the calls.
@@ -318,6 +321,18 @@ var tools = []tool{
 				return "", errRefused{strings.Join(wrong, "; ")}
 			}
 			return "", b
+		}, false},
+	{"tests_written", "Say that your tests, and the ledger of what each judges, are written — before you write the code. The framework holds them to their criteria and runs them on the repository as it stood: it answers that they stand, or what to mend. You are not done until they stand.", `{"type":"object","properties":{}}`,
+		func(w *workspace, _ map[string]string) (string, error) {
+			if w.holdTests == nil {
+				return "", errRefused{"no tests of yours are held here: go on"}
+			}
+			why := w.holdTests(w.ctx)
+			w.testsHeld = why == ""
+			if w.testsHeld {
+				return "they stand: write the code that makes them pass", nil
+			}
+			return "they do not stand yet; mend them, then call tests_written again:\n" + why, nil
 		}, false},
 	{"run_check", "Run the unit's check — the repository's own tests or build — and see the result.", `{"type":"object","properties":{}}`,
 		func(w *workspace, _ map[string]string) (string, error) {

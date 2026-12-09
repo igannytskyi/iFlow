@@ -168,13 +168,15 @@ type Run struct {
 	// which the person is shown beside it.
 	reviewLeft review
 	units      []unit
-	cands      map[string]string   // unit → candidate folder
-	ledger     []meta.TestRecord   // the test ledger: every test kept, the criterion it judges, the unit that wrote it
-	widened    map[string][]string // by unit, the files it was given beyond its plan
-	scopeFault *sentBack           // the planner found the specification's scope too narrow
-	ahead      *planAhead          // the plan drafted while the person reads the specification
-	stopRun    context.CancelFunc  // ends what the run is doing, where it stands
-	overspent  bool                // the change spent its budget
+	cands      map[string]string    // unit → candidate folder
+	ledger     []meta.TestRecord    // the test ledger: every test kept, the criterion it judges, the unit that wrote it
+	widened    map[string][]string  // by unit, the files it was given beyond its plan
+	held       map[string]heldTests // by unit, its tests as they were held to their criteria while it worked
+	heldRounds map[string]int       // by unit, how often its tests were found wrong as they were written
+	scopeFault *sentBack            // the planner found the specification's scope too narrow
+	ahead      *planAhead           // the plan drafted while the person reads the specification
+	stopRun    context.CancelFunc   // ends what the run is doing, where it stands
+	overspent  bool                 // the change spent its budget
 	// leftBy is, for a unit carried again, the files its tests left in the
 	// estate when its check ran them: the tests' to mend.
 	leftBy map[string][]string

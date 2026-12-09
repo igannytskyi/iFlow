@@ -89,7 +89,7 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 	if t.CheckTime > 0 {
 		b.CheckTime = tuning.Duration(t.CheckTime)
 	}
-	ws := &workspace{bounds: b, dir: t.Workspace, tests: t.Tests, widen: t.Widen, libraries: t.Libraries, scope: slices.Clone(t.Scope), check: t.Check, first: t.First, graph: t.Graph, judge: t.Judge, quick: t.Quick, diagnose: t.Diagnose, focus: t.Focus, keep: t.Keep, ctx: ctx}
+	ws := &workspace{bounds: b, dir: t.Workspace, tests: t.Tests, widen: t.Widen, libraries: t.Libraries, scope: slices.Clone(t.Scope), check: t.Check, first: t.First, graph: t.Graph, judge: t.Judge, quick: t.Quick, diagnose: t.Diagnose, focus: t.Focus, keep: t.Keep, holdTests: t.HoldTests, ctx: ctx}
 	msgs := []llm.Message{{Role: "system", Content: loopSystem}, {Role: "user", Content: prompt(t) + libraryNote(t.Libraries)}}
 	// What the agent was handed stays in every turn, whole: the tests it
 	// must pass, what it reads, the declarations around them — handed once
@@ -165,6 +165,14 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 		msgs = append(msgs, msg)
 		if s := strings.TrimSpace(msg.Content); s != "" {
 			emit(Event{At: time.Now(), Kind: Said, Detail: s})
+		}
+		if len(msg.ToolCalls) == 0 && ws.holdTests != nil && !ws.testsHeld {
+			// Tests are held before the code they judge, not after it.
+			if refusedDone++; refusedDone >= b.Repeats {
+				return end(Exhausted, fmt.Sprintf("said it was done %d times while its tests were not held", refusedDone))
+			}
+			msgs = append(msgs, llm.Message{Role: "user", Content: "You are not done: your tests have not been held to their criteria. Call tests_written once they and the ledger are written, and mend what it answers."})
+			continue
 		}
 		if len(msg.ToolCalls) == 0 {
 			// The agent says it is done; the harness sees for itself.
