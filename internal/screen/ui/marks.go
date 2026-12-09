@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"fmt"
 	"image"
+	"maps"
+	"slices"
 	"strings"
 
 	"gioui.org/op"
@@ -131,7 +133,7 @@ func (u *UI) stepMark(gtx C, status protocol.Status, size int) {
 // a call, a saying, a refusal: a line each, the units in order.
 func atWork(agent map[string][]protocol.Event) []string {
 	var out []string
-	for _, unit := range sortedStrings(agent) {
+	for _, unit := range slices.Sorted(maps.Keys(agent)) {
 		events := agent[unit]
 		if len(events) == 0 || events[len(events)-1].Kind == protocol.KindEnded {
 			continue

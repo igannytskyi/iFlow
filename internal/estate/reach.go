@@ -36,7 +36,7 @@ type Reached struct {
 	Through    []string `json:"through"`
 	Provenance string   `json:"provenance"`
 	Confidence string   `json:"confidence"`
-	ImportsIt  bool     `json:"imports it"`
+	ImportsIt  bool     `json:"imports_it"`
 	Why        string   `json:"why,omitempty"`
 	How        string   `json:"how,omitempty"`
 }

@@ -340,7 +340,7 @@ func TestARunIsDrawnFromTaskToLanding(t *testing.T) {
 	if s, _ := p.shownOf(); !s.live {
 		t.Error("once the project is read again, its run is no longer on view")
 	}
-	u.select_(u.projects[1])
+	u.openProject(u.projects[1])
 	paint.paint(u, "other-project")
 }
 

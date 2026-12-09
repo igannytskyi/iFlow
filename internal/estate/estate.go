@@ -23,7 +23,7 @@ func (r Reach) Firm() bool { return r.Confidence == "high" || r.Confidence == "m
 type Region struct {
 	Path       string `json:"region"`
 	Verdict    string `json:"verdict"`
-	TestGround bool   `json:"is test ground"`
+	TestGround bool   `json:"test_ground"`
 }
 
 // Watched reports whether something already judges a change here.

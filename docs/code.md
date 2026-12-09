@@ -64,7 +64,7 @@ Configuration depends on nothing. The logic reads only its own documents. The to
 ### Shape
 
 21. **Small packages, small interfaces, explicit dependencies.** A package is one idea, and an interface is declared where it is used and holds only what is used. Dependencies are passed in as fields or parameters, never reached through a mutable package variable. A package variable is fixed once it is made: a table, a compiled pattern, a `sync.OnceValue` of configuration.
-22. **Checked by machine where it can be.** `mise run test` runs these as tests: the order of imports, every test file named after the file it tests, the core naming no language or tool, configuration read strictly, no amount of time written into code (`TestNoAmountOfTimeIsWrittenInCode`), no comment telling an incident by its date (`TestNoCommentTellsAnIncidentByItsDate`), `gofmt`, `go vet`, and the race detector. A rule here that a machine could check and does not is owed a check, recorded in `docs/backlog.md`.
+22. **Checked by machine where it can be.** `mise run test` runs these as tests: the order of imports, every test file named after the file it tests, the rules of names, the core naming no language or tool, configuration read strictly, no amount of time written into code (`TestNoAmountOfTimeIsWrittenInCode`), no comment telling an incident by its date (`TestNoCommentTellsAnIncidentByItsDate`), `gofmt`, `go vet`, and the race detector. A rule here that a machine could check and does not is owed a check, recorded in `docs/backlog.md`.
 
 ## Layout
 
@@ -122,7 +122,7 @@ internal/
 
 ## Which way a package may import
 
-Imports run downward only, in this order. The table is read by [`test/architecture`](../test/architecture/architecture_test.go), which fails the build on a package the table does not place and on any import that runs upward:
+Imports run downward only, in this order. The table is read by [`test/architecture`](../test/architecture/levels_test.go), which fails the build on a package the table does not place and on any import that runs upward:
 
 | Level | Packages | What it knows |
 |---|---|---|
@@ -139,7 +139,7 @@ Imports run downward only, in this order. The table is read by [`test/architectu
 | 10 programs | `cmd/iflow` `cmd/iflow-icon` | Starting it |
 | 11 tests of the whole | `test/architecture` `test/deploy` | The program and its tree, checked whole |
 
-- The core is `flow` `agent/harness` `method` `method/meta` `method/artifact` `method/ledger` `service/protocol`: the method, carried. Not one string in it names a language, a tool or a file that marks one — every name, mark, extension and program that `language` and `tooling` know — as [`test/architecture`](../test/architecture/architecture_test.go) checks. The gate is left out of it because it judges the framework's own Go (R12, R22), not an estate's.
+- The core is `flow` `agent/harness` `method` `method/meta` `method/artifact` `method/ledger` `service/protocol`: the method, carried. Not one string in it names a language, a tool or a file that marks one — every name, mark, extension and program that `language` and `tooling` know — as [`test/architecture`](../test/architecture/levels_test.go) checks. The gate is left out of it because it judges the framework's own Go (R12, R22), not an estate's.
 - A package imports only from levels below its own. Two packages on one level do not import each other; when one must, it belongs a level up.
 - A screen — the window, the terminal — shows what the service holds and asks the service to act. It reads the method's data — documents, the workspace, the messages of the protocol — and never imports what carries or judges the work — `flow`, `agent/harness`, `agent/chat`, `method/gate`, `estate`, as `test/architecture` names them. Whatever a screen needs of them is a method of the protocol.
 - Nothing outside `screen/` and `cmd/` imports a package under `screen/`: the service knows no screen.
@@ -149,10 +149,22 @@ Imports run downward only, in this order. The table is read by [`test/architectu
 
 ## Names
 
-- A package is named for what it gives, short and in lower case, read at the call: `llm.Usage`, `textdiff.Unified`, `atomicfile.Write`. Never `util`, `common`, `helper`, `misc`, `types`, `api`, `model`; never the name of a standard package; never a word callers want for their own variables.
-- A name does not repeat its package: `models.Load`, not `models.LoadModels`; `atomicfile.Write`, not `atomicfile.WriteAtomic`.
-- MixedCaps, never underscores; an initialism keeps one case: `URL`, `ID`, `ServeHTTP`. No `Get` on a getter.
-- A name's length follows its reach: one letter in a three-line loop, a word across a package. A receiver is one or two letters, the same on every method of its type.
+A name is read far more often than it is written: it says what the thing is, in one style everywhere, so that a reader who knows one corner knows them all. English, British spelling (`catalogue`, `colour`), except a name another system gives (`color.NRGBA`, `http.StatusOK`).
+
+- **A package** is named for what it gives, one short lower-case word, read at the call: `llm.Usage`, `textdiff.Unified`, `atomicfile.Write`. Never `util`, `common`, `helper`, `misc`, `types`, `api`, `model`; never the name of a standard package; never a word callers want for their own variables.
+- **A file** is lower-case words joined by underscores, named for what it holds: `add_menu.go`, `one_shot.go`, `view_chat.go`. Words are never run together (`addmenu`), except where the joined word is the package's own name (`atomicfile.go` in `atomicfile`) or one word in English (`dropdown`, `websocket`). Files of one part of a package share its word first (`view_chat.go`, `view_spec.go`; `rules_plan.go`, `rules_spec.go`). A file built under a constraint ends in it: `_darwin`, `_unix`, `_other` for the platforms not named, `_nowindow` for the build without the window. Its test file is its name and `_test`. Never `util.go`, `helpers.go`, `common.go`, `misc.go`: what is in them belongs beside what uses it.
+- **A name in Go** does not repeat its package: `models.Load`, not `models.LoadModels`. MixedCaps, never underscores; an initialism keeps one case: `URL`, `ID`, `ServeHTTP`. No `Get` on a getter. A name's length follows its reach: one letter in a three-line loop, a word across a package.
+- **A type** is a noun for what a value is (`Change`, `Report`, `Price`); **a function** is a verb for what it does (`Load`, `admit`, `bringUp`), or a noun for what it returns when it does nothing else (`Default`, `Timings`); **a boolean** reads as a statement (`Closed`, `TestGround`, `ahead`).
+- **An interface** is named for what its holder is or can do: of one method, that method and `-er` where English has the word (`Readier`, `searcher`, as `fmt.Stringer`), else the role (`Document`, whose one method is `Markdown`) or what the holder can be held to (`Shaped`); of more, a noun for the role (`Estate`, `Executor`, `Reader`). It is declared where it is used.
+- **A receiver** is one or two letters from its type, the same on every method of the type.
+- **A constant or variable** at package level is a noun for the value, never a `k` or an all-caps prefix; a pattern is named for what it matches (`lowerWords`), not `re1`.
+- **A test** is named as a sentence of what holds, at least three words: `TestAnAnswerCutOffIsAskedAgain`, not `TestParse`.
+- **A key** this framework writes or reads as its own — in `config/`, in a settings file, in a document or index it keeps — is lower-case words joined by underscores: `backoff_first`, `show_landed`, `test_ground`. A key of a format another system defines keeps that system's spelling (`textDocument` for a language server, `mergedAt` from GitHub), and a model's or provider's name is spelled as its owner spells it (`deepseek-chat`). A unit is the last word of a key that has one: `suite_time`, `pack_tokens`, `budget_usd`.
+- **A file of configuration** is one plural or mass noun for what it holds: `tuning.json`, `timing.json`, `models.json`, `languages.json`, `catalogue.json`.
+- **A task** of `mise` is a lower-case verb or noun, words joined by hyphens, a group before a colon: `test`, `deploy`, `server:mail-lock`.
+- **A document** under `docs/` is lower-case words joined by hyphens: `data-model.md`.
+
+`test/architecture` (`names_test.go`) fails the build on a file not in lower-case words or named `util`, `common` and the like; an underscore in a Go name; a type whose receivers have two names; a test named in fewer than three words; a key of `config/` not in lower-case words; and a JSON key with a space.
 
 ## Errors, contexts and goroutines
 

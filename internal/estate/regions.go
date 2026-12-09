@@ -75,9 +75,9 @@ func verdict(share float64, named int) string {
 type RegionRow struct {
 	Region     string  `json:"region"`
 	Symbols    int     `json:"symbols"`
-	Named      int     `json:"named by a test"`
+	Named      int     `json:"named_by_test"`
 	Share      float64 `json:"share"`
-	TestGround bool    `json:"is test ground"`
+	TestGround bool    `json:"test_ground"`
 	Verdict    string  `json:"verdict"`
 }
 
@@ -135,8 +135,8 @@ type Observability struct {
 	Region    string   `json:"region"`
 	Verdict   string   `json:"verdict"`
 	Symbols   int      `json:"symbols"`
-	Named     int      `json:"named by a test"`
-	WatchedBy []string `json:"watched by"`
+	Named     int      `json:"named_by_test"`
+	WatchedBy []string `json:"watched_by"`
 	Why       string   `json:"why,omitempty"`
 }
 

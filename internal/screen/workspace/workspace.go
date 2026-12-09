@@ -310,11 +310,11 @@ func artifactID(id string) string {
 
 // attach hangs each finding on the items its message names, or on the change
 // when it names none.
-func (wc *Change) attach(rep protocol.Report) {
-	wc.Report = rep
-	wc.State = Checked
-	wc.General = nil
-	for _, it := range wc.Items {
+func (c *Change) attach(rep protocol.Report) {
+	c.Report = rep
+	c.State = Checked
+	c.General = nil
+	for _, it := range c.Items {
 		it.Findings = nil
 	}
 	for _, f := range rep.Findings {
@@ -322,26 +322,26 @@ func (wc *Change) attach(rep protocol.Report) {
 		for _, id := range artifact.IDs(f.Message) {
 			// A finding belongs to the object it names where that object is
 			// defined, not to every row that mentions it.
-			if it := wc.Item(id); it != nil && it.Kind != "Crossing" {
+			if it := c.Item(id); it != nil && it.Kind != "Crossing" {
 				it.Findings = append(it.Findings, f)
 				named = true
 			}
 		}
 		if !named {
-			wc.General = append(wc.General, f)
+			c.General = append(c.General, f)
 		}
 	}
 }
 
 // Links returns every pair of items where the first cites the second.
-func (wc *Change) Links() [][2]*Item {
+func (c *Change) Links() [][2]*Item {
 	var out [][2]*Item
-	for _, it := range wc.Items {
+	for _, it := range c.Items {
 		if it.Kind == "Crossing" {
 			continue
 		}
 		for _, ref := range it.Refs {
-			if to := wc.Item(ref); to != nil && to != it {
+			if to := c.Item(ref); to != nil && to != it {
 				out = append(out, [2]*Item{it, to})
 			}
 		}

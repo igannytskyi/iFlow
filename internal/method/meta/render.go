@@ -72,52 +72,52 @@ func (d Intent) Markdown() string {
 }
 
 // Markdown renders the specification.
-func (d Specification) Markdown() string {
+func (s Specification) Markdown() string {
 	var b strings.Builder
-	b.WriteString("# Specification — " + d.Name + "\n\n")
-	head := []string{"Id", d.ID, "Intent", d.Intent, "Default class", string(d.Class)}
-	if d.Route != "" {
-		head = append(head, "Route", string(d.Route))
+	b.WriteString("# Specification — " + s.Name + "\n\n")
+	head := []string{"Id", s.ID, "Intent", s.Intent, "Default class", string(s.Class)}
+	if s.Route != "" {
+		head = append(head, "Route", string(s.Route))
 	}
 	b.WriteString(fields(head...))
-	if d.Prose != "" {
-		b.WriteString("\n" + strings.TrimSpace(d.Prose) + "\n")
+	if s.Prose != "" {
+		b.WriteString("\n" + strings.TrimSpace(s.Prose) + "\n")
 	}
 	var crit [][]string
-	for _, c := range d.Criteria {
+	for _, c := range s.Criteria {
 		crit = append(crit, []string{c.ID, c.Criterion, c.When, c.Then, string(c.Plan), string(c.Procedure), string(c.Evidence), c.Threshold})
 	}
 	b.WriteString("\n## Acceptance criteria\n\n" + table([]string{"Id", "Criterion", "When", "Then", "Plan", "Procedure", "Required evidence", "Threshold"}, crit))
 	var term [][]string
-	for _, t := range d.Termination {
+	for _, t := range s.Termination {
 		term = append(term, []string{t.Condition, t.Action})
 	}
 	b.WriteString("\n## Termination\n\n" + table([]string{"Condition", "Action"}, term))
 	var scope [][]string
-	for i := range max(len(d.Scope.Included), len(d.Scope.Excluded)) {
+	for i := range max(len(s.Scope.Included), len(s.Scope.Excluded)) {
 		row := []string{"", ""}
-		if i < len(d.Scope.Included) {
-			row[0] = d.Scope.Included[i]
+		if i < len(s.Scope.Included) {
+			row[0] = s.Scope.Included[i]
 		}
-		if i < len(d.Scope.Excluded) {
-			row[1] = d.Scope.Excluded[i]
+		if i < len(s.Scope.Excluded) {
+			row[1] = s.Scope.Excluded[i]
 		}
 		scope = append(scope, row)
 	}
 	b.WriteString("\n## Scope\n\n" + table([]string{"Included", "Excluded"}, scope))
 	var arb [][]string
-	for _, a := range d.Arbiters {
+	for _, a := range s.Arbiters {
 		arb = append(arb, []string{a.Path, a.Arbitrates})
 	}
 	b.WriteString("\n## Arbiter\n\n" + table([]string{"Path", "What it arbitrates"}, arb))
-	if len(d.Inputs) > 0 {
+	if len(s.Inputs) > 0 {
 		var in [][]string
-		for _, i := range d.Inputs {
+		for _, i := range s.Inputs {
 			in = append(in, []string{i.Input, i.InScope})
 		}
 		b.WriteString("\n## Arbiter inputs\n\n" + table([]string{"Input", "In scope?"}, in))
 	}
-	b.WriteString(sections(d.Sections))
+	b.WriteString(sections(s.Sections))
 	return b.String()
 }
 

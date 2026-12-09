@@ -6,9 +6,9 @@
       "keychain": "iflow.deepseek",
       "prices": {
         "deepseek-chat": {
-          "In": 0.3,
-          "Cached": 0.03,
-          "Out": 1.2
+          "in": 0.3,
+          "cached": 0.03,
+          "out": 1.2
         }
       }
     },

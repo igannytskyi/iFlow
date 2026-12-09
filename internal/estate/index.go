@@ -22,7 +22,7 @@ type Record struct {
 	// Digest is the file's contents, as derived: what the record stands for.
 	Digest     string          `json:"digest"`
 	When       string          `json:"when"`
-	ReadBy     string          `json:"read by"`
+	ReadBy     string          `json:"read_by"`
 	Symbols    []reader.Symbol `json:"symbols"`
 	Fields     []reader.Symbol `json:"fields,omitempty"`
 	Calls      []reader.Call   `json:"calls"`

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -124,7 +125,7 @@ func (u *UI) foundationDetail(p *project, n int) []W {
 				areas = append(areas, []string{name, money(k.CostUSD), tokens(k.Input + k.CacheWrite + k.CacheRead), tokens(k.Output), elapsed(k.ElapsedMS)})
 			}
 		}
-		for _, m := range sortedStrings(byModel) {
+		for _, m := range slices.Sorted(maps.Keys(byModel)) {
 			k := byModel[m]
 			ms = append(ms, []string{m, money(k.CostUSD), tokens(k.Input + k.CacheWrite + k.CacheRead), tokens(k.Output)})
 		}
@@ -157,7 +158,7 @@ func (u *UI) foundationDetail(p *project, n int) []W {
 			for _, o := range p.led.Owed {
 				owed = append(owed, []string{o.Ref, o.Ground})
 			}
-			for _, ref := range sortedStrings(p.led.Settled) {
+			for _, ref := range slices.Sorted(maps.Keys(p.led.Settled)) {
 				settled = append(settled, []string{ref, p.led.Settled[ref]})
 			}
 		}

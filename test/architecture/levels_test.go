@@ -1,0 +1,168 @@
+package architecture
+
+import (
+	"bufio"
+	"os"
+	"os/exec"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// The order packages may import one another in is the table in
+// docs/code.md, read here, so that what is written and what is checked are
+// one thing.
+
+// engine is what carries or judges the work, which a screen never imports.
+var engine = []string{"flow", "agent/harness", "agent/chat", "method/gate", "estate"}
+
+// screens are the packages a person looks at.
+var screens = []string{"screen/ui", "screen/tui"}
+
+// levels reads the table of levels from docs/code.md: each package's level.
+func levels(t *testing.T) map[string]int {
+	t.Helper()
+	f, err := os.Open("docs/code.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	row := regexp.MustCompile(`^\| (\d+) [^|]*\| ([^|]*)\|`)
+	name := regexp.MustCompile("`([^`]+)`")
+	level := map[string]int{}
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		m := row.FindStringSubmatch(sc.Text())
+		if m == nil {
+			continue
+		}
+		n, _ := strconv.Atoi(m[1])
+		for _, p := range name.FindAllStringSubmatch(m[2], -1) {
+			level[p[1]] = n
+		}
+	}
+	if err := sc.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(level) == 0 {
+		t.Fatal("docs/code.md has no table of levels")
+	}
+	return level
+}
+
+// imports is every package of the module, by its short name, with the
+// packages of the module it imports.
+func imports(t *testing.T) map[string][]string {
+	t.Helper()
+	out, err := exec.Command("go", "list", "-f", `{{.ImportPath}}{{range .Imports}} {{.}}{{end}}`, "./...").Output()
+	if err != nil {
+		t.Fatalf("go list: %v", err)
+	}
+	pkgs := map[string][]string{}
+	for line := range strings.Lines(string(out)) {
+		fields := strings.Fields(line)
+		var own []string
+		for _, imp := range fields[1:] {
+			if short, ok := shortName(imp); ok {
+				own = append(own, short)
+			}
+		}
+		short, _ := shortName(fields[0])
+		pkgs[short] = own
+	}
+	return pkgs
+}
+
+// shortName is a package's path as docs/code.md writes it: within
+// internal/ without it, the module's root as iflow; ok is false for a
+// package outside the module.
+func shortName(path string) (string, bool) {
+	switch {
+	case path == module:
+		return "iflow", true
+	case strings.HasPrefix(path, module+"/internal/"):
+		return strings.TrimPrefix(path, module+"/internal/"), true
+	case strings.HasPrefix(path, module+"/"):
+		return strings.TrimPrefix(path, module+"/"), true
+	}
+	return "", false
+}
+
+// placed is the level of pkg: its own, or that of the package whose
+// internal/ holds it.
+func placed(level map[string]int, pkg string) (int, bool) {
+	if n, ok := level[pkg]; ok {
+		return n, true
+	}
+	if owner, _, ok := strings.Cut(pkg, "/internal/"); ok {
+		n, ok := level[owner]
+		return n, ok
+	}
+	return 0, false
+}
+
+func TestEveryPackageHasItsLevel(t *testing.T) {
+	t.Parallel()
+	level, pkgs := levels(t), imports(t)
+	for pkg := range pkgs {
+		if _, ok := placed(level, pkg); !ok {
+			t.Errorf("%s has no level in docs/code.md", pkg)
+		}
+	}
+	for pkg := range level {
+		if _, ok := pkgs[pkg]; !ok {
+			t.Errorf("docs/code.md places %s, which is no package", pkg)
+		}
+	}
+}
+
+func TestPackagesImportDownward(t *testing.T) {
+	t.Parallel()
+	level, pkgs := levels(t), imports(t)
+	for pkg, imps := range pkgs {
+		own, ok := placed(level, pkg)
+		if !ok {
+			continue // said by TestEveryPackageHasItsLevel
+		}
+		for _, imp := range imps {
+			if strings.HasPrefix(imp, pkg+"/internal/") {
+				continue // a package's own internals
+			}
+			if n, ok := placed(level, imp); ok && n >= own {
+				t.Errorf("%s (level %d) imports %s (level %d): imports run downward only", pkg, own, imp, n)
+			}
+		}
+	}
+}
+
+func TestScreensDoNotReachTheEngine(t *testing.T) {
+	t.Parallel()
+	pkgs := imports(t)
+	for _, screen := range screens {
+		var got []string
+		for _, imp := range pkgs[screen] {
+			if slices.Contains(engine, imp) {
+				got = append(got, imp)
+			}
+		}
+		if len(got) > 0 {
+			t.Errorf("%s imports the engine %v: a screen asks the service", screen, got)
+		}
+	}
+}
+
+func TestOnlyScreensImportScreens(t *testing.T) {
+	t.Parallel()
+	for pkg, imps := range imports(t) {
+		if strings.HasPrefix(pkg, "screen/") || strings.HasPrefix(pkg, "cmd/") {
+			continue
+		}
+		for _, imp := range imps {
+			if strings.HasPrefix(imp, "screen/") {
+				t.Errorf("%s imports %s: the service and what it carries know no screen", pkg, imp)
+			}
+		}
+	}
+}
