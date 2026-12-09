@@ -141,7 +141,7 @@ func (app *App) carry(ctx context.Context, accept, ask bool, begin func(*service
 		return app.fatal(err)
 	}
 	answers := bufio.NewScanner(os.Stdin)
-	shown, asked := 0, ""
+	shown, asked := 0, 0
 	for {
 		select {
 		case <-ctx.Done():
@@ -164,8 +164,10 @@ func (app *App) carry(ctx context.Context, accept, ask bool, begin func(*service
 			fmt.Fprintf(app.Out, "%s %d  %s\n", mark, st.Area, st.Text)
 		}
 		shown = len(s.Steps)
-		if s.Question != "" && s.Question != asked {
-			asked = s.Question
+		// A question is told from the one answered before by its count, not
+		// its words: assurance, carried again, asks the same words anew.
+		if s.Question != "" && s.Asked != asked {
+			asked = s.Asked
 			switch {
 			case accept:
 				fmt.Fprintln(app.Out, "? "+s.Question+" — accepted with --accept, without reading")

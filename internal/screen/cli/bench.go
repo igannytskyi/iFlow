@@ -480,13 +480,13 @@ func benchOne(ctx context.Context, c *service.Client, follow func(run string) <-
 		res.Outcome, res.Why = "broken", err.Error()
 		return res
 	}
-	answered := ""
+	answered := 0
 	var s service.State
 	for {
 		var ok bool
 		if s, ok = c.Run(id); ok {
-			if key := fmt.Sprint(s.Areas, s.Question, len(s.Steps)); s.Question != "" && key != answered {
-				answered = key
+			if s.Question != "" && s.Asked != answered {
+				answered = s.Asked
 				res.Asked++
 				if err := c.AcceptAs(ctx, id, "the bench, which answers yes"); err != nil {
 					res.Outcome, res.Why = "broken", err.Error()
