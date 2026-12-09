@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/igannytskyi/iflow/internal/agent/harness"
 	"github.com/igannytskyi/iflow/internal/estate"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/method/gate"
@@ -95,31 +96,47 @@ func TestAUnitsCheckFailingOnlyAsTheEstateDidPasses(t *testing.T) {
 // passes the gate.
 func TestWhatHoldsAlreadyIsAnAnswer(t *testing.T) {
 	t.Parallel()
-	repo := estateFixture(t)
-	est := estate.NewLocal()
-	cfg := Config{Model: stubModel{answer: spec}, Estate: est, Gate: gate.New(est), Person: "a test",
-		Executor: stubExecutor{files: map[string]string{
-			"shout_test.go": "package greet\n\nimport \"testing\"\n\nfunc TestShout(t *testing.T) {\n\tif Greet(\"a\") != \"Hello, a\" {\n\t\tt.Fatal()\n\t}\n}\n",
-			"greet.go":      "package greet\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n",
-		}}}
-	before, _ := os.ReadFile(filepath.Join(repo, "greet.go"))
-	var run *Run
-	run = New(cfg, repo, "make sure the greeting names the person", func() {
-		if v := run.View(); v.Question != "" {
-			go run.Accept()
-		}
-	})
-	if err := run.Start(context.Background()); !errors.Is(err, ErrHolds) {
-		t.Fatalf("ended %v", err)
+	files := map[string]string{
+		"shout_test.go": "package greet\n\nimport \"testing\"\n\nfunc TestShout(t *testing.T) {\n\tif Greet(\"a\") != \"Hello, a\" {\n\t\tt.Fatal()\n\t}\n}\n",
+		"greet.go":      "package greet\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n",
 	}
-	if b, _ := os.ReadFile(filepath.Join(repo, "greet.go")); string(b) != string(before) {
-		t.Error("something was changed")
+	var answers []string
+	for _, tc := range []struct {
+		name     string
+		executor harness.Executor
+	}{
+		{"found after the unit", stubExecutor{files: files}},
+		// Its tests, held as they are written, are found to hold already:
+		// the agent is not told to mend them.
+		{"found as its tests are written", testsFirst{stubExecutor{files: files}, &answers}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := estateFixture(t)
+			est := estate.NewLocal()
+			cfg := Config{Model: stubModel{answer: spec}, Estate: est, Gate: gate.New(est), Person: "a test", Executor: tc.executor}
+			before, _ := os.ReadFile(filepath.Join(repo, "greet.go"))
+			var run *Run
+			run = New(cfg, repo, "make sure the greeting names the person", func() {
+				if v := run.View(); v.Question != "" {
+					go run.Accept()
+				}
+			})
+			if err := run.Start(context.Background()); !errors.Is(err, ErrHolds) {
+				t.Fatalf("ended %v", err)
+			}
+			if b, _ := os.ReadFile(filepath.Join(repo, "greet.go")); string(b) != string(before) {
+				t.Error("something was changed")
+			}
+			c, _ := artifact.Load(run.View().Dir)
+			if why, closed := c.Closed(); !closed || !strings.Contains(why, "holds already") {
+				t.Errorf("not closed as holding already: %q", why)
+			}
+			if rep := cfg.Gate.Check(context.Background(), c); !rep.Passed() {
+				t.Errorf("it does not pass the gate: %v", rep.Problems())
+			}
+		})
 	}
-	c, _ := artifact.Load(run.View().Dir)
-	if why, closed := c.Closed(); !closed || !strings.Contains(why, "holds already") {
-		t.Errorf("not closed as holding already: %q", why)
-	}
-	if rep := cfg.Gate.Check(context.Background(), c); !rep.Passed() {
-		t.Errorf("it does not pass the gate: %v", rep.Problems())
+	if len(answers) != 1 || answers[0] != "" {
+		t.Errorf("tests that hold already were sent back to be mended: %q", answers)
 	}
 }

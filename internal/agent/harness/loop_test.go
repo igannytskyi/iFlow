@@ -651,12 +651,12 @@ func TestAnAgentIsNotDoneUntilItsTestsAreHeld(t *testing.T) {
 		{Content: "done now"},
 	}}
 	asked := 0
-	hold := func(context.Context) string {
+	hold := func(context.Context) Held {
 		asked++
 		if b, _ := os.ReadFile(filepath.Join(ws, "a_test.txt")); string(b) != "judges the outcome" {
-			return "- [blocking] a_test.txt: it judges a field, not the outcome"
+			return Held{Why: "- [blocking] a_test.txt: it judges a field, not the outcome"}
 		}
-		return ""
+		return Held{Stand: true}
 	}
 	res, err := Loop{Model: m}.Run(context.Background(), Task{Workspace: ws, Goal: "g", Scope: []string{"a_test.txt"}, HoldTests: hold}, func(Event) {})
 	if err != nil {

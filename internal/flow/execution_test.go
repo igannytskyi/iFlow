@@ -408,9 +408,9 @@ func (e testsFirst) Run(ctx context.Context, t harness.Task, emit func(harness.E
 		}
 		writeLedger(t)
 		for range 2 {
-			why := t.HoldTests(ctx)
-			*e.answers = append(*e.answers, why)
-			if why == "" {
+			h := t.HoldTests(ctx)
+			*e.answers = append(*e.answers, h.Why)
+			if h.Stand || h.Already {
 				break
 			}
 		}

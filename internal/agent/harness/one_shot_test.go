@@ -273,11 +273,11 @@ func TestAOneShotsTestsAreHeldBeforeItsCodeIsChecked(t *testing.T) {
 		"=== FILE: a_test.txt\njudges a field\n=== END\n=== SUMMARY: first",
 		"=== FILE: a_test.txt\njudges the outcome\n=== END\n=== SUMMARY: second",
 	}}
-	hold := func(context.Context) string {
+	hold := func(context.Context) Held {
 		if b, _ := os.ReadFile(filepath.Join(ws, "a_test.txt")); !strings.Contains(string(b), "outcome") {
-			return "- [blocking] a_test.txt: it judges a field, not the outcome"
+			return Held{Why: "- [blocking] a_test.txt: it judges a field, not the outcome"}
 		}
-		return ""
+		return Held{Stand: true}
 	}
 	res, err := Oneshot{Model: m, Attempts: 2}.Run(context.Background(),
 		Task{Workspace: ws, Goal: "g", Scope: []string{"a_test.txt"}, Check: []string{"true"}, HoldTests: hold}, func(Event) {})

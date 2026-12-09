@@ -47,8 +47,9 @@ type workspace struct {
 	quick     func(files []string) []string
 	diagnose  func(ctx context.Context, files []string) (bool, string, error)
 	focus     func(pattern, path string) []string
-	holdTests func(ctx context.Context) (why string)
-	// testsHeld is whether holdTests last held the tests.
+	holdTests func(ctx context.Context) Held
+	// testsHeld is whether holdTests last held the tests, or found what
+	// they judge holding already.
 	testsHeld bool
 	ctx       context.Context
 
@@ -327,12 +328,15 @@ var tools = []tool{
 			if w.holdTests == nil {
 				return "", errRefused{"no tests of yours are held here: go on"}
 			}
-			why := w.holdTests(w.ctx)
-			w.testsHeld = why == ""
-			if w.testsHeld {
+			h := w.holdTests(w.ctx)
+			w.testsHeld = h.Stand || h.Already
+			switch {
+			case h.Already:
+				return "they pass on the repository as it stood: what they judge holds already. Write no code; say you are done, and that it holds", nil
+			case h.Stand:
 				return "they stand: write the code that makes them pass", nil
 			}
-			return "they do not stand yet; mend them, then call tests_written again:\n" + why, nil
+			return "they do not stand yet; mend them, then call tests_written again:\n" + h.Why, nil
 		}, false},
 	{"run_check", "Run the unit's check — the repository's own tests or build — and see the result.", `{"type":"object","properties":{}}`,
 		func(w *workspace, _ map[string]string) (string, error) {

@@ -77,10 +77,9 @@ type Task struct {
 	// written, before the code they judge is: whether they judge what
 	// their criteria state and fail on the estate as it stood — asked by a
 	// loop's agent when it says so (tests_written), and of a one-shot's
-	// answer once its files are written. "" holds them; anything else is
-	// what to mend, which the agent is told. Until it holds them the agent
-	// is not done.
-	HoldTests func(ctx context.Context) (why string)
+	// answer once its files are written. Until they stand, or what they
+	// judge is found to hold already, the agent is not done.
+	HoldTests func(ctx context.Context) Held
 	// Held, where given, is the Context without the files the unit may
 	// change: handed whole in every turn, those files beside it as they
 	// stand, so that the agent never reads again what it was handed.
@@ -97,6 +96,18 @@ type Task struct {
 	// together; unbounded when zero, the run then bounded by its budget and
 	// its steps.
 	MaxRead int
+}
+
+// Held is how a unit's tests stood when they were held to their criteria.
+type Held struct {
+	// Stand is whether they judge what their criteria state, and fail on
+	// the estate as it stood.
+	Stand bool
+	// Already is whether they pass on the estate as it stood: what they
+	// judge holds already, and no code is to be written for it.
+	Already bool
+	// Why is what to mend, where they neither stand nor find it held.
+	Why string
 }
 
 // Kind says what a step was.
