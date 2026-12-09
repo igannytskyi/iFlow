@@ -83,7 +83,7 @@ func (u *UI) takeAdded() {
 // brought to how the project stands at its service, and read again where
 // anything moved. Which changes are carried now, the service says.
 func (u *UI) watchRemote(p *project) {
-	go func() {
+	u.watching.Go(func() {
 		every := time.NewTicker(u.bounds().Screen.Looked.D())
 		defer every.Stop()
 		for {
@@ -99,5 +99,5 @@ func (u *UI) watchRemote(p *project) {
 			case <-every.C:
 			}
 		}
-	}()
+	})
 }

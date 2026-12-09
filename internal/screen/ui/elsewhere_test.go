@@ -71,6 +71,9 @@ func TestAWindowShowsTheProjectsOfAServiceElsewhere(t *testing.T) {
 		return service.Dial(ctx, socket, "a test", changed)
 	}}}}, s)
 	u.post = func(context.Context, string, string, string) error { return nil }
+	// Registered after the copies' folder, this runs before it is taken
+	// away: the copies are no longer written when it goes.
+	t.Cleanup(func() { cancel(); u.watching.Wait() })
 
 	if u.cur == nil || u.cur.path != first || u.cur.kept == nil {
 		t.Fatalf("the window does not show the service's project: %+v", u.cur)
@@ -177,6 +180,7 @@ func TestAWindowShowsTheProjectsOfEachServiceItSpeaksTo(t *testing.T) {
 	s := &settings{Widths: map[string]float32{}, path: filepath.Join(t.TempDir(), "desk.json")}
 	u := newUI(ctx, Options{Model: m, Parallel: 2, Projects: []string{near}, Services: []Service{here, there}}, s)
 	u.post = func(context.Context, string, string, string) error { return nil }
+	t.Cleanup(func() { cancel(); u.watching.Wait() })
 
 	if len(u.projects) != 2 {
 		t.Fatalf("the window shows %d projects, want this machine's and the server's", len(u.projects))
