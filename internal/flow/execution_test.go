@@ -390,6 +390,69 @@ func TestTestsTheReviewerRefusesAreMendedByTheSameAgent(t *testing.T) {
 	}
 }
 
+// testsFirst is an agent that writes its tests and their ledger first and
+// says so, mending them once if told to, then writes the code.
+type testsFirst struct {
+	stubExecutor
+	answers *[]string
+}
+
+func (e testsFirst) Run(ctx context.Context, t harness.Task, emit func(harness.Event)) (harness.Result, error) {
+	if t.HoldTests != nil {
+		for _, p := range t.Scope {
+			if strings.HasSuffix(p, "_test.go") {
+				if err := os.WriteFile(filepath.Join(t.Workspace, p), []byte(e.files[p]), 0o644); err != nil {
+					return harness.Result{Terminal: harness.FailedTask}, err
+				}
+			}
+		}
+		writeLedger(t)
+		for range 2 {
+			why := t.HoldTests(ctx)
+			*e.answers = append(*e.answers, why)
+			if why == "" {
+				break
+			}
+		}
+	}
+	return e.stubExecutor.Run(ctx, t, emit)
+}
+
+// Tests are held to their criteria as soon as they are written, before
+// the code: what the reviewer finds goes to the agent writing them, which
+// mends them there, and assurance takes them as they were held rather than
+// sending the whole change back through execution.
+func TestTestsAreHeldWhereTheyAreWritten(t *testing.T) {
+	t.Parallel()
+	est := estate.NewLocal()
+	var goals, answers []string
+	asked := &atomic.Int32{}
+	cfg := Config{Model: testsBlocked{stubModel{answer: spec}, asked}, Executor: testsFirst{stubExecutor{goals: &goals, files: shoutFiles}, &answers},
+		Estate: est, Gate: gate.New(est), Person: "a test", One: true}
+	run, _, err := carry(t, cfg)
+	if err != nil {
+		t.Fatalf("the task stopped: %v", err)
+	}
+	if len(answers) != 2 || !strings.Contains(answers[0], "an empty name is not judged") || answers[1] != "" {
+		for _, s := range run.View().Steps {
+			t.Logf("%d %s", s.Area, s.Text)
+		}
+		t.Errorf("the agent was not told what to mend, then that its tests stand: %q", answers)
+	}
+	if n := asked.Load(); n != 2 {
+		t.Errorf("the tests were reviewed %d times, want twice as they were written and not again", n)
+	}
+	if len(goals) != 1 {
+		t.Errorf("the change went through execution %d times", len(goals))
+	}
+	if !strings.Contains(goals[0], "tests_written") || !strings.Contains(goals[0], "fitted to the code") {
+		t.Errorf("the agent was not told beforehand how its tests are held: %q", goals[0])
+	}
+	if b, _ := os.ReadFile(filepath.Join(run.View().Dir, "05-assurance.md")); !strings.Contains(string(b), "before the code") {
+		t.Errorf("assurance does not say the tests were held as they were written:\n%s", b)
+	}
+}
+
 // A change too large for one agent is handed to the planner to divide.
 func TestAChangeTooLargeForOneAgentIsDivided(t *testing.T) {
 	t.Parallel()

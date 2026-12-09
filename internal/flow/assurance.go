@@ -78,7 +78,16 @@ func (r *Run) assure(ctx context.Context) error {
 		// without that, they support no verdict (R3).
 		independence, sound := meta.ByExecutor, true
 		how := "written by " + prep.id + " with the code, and failed against the estate as it stood without it — candidates/" + ca + "/failing-before.txt"
-		v, err := r.reviewTests(ctx, prep, ws)
+		v, err := review{}, error(nil)
+		r.mu.Lock()
+		h, held := r.held[prep.id]
+		r.mu.Unlock()
+		if held {
+			v = h.review
+			how += "; held to the criteria as they were written, before the code"
+		} else {
+			v, err = r.reviewTests(ctx, prep, ws, 5)
+		}
 		switch {
 		case err != nil:
 			independence, sound = meta.NotIndependent, false
@@ -266,22 +275,26 @@ func (r *Run) keepReport(ev, raw string) {
 	}
 }
 
-// testsReviewSystem is what the reviewer of a change unit's tests is told.
-const testsReviewSystem = `You review the tests of a change, written by the same agent that wrote its code, before the change lands. You wrote neither. Each test is said to judge one acceptance criterion; you hold each to the one it judges.
-
-A finding is blocking where a test:
+// testsRule is what holds a test to its criterion: the reviewer judges by
+// it, and the agent that writes the tests is told it before it writes them.
+const testsRule = `A finding is blocking where a test:
 - judges nothing its criterion states, or less than it states: it would pass on a change that does not reach the criterion's goal;
 - asserts what the criterion leaves open — a helper's name, a private field, an internal order of calls, a message's exact wording the criterion does not fix — so that another correct implementation would fail it;
 - was fitted to the code rather than to the criterion: it asserts what the code happens to do, where the criterion says otherwise or says nothing.
 
-A test that judges its criterion through what a person or a caller of the estate uses, and asserts the outcome the criterion states, is sound however it is written. Style, naming and coverage beyond the criterion are not blocking.
+A test that judges its criterion through what a person or a caller of the estate uses, and asserts the outcome the criterion states, is sound however it is written. Style, naming and coverage beyond the criterion are not blocking.`
+
+// testsReviewSystem is what the reviewer of a change unit's tests is told.
+const testsReviewSystem = `You review the tests of a change, written by the agent that writes its code — as soon as they are written, or before the change lands. You wrote neither. Each test is said to judge one acceptance criterion; you hold each to the one it judges.
+
+` + testsRule + `
 
 ` + reviewForm
 
 // reviewTests has a reviewer who wrote neither hold the tests a change
 // unit wrote with its code to the criteria they judge, each beside its
 // criterion, the tests as they stand in ws.
-func (r *Run) reviewTests(ctx context.Context, u unit, ws string) (review, error) {
+func (r *Run) reviewTests(ctx context.Context, u unit, ws string, area int) (review, error) {
 	var b strings.Builder
 	b.WriteString("# The criteria the new tests judge\n\n")
 	for i, c := range r.spec.Criteria {
@@ -305,5 +318,5 @@ func (r *Run) reviewTests(ctx context.Context, u unit, ws string) (review, error
 		}
 		b.WriteString("\n# " + f + "\n\n```\n" + string(src) + "\n```\n")
 	}
-	return r.reviewed(ctx, r.cfg.reviewer(), 5, "tests", testsReviewSystem, b.String(), 1)
+	return r.reviewed(ctx, r.cfg.reviewer(), area, "tests", testsReviewSystem, b.String(), 1)
 }

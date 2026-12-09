@@ -636,3 +636,42 @@ func TestOldAnswersAreCutOnlyBeyondTheTurnsBound(t *testing.T) {
 		t.Errorf("a turn of about 128k tokens came to %d, with %d answers cut", size, cut)
 	}
 }
+
+// An agent whose tests are held before its code is not done until they
+// are: it is told so, tests_written answers what to mend, and once they
+// stand it is done.
+func TestAnAgentIsNotDoneUntilItsTestsAreHeld(t *testing.T) {
+	ws := t.TempDir()
+	var sent [][]llm.Message
+	m := chatting{sent: &sent, turns: []llm.Message{
+		{Content: "done"},
+		calling("tests_written", nil),
+		calling("write_file", map[string]string{"path": "a_test.txt", "content": "judges the outcome"}),
+		calling("tests_written", nil),
+		{Content: "done now"},
+	}}
+	asked := 0
+	hold := func(context.Context) string {
+		asked++
+		if b, _ := os.ReadFile(filepath.Join(ws, "a_test.txt")); string(b) != "judges the outcome" {
+			return "- [blocking] a_test.txt: it judges a field, not the outcome"
+		}
+		return ""
+	}
+	res, err := Loop{Model: m}.Run(context.Background(), Task{Workspace: ws, Goal: "g", Scope: []string{"a_test.txt"}, HoldTests: hold}, func(Event) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Terminal != Candidate || res.Summary != "done now" || asked != 2 {
+		t.Fatalf("the run ended %+v, its tests asked to be held %d times", res, asked)
+	}
+	if told := sent[1][len(sent[1])-1]; told.Role != "user" || !strings.Contains(told.Content, "tests_written") {
+		t.Errorf("an agent done before its tests were held was not told so: %+v", told)
+	}
+	if got := sent[2][len(sent[2])-1]; !strings.Contains(got.Content, "judges a field") {
+		t.Errorf("tests_written did not answer what to mend: %q", got.Content)
+	}
+	if got := sent[4][len(sent[4])-1]; !strings.Contains(got.Content, "they stand") {
+		t.Errorf("tests_written did not answer that they stand: %q", got.Content)
+	}
+}
