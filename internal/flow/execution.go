@@ -3,6 +3,7 @@ package flow
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -522,8 +523,9 @@ func (r *Run) ledgerFiles(tests []string) []string {
 }
 
 // keep says why a file, as a unit's write left it, no longer holds a test
-// another unit wrote to judge a criterion: those a unit may change as the
-// criteria ask, never take out. Nil where the ledger holds no other's test.
+// another unit wrote to judge a criterion, or a test the estate had before
+// the change: those a unit may change as the criteria ask, never take out —
+// an estate's test only where the specification names it.
 func (r *Run) keep(unit string) func(rel string, content []byte) string {
 	kept := map[string][]string{}
 	r.mu.Lock()
@@ -533,28 +535,43 @@ func (r *Run) keep(unit string) func(rel string, content []byte) string {
 		}
 	}
 	r.mu.Unlock()
-	if len(kept) == 0 {
-		return nil
-	}
+	// What the specification says is to be taken out: a test of the
+	// estate's it names may go, and no other.
+	said, _ := json.Marshal(r.spec)
 	return func(rel string, content []byte) string {
-		names := kept[rel]
-		if len(names) == 0 {
-			return ""
-		}
 		var have []string
 		if content != nil {
 			have = language.TestsDeclared(rel, content)
 		}
-		var gone []string
-		for _, n := range names {
-			if !slices.Contains(have, n) {
-				gone = append(gone, n)
+		gone := func(names []string) []string {
+			var out []string
+			for _, n := range names {
+				if !slices.Contains(have, n) {
+					out = append(out, n)
+				}
 			}
+			return out
 		}
-		if len(gone) == 0 {
+		if g := gone(kept[rel]); len(g) > 0 {
+			return fmt.Sprintf("%s would no longer hold %s, which judge the criteria and were written by another unit: change them only as the criteria ask, and keep each; nothing was written", rel, strings.Join(g, ", "))
+		}
+		if r.repo == "" {
 			return ""
 		}
-		return fmt.Sprintf("%s would no longer hold %s, which judge the criteria and were written by another unit: change them only as the criteria ask, and keep each; nothing was written", rel, strings.Join(gone, ", "))
+		was, err := os.ReadFile(filepath.Join(r.repo, filepath.FromSlash(rel)))
+		if err != nil {
+			return ""
+		}
+		var estate []string
+		for _, n := range language.TestsDeclared(rel, was) {
+			if !strings.Contains(string(said), n) {
+				estate = append(estate, n)
+			}
+		}
+		if g := gone(estate); len(g) > 0 {
+			return fmt.Sprintf("%s would no longer hold %s, which the estate had before this change and which judge something it did not ask to change: keep each as it was — write your tests beside them; nothing was written", rel, strings.Join(g, ", "))
+		}
+		return ""
 	}
 }
 
