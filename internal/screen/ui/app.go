@@ -46,6 +46,10 @@ type UI struct {
 	// is read at.
 	sites  []*site
 	routes routes
+	// watching is the goroutines that keep a remote project's copy
+	// current: each ends when the window's context does, and what owns
+	// the copies waits for them before it takes the copies away.
+	watching sync.WaitGroup
 	// runOf is the project each run the window holds belongs to, so that
 	// what the service tells of a run reaches its project: told from the
 	// client's goroutine, it is guarded.
