@@ -259,7 +259,7 @@ func (r *Run) byAgent(ctx context.Context, i int, ws string, on []onto, scope []
 	task := harness.Task{Workspace: ws, Goal: goal, Scope: scope, Context: pack.String(), Held: pack.Held().String(), BudgetUSD: r.left()}
 	task.Widen = func(path string) string { return r.widen(i, path) }
 	if own := r.testsOf(u); ok && len(own.scope) > 0 {
-		task.HoldTests = func(ctx context.Context) string { return r.holdTests(ctx, u, own, c, ws, prof) }
+		task.HoldTests = func(ctx context.Context) harness.Held { return r.holdTests(ctx, u, own, c, ws, prof) }
 	}
 	task.Tests = r.criterionTests(i)
 	if i == len(r.units)-1 {
@@ -738,26 +738,27 @@ type heldTests struct {
 
 // holdTests holds the tests a unit says it has written, before its code:
 // its ledger holds, the tests fail on the estate as it stood, and a
-// reviewer who wrote neither finds nothing in them that stops them. ""
-// holds them, and keeps them held; anything else is what to mend. After
-// as many rounds as a document is reviewed, the tests are let go on
-// unheld: assurance reads them again with the code.
-// The rounds are those a document is mended in after its review.
-func (r *Run) holdTests(ctx context.Context, u, own unit, c *carried, ws string, prof profile) string {
+// reviewer who wrote neither finds nothing in them that stops them; or
+// they pass on the estate as it stood, and what they judge holds already,
+// which the change then answers. Otherwise they are to be mended — for as
+// many rounds as a document is mended in after its review, and then let
+// go on unheld: assurance reads them again with the code.
+func (r *Run) holdTests(ctx context.Context, u, own unit, c *carried, ws string, prof profile) harness.Held {
 	if r.heldAsTheyAre(u.id, ws) {
-		return ""
+		return harness.Held{Stand: true}
 	}
 	tests, breaks := r.readLedger(ws, own)
 	if len(breaks) > 0 {
-		return "the ledger does not hold: " + strings.Join(breaks, "; ")
+		return harness.Held{Why: "the ledger does not hold: " + strings.Join(breaks, "; ")}
 	}
 	err := r.judgesSomething(ctx, u, carried{ca: c.ca, store: c.store, tests: tests}, ws, prof)
 	var holds *holds
 	switch {
 	case errors.As(err, &holds):
-		return "they pass on the repository as it stood: they judge nothing the change makes. A test fails until the change is made"
+		r.say(4, u.id, "%s: its tests pass on the estate as it stood: what they judge holds already", u.id)
+		return harness.Held{Already: true}
 	case err != nil:
-		return err.Error()
+		return harness.Held{Why: err.Error()}
 	}
 	r.mu.Lock()
 	r.ledger = append(slices.DeleteFunc(r.ledger, func(t meta.TestRecord) bool { return t.Unit == u.id }), tests...)
@@ -765,7 +766,7 @@ func (r *Run) holdTests(ctx context.Context, u, own unit, c *carried, ws string,
 	v, err := r.reviewTests(ctx, u, ws, 4)
 	if err != nil {
 		r.say(4, u.id, "%s: its tests could not be reviewed as they were written (%v): assurance reads them with the code", u.id, err)
-		return ""
+		return harness.Held{Stand: true}
 	}
 	if !v.sufficient() {
 		r.mu.Lock()
@@ -776,10 +777,10 @@ func (r *Run) holdTests(ctx context.Context, u, own unit, c *carried, ws string,
 		n := r.heldRounds[u.id]
 		r.mu.Unlock()
 		if n <= r.cfg.reviewRounds() {
-			return v.forAuthor()
+			return harness.Held{Why: v.forAuthor()}
 		}
 		r.say(4, u.id, "%s: its tests were found wrong %d times as they were written: assurance reads them again with the code", u.id, n)
-		return ""
+		return harness.Held{Stand: true}
 	}
 	files := map[string][]byte{}
 	for _, t := range tests {
@@ -794,7 +795,7 @@ func (r *Run) holdTests(ctx context.Context, u, own unit, c *carried, ws string,
 	r.held[u.id] = heldTests{review: v, files: files}
 	r.mu.Unlock()
 	r.say(4, u.id, "%s: its tests are held to their criteria as they were written, before the code", u.id)
-	return ""
+	return harness.Held{Stand: true}
 }
 
 // heldAsTheyAre is whether a unit's tests were held and stand in ws as
