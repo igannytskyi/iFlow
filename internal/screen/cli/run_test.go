@@ -63,42 +63,53 @@ func (r *askingTwice) View() flow.View {
 func (r *askingTwice) Accept()                        { r.answer <- true }
 func (r *askingTwice) Refuse(string, []meta.LineNote) { r.answer <- false }
 
-type resumesAskingTwice struct{}
+// startsAskingTwice makes every run it starts or resumes one that asks the
+// same words twice.
+type startsAskingTwice struct{}
 
-func (resumesAskingTwice) New(protocol.StartParams, func()) (service.Run, error) {
-	return nil, errors.New("not here")
+func (startsAskingTwice) New(p protocol.StartParams, changed func()) (service.Run, error) {
+	return &askingTwice{v: flow.View{Dir: p.Project}, answer: make(chan bool), changed: changed}, nil
 }
-func (resumesAskingTwice) Resume(dir string, _ []string, changed func()) (service.Run, error) {
+func (startsAskingTwice) Resume(dir string, _ []string, changed func()) (service.Run, error) {
 	return &askingTwice{v: flow.View{Dir: dir}, answer: make(chan bool), changed: changed}, nil
 }
-func (resumesAskingTwice) Reopen(string, int, string, []string, func()) (service.Run, error) {
+func (startsAskingTwice) Reopen(string, int, string, []string, func()) (service.Run, error) {
 	return nil, errors.New("not here")
 }
-func (resumesAskingTwice) Describe(context.Context, string) error { return errors.New("not here") }
-func (resumesAskingTwice) Choice() protocol.Choice                { return protocol.Choice{Author: "a fake"} }
+func (startsAskingTwice) Describe(context.Context, string) error { return errors.New("not here") }
+func (startsAskingTwice) Choice() protocol.Choice                { return protocol.Choice{Author: "a fake"} }
 
-// A question asked again in the same words is a new question: --accept
-// answers it, and the run is not left waiting on an answer it was never
-// given.
-func TestTheSameQuestionAskedAgainIsAnsweredAgain(t *testing.T) {
+// serveAskingTwice starts a service whose runs ask the same words twice on a
+// fresh socket in a short folder — macOS bounds a socket's path — and
+// returns the socket and the folder.
+func serveAskingTwice(t *testing.T, ctx context.Context) (socket, dir string) {
+	t.Helper()
 	dir, err := os.MkdirTemp("/tmp", "iflow-")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	socket := filepath.Join(dir, "s.sock")
-	t.Setenv("IFLOW_SOCKET", socket)
-	t.Setenv("HOME", t.TempDir())
-
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
+	socket = filepath.Join(dir, "s.sock")
 	l, err := service.Listen(ctx, socket)
 	if err != nil {
 		t.Fatal(err)
 	}
 	go func() {
-		_ = service.New(ctx, service.Config{Maker: resumesAskingTwice{}, Person: "a test"}).Serve(ctx, l)
+		_ = service.New(ctx, service.Config{Maker: startsAskingTwice{}, Person: "a test"}).Serve(ctx, l)
 	}()
+	return socket, dir
+}
+
+// A question asked again in the same words is a new question: --accept
+// answers it, and the run is not left waiting on an answer it was never
+// given. Not parallel: it sets the environment, the socket and the home
+// the command reads.
+func TestTheSameQuestionAskedAgainIsAnsweredAgain(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	socket, dir := serveAskingTwice(t, ctx)
+	t.Setenv("IFLOW_SOCKET", socket)
+	t.Setenv("HOME", t.TempDir())
 
 	var out strings.Builder
 	app := &App{Out: &out, Err: &out}

@@ -8,10 +8,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/igannytskyi/iflow/internal/method/gate"
+	"github.com/igannytskyi/iflow/internal/service"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
@@ -189,5 +191,43 @@ func TestRunsAreSummedPerIntent(t *testing.T) {
 	}
 	if s := got[1].String(); strings.Contains(s, "right") {
 		t.Errorf("an intent with no right outcome known is said to have one: %q", s)
+	}
+}
+
+// The bench answers yes to every question a task asks, the same words asked
+// again among them, and the task is carried to its end.
+func TestTheBenchAnswersTheSameQuestionAskedAgain(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	socket, dir := serveAskingTwice(t, ctx)
+	var mu sync.Mutex
+	follows := map[string]chan struct{}{}
+	told := func(run string) chan struct{} {
+		mu.Lock()
+		defer mu.Unlock()
+		if follows[run] == nil {
+			follows[run] = make(chan struct{}, 1)
+		}
+		return follows[run]
+	}
+	follow := func(run string) <-chan struct{} { return told(run) }
+	c, err := service.Dial(ctx, socket, "a test", func(run string) {
+		select {
+		case told(run) <- struct{}{}:
+		default:
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	estate := filepath.Join(dir, "estate")
+	if err := os.Mkdir(estate, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	res := benchOne(ctx, c, follow, dir, estate, benchTask{Name: "twice", Statement: "ask twice", Expect: "landed"}, false, protocol.RunVary{}, time.Minute)
+	if !res.OK || res.Asked != 2 {
+		t.Errorf("asked %d, came to %q: %s", res.Asked, res.Outcome, res.Why)
 	}
 }
