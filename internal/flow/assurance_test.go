@@ -123,3 +123,39 @@ func TestEveryPieceOfEvidenceHasItsOwnID(t *testing.T) {
 		}
 	}
 }
+
+// A whole suite that fails only on a test of the estate's own, which
+// passes run again alone, stops the change naming that test as the
+// estate's to mend — not as a criterion the change failed.
+func TestAnEstatesFlakyTestIsNamedNotLaidOnTheChange(t *testing.T) {
+	t.Parallel()
+	repo := estateFixture(t)
+	// It fails only in company: run alone, by name, it passes.
+	flaky := "package greet\n\nimport (\n\t\"flag\"\n\t\"testing\"\n)\n\nfunc TestNowAndThen(t *testing.T) {\n\tif flag.Lookup(\"test.run\").Value.String() == \"\" {\n\t\tt.Fatal(\"in company\")\n\t}\n}\n"
+	if err := os.WriteFile(filepath.Join(repo, "flaky_test.go"), []byte(flaky), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	est := estate.NewLocal()
+	cfg := Config{Model: stubModel{answer: spec}, Executor: stubExecutor{files: shoutFiles}, Estate: est, Gate: gate.New(est), Person: "a test", One: true}
+	var run *Run
+	run = New(cfg, repo, "make it possible to shout the greeting", func() {
+		if run.View().Question != "" {
+			go run.Accept()
+		}
+	})
+	err := run.Start(context.Background())
+	if err == nil {
+		t.Fatal("the change landed on a suite that failed")
+	}
+	var said []string
+	for _, s := range run.View().Steps {
+		said = append(said, s.Text)
+	}
+	all := strings.Join(said, "\n")
+	if !strings.Contains(all, "the estate's own TestNowAndThen failed in the whole suite and passed run again alone") {
+		t.Errorf("the estate's flaky test is not named as the estate's:\n%s", all)
+	}
+	if strings.Contains(all, "a criterion failed") {
+		t.Errorf("the estate's flaky test was laid on the change:\n%s", all)
+	}
+}
