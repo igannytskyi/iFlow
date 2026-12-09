@@ -1,9 +1,12 @@
 package harness
 
 import (
+	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -79,5 +82,69 @@ func TestADeletionIsCarriedWhereTheCandidateIsLaid(t *testing.T) {
 	slices.Sort(touched)
 	if !slices.Equal(touched, []string{"a.go", "old_test.go"}) || !gone(estate, "old_test.go") || !gone(estate, listingName) {
 		t.Errorf("entered: touched %v, old_test.go gone %v, the listing absent %v", touched, gone(estate, "old_test.go"), gone(estate, listingName))
+	}
+}
+
+// A copy made a repository of the estate's history reads as the estate
+// does — its top, its commit, and what lies changed over it — and the
+// estate is left as it was; a copy of an estate under no version control
+// stays without one.
+func TestAVersionedCopyReadsAsTheEstateDoes(t *testing.T) {
+	estate := t.TempDir()
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=a@a", "GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@a")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git(estate, "init", "--quiet")
+	if err := os.WriteFile(filepath.Join(estate, "a.go"), []byte("package a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(estate, "add", ".")
+	git(estate, "commit", "--quiet", "-m", "first")
+	head := git(estate, "rev-parse", "HEAD")
+	ws, err := Snapshot(estate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(ws)
+	if err := os.WriteFile(filepath.Join(ws, "a.go"), []byte("package a\n\nvar X = 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := Versioned(context.Background(), estate, ws); err != nil {
+		t.Fatal(err)
+	}
+	if top, _ := filepath.EvalSymlinks(git(ws, "rev-parse", "--show-toplevel")); top != ws {
+		t.Errorf("the copy's top is %s, want itself", top)
+	}
+	if got := git(ws, "rev-parse", "HEAD"); got != head {
+		t.Errorf("the copy stands on %s, want the estate's %s", got, head)
+	}
+	if st := git(ws, "status", "--porcelain"); st != "M a.go" {
+		t.Errorf("the copy shows %q changed over the estate's commit, want a.go", st)
+	}
+	if st := git(estate, "status", "--porcelain"); st != "" {
+		t.Errorf("the estate was changed: %q", st)
+	}
+	if wt := git(estate, "worktree", "list", "--porcelain"); strings.Count(wt, "worktree ") != 1 {
+		t.Errorf("the estate holds more than its own worktree: %s", wt)
+	}
+
+	plain := t.TempDir()
+	bare, err := Snapshot(plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(bare)
+	if err := Versioned(context.Background(), plain, bare); err != nil {
+		t.Errorf("an estate under no version control: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(bare, ".git")); err == nil {
+		t.Error("a copy of an estate under no version control was made a repository")
 	}
 }

@@ -2,11 +2,14 @@ package harness
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -53,6 +56,41 @@ func Snapshot(estate string, overlays ...string) (string, error) {
 		}
 	}
 	return dir, nil
+}
+
+// Versioned makes dir, a copy of estate, a repository of the estate's
+// history at the commit it stands on, its files as they lie in dir: what
+// the estate's own tests read of version control reads the same there as
+// in the estate, where the change is entered and its claims repeated. The
+// history is the estate's, borrowed and not copied; nothing of the estate
+// is changed. An estate under no version control leaves dir as it is.
+func Versioned(ctx context.Context, estate, dir string) error {
+	git := func(in string, args ...string) (string, error) {
+		out, err := exec.CommandContext(ctx, "git", append([]string{"-C", in}, args...)...).Output()
+		return strings.TrimSpace(string(out)), err
+	}
+	head, err := git(estate, "rev-parse", "--verify", "HEAD")
+	if err != nil {
+		return nil // no version control, or nothing committed
+	}
+	objects, err := git(estate, "rev-parse", "--path-format=absolute", "--git-path", "objects")
+	if err != nil {
+		return fmt.Errorf("the estate's history is not found: %w", err)
+	}
+	if _, err := git(dir, "init", "--quiet"); err != nil {
+		return fmt.Errorf("the copy could not be made a repository: %w", err)
+	}
+	alternates := filepath.Join(dir, ".git", "objects", "info", "alternates")
+	if err := os.WriteFile(alternates, []byte(objects+"\n"), 0o644); err != nil {
+		return err
+	}
+	if _, err := git(dir, "update-ref", "HEAD", head); err != nil {
+		return fmt.Errorf("the copy could not stand on %s: %w", head, err)
+	}
+	if _, err := git(dir, "read-tree", "HEAD"); err != nil {
+		return fmt.Errorf("the copy's index could not be read from %s: %w", head, err)
+	}
+	return nil
 }
 
 // Overlay lays a candidate Keep kept over dst: the files it changed, and
