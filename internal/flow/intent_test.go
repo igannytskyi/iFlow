@@ -168,6 +168,22 @@ func TestTheShortRouteIsOnlyForASmallChange(t *testing.T) {
 	}
 }
 
+// Code whose every criterion is left to the person is sent back on the full
+// route as on the short: what code computes is judged by tests, and only
+// how it looks or reads is the person's.
+func TestCodeNoTestJudgesIsOnNoRoute(t *testing.T) {
+	var d draft
+	if err := json.Unmarshal([]byte(spec), &d); err != nil {
+		t.Fatal(err)
+	}
+	for i := range d.Criteria {
+		d.Criteria[i].Procedure = "human"
+	}
+	if said := strings.Join(d.problems(), "; "); !strings.Contains(said, "changes code (greet.go) and no criterion is judged by a test") {
+		t.Errorf("a full specification of code no test judges is let through: %s", said)
+	}
+}
+
 // A mend is laid over the last draft: the keys it names are taken whole,
 // the rest stand as they were; the draft it is laid over is not changed by
 // it, and a draft written whole again is the draft it says.

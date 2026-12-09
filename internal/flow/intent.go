@@ -604,11 +604,12 @@ func (d draft) problems() []string {
 		for _, b := range meta.ShortBreaches(s) {
 			out = append(out, "on the short route "+b+": mend it, or take the full route")
 		}
-		// Code whose behaviour no test judges is not the short route's: what
-		// the code does is judged by tests, the estate's or new ones.
-		if code := sourceFiles(d.Scope); len(code) > 0 && !slices.ContainsFunc(d.Criteria, func(c draftCriterion) bool { return c.Procedure != "human" }) {
-			out = append(out, "on the short route it changes code ("+strings.Join(code, ", ")+") and no criterion is judged by a test — every one is left to the person: what code does is judged by the estate's tests on the short route, by new tests on the full one; mend it, or take the full route")
-		}
+	}
+	// Code whose behaviour no test judges is on no route: what code does is
+	// judged by tests — the estate's on the short route, new ones on the
+	// full — and only how it looks or reads is the person's.
+	if code := sourceFiles(d.Scope); len(code) > 0 && !slices.ContainsFunc(d.Criteria, func(c draftCriterion) bool { return c.Procedure != "human" }) {
+		out = append(out, "it changes code ("+strings.Join(code, ", ")+") and no criterion is judged by a test — every one is left to the person: what code does is judged by tests, the estate's on the short route, new ones on the full; only how something looks or reads is the person's")
 	}
 	for _, group := range []struct {
 		name  string
