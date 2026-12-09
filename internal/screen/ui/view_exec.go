@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -79,7 +80,7 @@ func unitsOf(u *UI, s shown) []string {
 			}
 		}
 	}
-	return sortedStrings(set)
+	return slices.Sorted(maps.Keys(set))
 }
 
 // unitAtWork is the unit an agent is at work on, or the last one.

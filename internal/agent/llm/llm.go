@@ -203,7 +203,9 @@ const NoThinking = "none"
 // Price is the cost of a million tokens: read fresh, read from cache, and
 // written.
 type Price struct {
-	In, Cached, Out float64
+	In     float64 `json:"in"`
+	Cached float64 `json:"cached"`
+	Out    float64 `json:"out"`
 }
 
 // Name implements Model.

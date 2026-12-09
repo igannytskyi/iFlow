@@ -63,7 +63,7 @@ func (u *UI) takeAdded() {
 				}
 				u.closeAdding()
 				t.addFail = ""
-				u.select_(p)
+				u.openProject(p)
 				continue
 			}
 			u.closeAdding()
@@ -73,7 +73,7 @@ func (u *UI) takeAdded() {
 			if !t.remote() {
 				u.settings.add(a.path)
 			}
-			u.select_(p)
+			u.openProject(p)
 		default:
 		}
 	}

@@ -149,7 +149,7 @@ func (s *Service) explain(v flow.View, err error, stopped bool) {
 // model to be handed in a conversation about the project.
 func taskLines(project string) []string {
 	var out []string
-	for _, p := range Catalog([]string{project}) {
+	for _, p := range Catalogue([]string{project}) {
 		for _, c := range p.Changes {
 			out = append(out, fmt.Sprintf("- %s — %s", c.Name, c.State))
 		}

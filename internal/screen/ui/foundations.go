@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"maps"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -115,21 +117,21 @@ func foundationsOf(f artifact.Files, p *project, e *estateFacts) []foundation {
 		if !e.IndexedAt.IsZero() {
 			when = e.IndexedAt.Format("2 Jan 15:04")
 		}
-		out7 = foundation{n: 7, facts: [][2]string{{itoa(e.Files), "files read"}, {itoa(e.Names), "names defined"},
-			{itoa(e.Refs), "references between them"}, {itoa(len(e.Regions)), "regions"}, {itoa(e.Unwatched), "regions no test watches"}, {when, "last read"}}}
+		out7 = foundation{n: 7, facts: [][2]string{{strconv.Itoa(e.Files), "files read"}, {strconv.Itoa(e.Names), "names defined"},
+			{strconv.Itoa(e.Refs), "references between them"}, {strconv.Itoa(len(e.Regions)), "regions"}, {strconv.Itoa(e.Unwatched), "regions no test watches"}, {when, "last read"}}}
 	}
 	return []foundation{
 		out7,
-		{n: 8, facts: [][2]string{{itoa(crossings), "crossings recorded"}, {itoa(len(p.ws.Changes)), "changes with a record"}},
+		{n: 8, facts: [][2]string{{strconv.Itoa(crossings), "crossings recorded"}, {strconv.Itoa(len(p.ws.Changes)), "changes with a record"}},
 			empty: "nothing recorded yet"},
 		{n: 9, facts: [][2]string{{money(spent), "spent"}, {tokens(handed), "tokens handed by the framework"},
 			{tokens(fresh), "tokens read fresh"}, {tokens(cached), "read from cache"}, {tokens(out), "tokens written"}}, empty: "nothing spent yet"},
-		{n: 10, facts: [][2]string{{itoa(e.correctionsOr()), "edges learned from landings"}, {itoa(decisionsKept(f, p.path)), "decisions of yours every author is handed"}}},
-		{n: 11, facts: [][2]string{{itoa(owed), "escalations open"}, {itoa(settled), "settled"}, {itoa(reviewed), "specifications read before admission"},
-			{itoa(unreviewed), "admitted unread"}, {itoa(refusals), "refusals"}, {itoa(reviewFiles), "agent reviews kept"}}},
-		{n: 12, facts: [][2]string{{strings.Join(keys(people), ", "), "who accepted criteria"}, {itoa(reviewsDone), "reviews recorded"}}},
-		{n: 13, facts: [][2]string{{itoa(passing) + " / " + itoa(checked), "changes pass the gate"}, {itoa(met), "verdicts met"},
-			{itoa(failed), "failed"}, {itoa(undecided), "undecided"}, {itoa(repeatable) + " / " + itoa(evidence), "evidence repeatable"}}},
+		{n: 10, facts: [][2]string{{strconv.Itoa(e.correctionsOr()), "edges learned from landings"}, {strconv.Itoa(decisionsKept(f, p.path)), "decisions of yours every author is handed"}}},
+		{n: 11, facts: [][2]string{{strconv.Itoa(owed), "escalations open"}, {strconv.Itoa(settled), "settled"}, {strconv.Itoa(reviewed), "specifications read before admission"},
+			{strconv.Itoa(unreviewed), "admitted unread"}, {strconv.Itoa(refusals), "refusals"}, {strconv.Itoa(reviewFiles), "agent reviews kept"}}},
+		{n: 12, facts: [][2]string{{strings.Join(slices.Sorted(maps.Keys(people)), ", "), "who accepted criteria"}, {strconv.Itoa(reviewsDone), "reviews recorded"}}},
+		{n: 13, facts: [][2]string{{strconv.Itoa(passing) + " / " + strconv.Itoa(checked), "changes pass the gate"}, {strconv.Itoa(met), "verdicts met"},
+			{strconv.Itoa(failed), "failed"}, {strconv.Itoa(undecided), "undecided"}, {strconv.Itoa(repeatable) + " / " + strconv.Itoa(evidence), "evidence repeatable"}}},
 	}
 }
 
@@ -139,10 +141,6 @@ func (e *estateFacts) correctionsOr() int {
 	}
 	return len(e.Corrections)
 }
-
-func itoa(v int) string { return strconv.Itoa(v) }
-
-func keys(m map[string]bool) []string { return sortedStrings(m) }
 
 // decisionsKept is how many of the person's decisions the project keeps for
 // every later author.

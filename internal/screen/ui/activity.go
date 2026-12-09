@@ -3,6 +3,7 @@ package ui
 import (
 	"gioui.org/layout"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
+	"strconv"
 )
 
 // entry is one task as a list names it: the project it is in, the key it
@@ -86,7 +87,7 @@ func (u *UI) activityRows() []W {
 		if len(rows) > 0 {
 			rows = append(rows, layout.Spacer{Height: 6}.Layout)
 		}
-		rows = append(rows, inset(4, 8, u.text(sizeSmall, u.stateColor(g.state), g.name+" · "+itoa(len(in)))))
+		rows = append(rows, inset(4, 8, u.text(sizeSmall, u.stateColor(g.state), g.name+" · "+strconv.Itoa(len(in)))))
 		for _, e := range in {
 			rows = append(rows, u.activityRow(e))
 		}

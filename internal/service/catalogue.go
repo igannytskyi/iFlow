@@ -10,9 +10,9 @@ import (
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
-// Catalog is the projects at paths and their changes, each as its folder
+// Catalogue is the projects at paths and their changes, each as its folder
 // says it stands, newest first.
-func Catalog(paths []string) []protocol.Project {
+func Catalogue(paths []string) []protocol.Project {
 	out := make([]protocol.Project, 0, len(paths))
 	for _, path := range paths {
 		p := protocol.Project{Path: path, Name: filepath.Base(path)}

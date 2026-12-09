@@ -125,7 +125,7 @@ func (u *UI) pickRepo(t *site, r protocol.Repository) {
 	if r.Added {
 		if p := u.projectAt(r.Path); p != nil {
 			u.closeAdding()
-			u.select_(p)
+			u.openProject(p)
 			return
 		}
 	}

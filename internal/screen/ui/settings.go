@@ -19,7 +19,7 @@ type settings struct {
 	Dark     bool               `json:"dark"`
 	// ShowLanded lists landed tasks under a project, which are folded away
 	// otherwise.
-	ShowLanded bool `json:"show landed"`
+	ShowLanded bool `json:"show_landed"`
 	// Tabs are the tasks open when the window was last used.
 	Tabs []savedTab `json:"tabs,omitempty"`
 	path string

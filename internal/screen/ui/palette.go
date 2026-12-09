@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"strconv"
 	"strings"
 
 	"gioui.org/io/event"
@@ -65,7 +66,7 @@ func (u *UI) commandList() []command {
 	}
 	for _, p := range u.projects {
 		out = append(out, command{"Go to " + p.name, p.path, func() {
-			u.select_(p)
+			u.openProject(p)
 			p.selected, p.item, p.foundation = "", nil, 0
 		}})
 	}
@@ -201,7 +202,7 @@ func (u *UI) palette(gtx C) D {
 // commandRow is one command in the palette, marked when Enter would run it.
 func (u *UI) commandRow(i int, f command, marked bool, run func()) W {
 	return func(gtx C) D {
-		btn := u.clicks.of("commands/" + itoa(i))
+		btn := u.clicks.of("commands/" + strconv.Itoa(i))
 		if u.clicked(gtx, btn) {
 			run()
 		}

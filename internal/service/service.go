@@ -290,7 +290,7 @@ func (s *Service) Handle(ctx context.Context, c *protocol.Conn, method string, p
 			}
 		}
 		s.mu.Unlock()
-		out := Catalog(paths)
+		out := Catalogue(paths)
 		for i := range out {
 			if slices.Contains(bench, out[i].Path) {
 				out[i].Name += " · bench"

@@ -118,7 +118,7 @@ func TestAWindowShowsTheProjectsOfAServiceElsewhere(t *testing.T) {
 	}
 
 	pt := newPainter(t)
-	u.select_(u.projects[0])
+	u.openProject(u.projects[0])
 	pt.paint(u, "elsewhere")
 }
 
@@ -207,7 +207,7 @@ func TestAWindowShowsTheProjectsOfEachServiceItSpeaksTo(t *testing.T) {
 	u.runsMu.Unlock()
 
 	pt := newPainter(t)
-	u.select_(u.projects[0])
+	u.openProject(u.projects[0])
 	pt.paint(u, "services")
 
 	// The runs end before their projects' folders are removed.

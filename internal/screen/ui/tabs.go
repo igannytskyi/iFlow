@@ -89,7 +89,7 @@ func (u *UI) showIn(p *project, key string, c *workspace.Change) {
 		p.ws.RLock()
 		defer p.ws.RUnlock()
 	}
-	u.select_(p)
+	u.openProject(p)
 	p.show(key, c)
 }
 

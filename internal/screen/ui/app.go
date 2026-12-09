@@ -413,7 +413,7 @@ func (u *UI) shortcut(e key.Event) bool {
 			// handover view is left exactly as it was, whether the project
 			// was current already or not.
 			chosen := u.projects[n-1]
-			u.select_(chosen)
+			u.openProject(chosen)
 			chosen.selected, chosen.item, chosen.foundation = "", nil, 0
 			return true
 		}
@@ -636,17 +636,19 @@ func (u *UI) addProject(path string) {
 		// A folder is one project's: one of a server's with the same path
 		// is not this one, and this one is not added beside it.
 		if p.site == here {
-			u.select_(p)
+			u.openProject(p)
 		}
 		return
 	}
 	p := u.place(newProject(here, abs))
 	u.load(p)
 	u.settings.add(abs)
-	u.select_(p)
+	u.openProject(p)
 }
 
-func (u *UI) select_(p *project) {
+// openProject makes p the project on view, and remembers it as the one
+// open.
+func (u *UI) openProject(p *project) {
 	u.cur, u.preferring = p, false
 	u.settings.Open = p.path
 	u.settings.save()
@@ -673,7 +675,7 @@ func (u *UI) projectRow(p *project) W {
 	return func(gtx C) D {
 		btn := u.clicks.of("project/" + p.path)
 		if u.clicked(gtx, btn) {
-			u.select_(p)
+			u.openProject(p)
 			p.selected, p.item, p.foundation = "", nil, 0
 		}
 		state := p.state()
