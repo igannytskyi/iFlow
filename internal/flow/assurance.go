@@ -115,7 +115,10 @@ func (r *Run) assure(ctx context.Context) error {
 	}
 	whole := prof.Bounded(prof.Suite, r.cfg.Bounds.Agent.Filled().SuiteTime.D())
 	ok2, out, took := sandbox.Run(ctx, ws, sandbox.Resolve(ws, whole))
-	suite := r.id("EV", len(r.units), 1)
+	// What the whole change is judged on is numbered after the last unit's
+	// own tests, never as them: one id, one run, or a repeat of the suite
+	// is set against the unit's report.
+	suite := r.id("EV", len(r.units), 2)
 	r.cost(artifact.Cost{Area: 5, What: suite + ": the whole suite", Actor: prof.Name}, llm.Usage{}, took)
 	passed[suite] = ok2
 	r.keepOutput(suite, out)
@@ -130,12 +133,12 @@ func (r *Run) assure(ctx context.Context) error {
 		if c.Procedure == "human" {
 			id := r.id("CR", i+1)
 			byPerson = append(byPerson, fmt.Sprintf("%s: when %s, then %s", id, c.When, c.Then))
-			byCriterion[id] = r.id("EV", len(r.units), 2)
+			byCriterion[id] = r.id("EV", len(r.units), 3)
 		}
 	}
 	var refusal string
 	if len(byPerson) > 0 {
-		ev := r.id("EV", len(r.units), 2)
+		ev := r.id("EV", len(r.units), 3)
 		question := "Does the change do what only you can judge? Read the whole change — All files changed — and accept if each of these holds, or send it back saying which does not:\n\n" + strings.Join(byPerson, "\n")
 		if w := r.widenedSaid(); w != "" {
 			question += "\n\nWhere the plan's division was found wrong, units changed beyond it, within the specification's scope:\n\n" + w

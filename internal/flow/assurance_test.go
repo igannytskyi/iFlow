@@ -86,3 +86,27 @@ func TestAPersonAffirmsWhatOnlyAPersonCanSee(t *testing.T) {
 		})
 	}
 }
+
+// Every piece of evidence a change is judged on has an id of its own: the
+// last unit's tests and the whole suite are two runs, and a repeat of one
+// is never set against the other.
+func TestEveryPieceOfEvidenceHasItsOwnID(t *testing.T) {
+	t.Parallel()
+	est := estate.NewLocal()
+	cfg := Config{Model: stubModel{answer: spec}, Executor: stubExecutor{files: shoutFiles}, Estate: est, Gate: gate.New(est), Person: "a test", One: true}
+	run, _, err := carry(t, cfg)
+	if err != nil {
+		t.Fatalf("the task stopped: %v", err)
+	}
+	c, _ := artifact.Load(run.View().Dir)
+	seen := map[string]string{}
+	for _, e := range c.Meta.Assurance.Evidence {
+		if was, ok := seen[e.ID]; ok {
+			t.Errorf("%s names two pieces of evidence: %s, and %s", e.ID, was, e.Producer)
+		}
+		seen[e.ID] = e.Producer
+	}
+	if len(seen) < 2 {
+		t.Errorf("the change was judged on %d piece(s) of evidence, want its tests and the whole suite", len(seen))
+	}
+}
