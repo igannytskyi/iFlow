@@ -54,6 +54,7 @@
     "refusals": 2,
     "study_share": 0.15,
     "stop_looked": "1s",
+    "ahead_looked": "5s",
     "one_lines": 6000,
     "probe_time": "1m0s"
   },
@@ -89,6 +90,7 @@
     "agent.suite_time": "A whole suite takes minutes on one core where a build takes seconds; the framework's own takes about nine on the server.",
     "flow.one_lines": "About 80k tokens of code, within what an agent's turns are held to (agent.turn_tokens), its own writing beside it.",
     "flow.probe_time": "Asking a tool its version takes a moment; a minute allows for a tool manager that installs it first.",
+    "flow.ahead_looked": "A change ahead of another is carried for minutes; looking every few seconds starts the one waiting soon after, at the cost of a directory read.",
     "models.think_tokens": "Thinking is held to its own share, apart from the answer, so that a model that thinks long does not think away the room its answer needs.",
     "models.ready_time": "Whether a server can be paid is asked before a run; unanswered in this time, the run is not stopped on it.",
     "service.end": "A deploy builds first and restarts the service last; systemd stops it within its own 90 seconds and starts the next at once.",

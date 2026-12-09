@@ -203,6 +203,10 @@ type Flow struct {
 	// StopLooked is how often a run looks whether a person asked it to
 	// stop from another screen.
 	StopLooked Duration `json:"stop_looked,omitzero"`
+	// AheadLooked is how often a change waiting for one ahead of it —
+	// admitted first, carried now, with files they share — looks whether
+	// that one has landed or stopped.
+	AheadLooked Duration `json:"ahead_looked,omitzero"`
 	// OneLines is the most lines the files a change may touch hold, all
 	// together, for one agent to carry it whole; a larger change is
 	// divided by the planner.
@@ -223,6 +227,7 @@ func (f Flow) Filled() Flow {
 		Refusals:     or(f.Refusals, d.Refusals),
 		StudyShare:   or(f.StudyShare, d.StudyShare),
 		StopLooked:   or(f.StopLooked, d.StopLooked),
+		AheadLooked:  or(f.AheadLooked, d.AheadLooked),
 		OneLines:     or(f.OneLines, d.OneLines),
 		ProbeTime:    or(f.ProbeTime, d.ProbeTime),
 	}

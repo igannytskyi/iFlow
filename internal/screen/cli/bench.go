@@ -215,6 +215,13 @@ func (app *App) Bench(ctx context.Context, args []string) int {
 	// A replay is made as the run it replays was: its tasks, its settings,
 	// and every answer from its tapes.
 	if replay != "" {
+		// The tapes are read by the service, whose working directory is
+		// not the person's: the path is the person's, made whole here.
+		abs, err := filepath.Abs(replay)
+		if err != nil {
+			return app.fatal(err)
+		}
+		replay = abs
 		b, err := os.ReadFile(filepath.Join(replay, "run.json"))
 		if err != nil {
 			return app.fatal(fmt.Errorf("%s holds no recorded run: %w", replay, err))
@@ -282,10 +289,13 @@ func (app *App) Bench(ctx context.Context, args []string) int {
 		fmt.Fprintf(app.Out, "  every answer is recorded under %s\n", tapes)
 	}
 	// Every task is carried by the service, as every run is: shown where
-	// the person looks — the window, iflow tui — while it is carried.
+	// the person looks — the window, iflow tui — while it is carried. It is
+	// this machine's service, whatever service the screens speak to: the
+	// suite, its estates and its tapes are files here, and a path of this
+	// machine names nothing on another.
 	var followMu sync.Mutex
 	following := map[string]chan struct{}{}
-	c, err := service.Connect(ctx, app.bounds().Service, protocol.Address(), "iflow bench", func(run string) {
+	c, err := service.Connect(ctx, app.bounds().Service, protocol.Socket(), "iflow bench", func(run string) {
 		followMu.Lock()
 		moved := following[run]
 		followMu.Unlock()

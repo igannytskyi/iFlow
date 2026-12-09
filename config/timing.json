@@ -10,7 +10,6 @@
   "grace": "1s",
   "told": "30s",
   "login": "5s",
-  "ahead": "5s",
   "why": {
     "racy": "A file system that keeps times to the second could write a file again in the same second, at the same size, and leave its stamp as it was: within this of its last change a file's stamp does not say what it holds.",
     "dial_first": "A service comes up in a few milliseconds: it is looked for at once, then less and less often (doubling) up to dial_most.",
@@ -21,7 +20,6 @@
     "header": "How long a connection to the service may take to say what it asks.",
     "grace": "A command stopped is stopped: what it started that holds its output open is not waited on past this.",
     "told": "How long the bench waits for news of a task before it asks the service again.",
-    "login": "How long the person's login shell is given to say its PATH.",
-    "ahead": "How often a change waiting for one ahead of it — admitted first, carried now, with files they share — looks again whether that one has landed or stopped."
+    "login": "How long the person's login shell is given to say its PATH."
   }
 }
