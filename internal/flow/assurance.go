@@ -3,6 +3,7 @@ package flow
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -133,6 +134,12 @@ func (r *Run) assure(ctx context.Context) error {
 		Independence: meta.ByExecutor, How: "the estate's own suite, written before this change and outside everything it touched",
 		Repeatable: meta.Yes, ObtainedAt: today(), ValidUntil: "next change to the estate"})
 	r.say(5, suite, "%s: %s %s", suite, shown(whole.Cmd), verdictWord(ok2))
+	// A suite that failed only on tests of the estate's own, which pass run
+	// again alone, failed on the estate's flakiness, not on the change.
+	var flaky []string
+	if !ok2 {
+		flaky = r.flakyIn(ctx, ws, prof, whole)
+	}
 	// What only a person can see, the person affirms, reading the finished
 	// change before it lands: one question, every such criterion in it.
 	var byPerson []string
@@ -223,11 +230,44 @@ func (r *Run) assure(ctx context.Context) error {
 		return r.fail(5, "the tests pass, but %s still finds them not judging the criteria after %d rounds of mending, so nothing enters: %s", testsReviewer, r.refusals, testsWrong)
 	case !allMet && refusal != "":
 		return r.fail(5, "%s did not affirm the change after %d rounds of mending, so nothing enters: %s", r.cfg.Person, r.refusals, refusal)
+	case !allMet && len(flaky) > 0 && !slices.Contains(slices.Collect(maps.Values(critHolds)), false):
+		return r.fail(5, "the estate's own %s failed in the whole suite and passed run again alone: they fail now and then, as the estate stands, whatever the change does — the estate's to mend, then the change resumed; nothing enters", strings.Join(flaky, ", "))
 	case !allMet:
 		return r.fail(5, "a criterion failed, so nothing enters")
 	}
 	r.set(5, Done)
 	return nil
+}
+
+// flakyIn is the tests of the estate's own that failed in the whole suite
+// and pass run again alone in ws, where every test that failed there is
+// such a one; nil where any is the change's, or fails again, or the suite
+// was not reported test by test.
+func (r *Run) flakyIn(ctx context.Context, ws string, prof profile, whole testRun) []string {
+	if !whole.Reported || whole.Unbuilt != "" {
+		return nil
+	}
+	var own []string
+	for _, u := range r.units {
+		own = append(own, r.ledgerTests(u.id)...)
+	}
+	var names []string
+	for _, n := range whole.failing() {
+		top, _, _ := strings.Cut(n, "/")
+		if slices.Contains(own, top) {
+			return nil
+		}
+		if !slices.Contains(names, top) {
+			names = append(names, top)
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	if again := runTests(ctx, ws, prof, names); len(again.failed(names)) > 0 {
+		return nil
+	}
+	return names
 }
 
 func verdictWord(ok bool) string {
