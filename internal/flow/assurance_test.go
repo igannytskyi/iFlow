@@ -2,6 +2,7 @@ package flow
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -157,5 +158,80 @@ func TestAnEstatesFlakyTestIsNamedNotLaidOnTheChange(t *testing.T) {
 	}
 	if strings.Contains(all, "a criterion failed") {
 		t.Errorf("the estate's flaky test was laid on the change:\n%s", all)
+	}
+}
+
+// Two changes in flight on the same ground: when another lands on the lines
+// of a file while this one is carried out, this one stops before it is
+// judged rather than undo it, and says why.
+func TestAChangeOverlappingWhatMovedStopsBeforeItIsJudged(t *testing.T) {
+	t.Parallel()
+	repo := estateFixture(t)
+	est := estate.NewLocal()
+	other := "package greet\n\n// changed by another change\nfunc Greet(n string) string { return \"Hi, \" + n }\n"
+	cfg := Config{
+		Model: stubModel{answer: spec},
+		Executor: stubExecutor{files: map[string]string{
+			"shout_test.go": "package greet\n\nimport \"testing\"\n\nfunc TestShout(t *testing.T) {\n\tif Shout(\"a\") != \"HELLO, A\" {\n\t\tt.Fatal()\n\t}\n}\n",
+			"greet.go":      "package greet\n\nimport \"strings\"\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Shout(n string) string { return strings.ToUpper(Greet(n)) }\n",
+		}, meanwhile: func() { _ = os.WriteFile(filepath.Join(repo, "greet.go"), []byte(other), 0o644) }},
+		Estate: est, Gate: gate.New(est), Person: "a test",
+	}
+	var run *Run
+	run = New(cfg, repo, "make it possible to shout the greeting", func() {
+		if v := run.View(); v.Question != "" {
+			go run.Accept()
+		}
+	})
+	err := run.Start(context.Background())
+	if err == nil {
+		t.Fatal("the change landed on ground that moved under it")
+	}
+	if v := run.View(); v.Areas[5] != Failed {
+		t.Errorf("areas: %v", v.Areas)
+	}
+	if b, _ := os.ReadFile(filepath.Join(repo, "greet.go")); string(b) != other {
+		t.Errorf("the other change was undone:\n%s", b)
+	}
+	if !strings.Contains(err.Error(), "greet.go was changed") && !strings.Contains(fmt.Sprint(run.View().Steps), "greet.go was changed") {
+		t.Errorf("the landing does not say what moved: %v", err)
+	}
+}
+
+// A change whose ground moved during its execution is judged on the ground
+// as it is now, merged with what moved it, as it would land: laying its
+// whole files over the estate would undo the other change, and the
+// estate's test of that change would fail on the change's account.
+func TestAMovedChangeIsJudgedMerged(t *testing.T) {
+	t.Parallel()
+	repo := estateFixture(t)
+	est := estate.NewLocal()
+	other := "// Package greet greets.\npackage greet\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n"
+	itsTest := "package greet\n\nimport (\n\t\"os\"\n\t\"strings\"\n\t\"testing\"\n)\n\nfunc TestTheGreeterIsSaid(t *testing.T) {\n\tb, _ := os.ReadFile(\"greet.go\")\n\tif !strings.HasPrefix(string(b), \"// Package greet greets.\") {\n\t\tt.Fatal(\"undone\")\n\t}\n}\n"
+	cfg := Config{
+		Model: stubModel{answer: spec},
+		Executor: stubExecutor{files: map[string]string{
+			"shout_test.go": "package greet\n\nimport \"testing\"\n\nfunc TestShout(t *testing.T) {\n\tif Shout(\"a\") != \"HELLO, A\" {\n\t\tt.Fatal()\n\t}\n}\n",
+			"greet.go":      "package greet\n\nimport \"strings\"\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Shout(n string) string { return \"HELLO, \" + strings.ToUpper(n) }\n",
+		}, meanwhile: func() {
+			_ = os.WriteFile(filepath.Join(repo, "greet.go"), []byte(other), 0o644)
+			_ = os.WriteFile(filepath.Join(repo, "said_test.go"), []byte(itsTest), 0o644)
+		}},
+		Estate: est, Gate: gate.New(est), Person: "a test",
+	}
+	var run *Run
+	run = New(cfg, repo, "make it possible to shout the greeting", func() {
+		if v := run.View(); v.Question != "" {
+			go run.Accept()
+		}
+	})
+	if err := run.Start(context.Background()); err != nil {
+		for _, s := range run.View().Steps {
+			t.Logf("%d %s", s.Area, s.Text)
+		}
+		t.Fatalf("the change was judged on ground that undid the other: %v", err)
+	}
+	if !strings.Contains(fmt.Sprint(run.View().Steps), "judged merged with what moved it") {
+		t.Error("assurance does not say the change was judged merged")
 	}
 }
