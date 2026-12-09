@@ -44,6 +44,11 @@ func (r *Run) assure(ctx context.Context) error {
 		return r.fail(5, "a workspace could not be made: %v", err)
 	}
 	defer os.RemoveAll(ws)
+	// The evidence is gathered where it is repeated at landing: in a
+	// repository of the estate's history, as the estate is.
+	if err := harness.Versioned(ctx, r.repo, ws); err != nil {
+		return r.fail(5, "the workspace could not be given the estate's history: %v", err)
+	}
 	doc := meta.Assurance{Schema: meta.SchemaVersion, Name: r.slug}
 	passed := map[string]bool{} // evidence id → passed
 	byCriterion := map[string]string{}
