@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"gioui.org/layout"
+	"github.com/igannytskyi/iflow/internal/agent/llm"
+	"github.com/igannytskyi/iflow/internal/agent/models"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
@@ -104,16 +106,15 @@ func (u *UI) taskStats(p *project, s shown) []W {
 		},
 		u.fold(p, key+"/phases", "By phase", "", func() []W { return phases }),
 		u.fold(p, key+"/tokens", "Tokens and models", "", func() []W {
+			b := billedParts(s.costs, s.live, s.v.Spent)
 			var out []W
-			for _, f := range taskTokenFigures(s.costs, s.live, s.v.Spent) {
-				c := u.p.Text
-				if f[0] == protocol.TokensRead {
-					c = u.p.Accent
-				}
-				out = append(out, line(f[0], f[1], c))
+			for _, part := range b.Parts {
+				out = append(out, line(part.Name, partValue(part), u.p.Text))
 			}
 			return append(out,
-				line("Handed by the framework", tokens(handed(s.costs)), u.p.Accent),
+				line(b.Handed.Name, partValue(b.Handed), u.p.Accent),
+				line(b.Own.Name, partValue(b.Own), u.p.Text),
+				line(b.Charged.Name, b.Charged.Money, u.p.Accent),
 				line("Agent steps", fmt.Sprint(t.Steps), u.p.Text),
 				line("Models", who, u.p.Muted),
 			)
@@ -289,6 +290,137 @@ func handed(cs []artifact.Cost) int {
 		n += c.Handed
 	}
 	return n
+}
+
+// The lines the tokens-and-money panel shows the handover, the agents' own
+// read and the provider's charge under.
+const (
+	handedName  = "Handed by the framework"
+	ownName     = "The agents' own conversation and the files they read"
+	chargedName = "Charged by the provider"
+)
+
+// tokenPart is one line of the tokens-and-money panel: a part's name, the
+// tokens it holds, the money the rate of the model that spent them comes to
+// — none where no rate is listed — and what the line says of that.
+type tokenPart struct {
+	Name   string
+	Tokens string
+	Money  string
+	Note   string
+}
+
+// billed is the tokens-and-money lines of a task: the tokens read as fresh
+// input, read from cache and written to cache, with the output apart; the
+// handover the framework wrote and the agents' own share of the read; and
+// the total the provider charged.
+type billed struct {
+	Parts   []tokenPart
+	Handed  tokenPart
+	Own     tokenPart
+	Charged tokenPart
+}
+
+// rateRecord is one cost record as it is priced: its four token figures and
+// the rate the model it names lists.
+type rateRecord struct {
+	input, read, write, out int
+	rate                    llm.Price
+}
+
+// billedParts is the tokens-and-money lines of a task. While it is being
+// carried and has spent tokens every figure is read from that running spend,
+// input written to cache among them; otherwise each is the sum over its cost
+// records, and each record is priced at the rate of the model it names, as a
+// run writes that name. A part whose rate is not listed stands as tokens
+// with no money and says it is unpriced, never priced at zero; the total the
+// provider charged stands whether its parts are priced or not.
+func billedParts(cs []artifact.Cost, live bool, spent protocol.Usage) billed {
+	var recs []rateRecord
+	handed, charge := 0, 0.0
+	if live && !spent.Zero() {
+		price, _ := models.RateOf(spent.Model)
+		recs = []rateRecord{{input: spent.Input, read: spent.CacheRead, write: spent.CacheWrite, out: spent.Output, rate: price}}
+		charge = spent.CostUSD
+	} else {
+		for _, c := range cs {
+			price, _ := models.RateOf(c.Model)
+			recs = append(recs, rateRecord{input: c.Input, read: c.CacheRead, write: c.CacheWrite, out: c.Output, rate: price})
+			handed += c.Handed
+			charge += c.CostUSD
+		}
+	}
+	parts, readTokens := pricedParts(recs)
+	own := max(0, readTokens-handed)
+	b := billed{
+		Parts:   parts,
+		Handed:  tokenPart{Name: handedName, Tokens: tokens(handed)},
+		Own:     tokenPart{Name: ownName, Tokens: tokens(own), Note: "the agents' own conversation and the files they read"},
+		Charged: tokenPart{Name: chargedName, Money: money(charge)},
+	}
+	if handed == 0 {
+		b.Handed.Note = "the framework handed nothing"
+	} else {
+		b.Handed.Note = "written by the framework"
+	}
+	return b
+}
+
+// pricedParts is the four parts of the tokens read and the output, each the
+// sum of that field over the records, with money at the rate of the model
+// that spent it: money only where every record that feeds the part lists a
+// rate for it, and the part said unpriced where one does not. Input written
+// to cache has no rate of its own and never shows money. The read is the
+// three input figures together.
+func pricedParts(recs []rateRecord) ([]tokenPart, int) {
+	type sum struct {
+		money     float64
+		tokensInt int
+		unpriced  bool
+	}
+	var sums [4]sum
+	for _, r := range recs {
+		add := func(i, n int, rate float64) {
+			if n == 0 {
+				return
+			}
+			sums[i].tokensInt += n
+			sums[i].money += float64(n) * rate / 1e6
+			if rate == 0 {
+				sums[i].unpriced = true
+			}
+		}
+		add(0, r.input, r.rate.In)
+		add(1, r.read, r.rate.Cached)
+		add(3, r.out, r.rate.Out)
+		sums[2].tokensInt += r.write
+	}
+	names := [4]string{protocol.TokensFresh, protocol.TokensCacheRead, protocol.TokensCacheWrite, protocol.TokensOut}
+	parts := make([]tokenPart, 0, 4)
+	for i, s := range sums {
+		p := tokenPart{Name: names[i], Tokens: tokens(s.tokensInt)}
+		switch {
+		case s.unpriced:
+			p.Note = "unpriced"
+		case s.money > 0:
+			p.Money = money(s.money)
+		}
+		parts = append(parts, p)
+	}
+	return parts, sums[0].tokensInt + sums[1].tokensInt + sums[2].tokensInt
+}
+
+// partValue is a part as one line: its tokens, the money beside them where
+// its rate is listed, and what the line says of it.
+func partValue(p tokenPart) string {
+	s := p.Tokens
+	if p.Money != "" {
+		s += " · " + p.Money
+	}
+	if p.Note != "" {
+		s += " (" + p.Note + ")"
+	}
+	return s
 }
 
 // taskTokenFigures is the four token figures a task shows, apart, each

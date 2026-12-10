@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
@@ -116,6 +117,27 @@ func RefreshPrices(bounds tuning.Models, done func()) {
 			done()
 		}
 	}()
+}
+
+// RateOf is what a model costs a million tokens, in, from cache and out, for
+// the model a record names as a run writes that name — provider/model. The
+// second value is false where the settings list no price at all for it, so
+// that a part whose rate is not listed is never priced at zero.
+func RateOf(spec string) (llm.Price, bool) {
+	provider, name, ok := strings.Cut(spec, "/")
+	if !ok || provider == "" || name == "" || provider == "claude-code" {
+		return llm.Price{}, false
+	}
+	m, err := Load()
+	if err != nil {
+		return llm.Price{}, false
+	}
+	p, ok := m.Providers[provider]
+	if !ok {
+		return llm.Price{}, false
+	}
+	price, ok := p.Prices[name]
+	return price, ok
 }
 
 // loadPrices reads the kept catalogue, once; the caller holds the lock.
