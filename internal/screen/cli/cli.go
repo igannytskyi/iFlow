@@ -28,8 +28,8 @@ Work — every run is carried by the service; any screen shows it, and it goes o
   iflow tui [--theme light|terminal] [project]   the path in a terminal
   iflow rex [project | change]                   each task still open as a Rex session of its own, every
                                                  project's where none is named: the chat beside its phases and
-                                                 costs, its documents, its diff, a tab for each agent and check
-                                                 at work, and git; questions, fixes and resumes in Rex's palette
+                                                 costs, its documents, a tab for each agent and check at work,
+                                                 and git in lazygit; questions, fixes and resumes in Rex's palette
   iflow desk [project...]                        the workbench window
   iflow run [--accept|--ask] <project> <task>    carry a task, printing each step; --ask answers on stdin,
                                                  --accept answers yes without reading, which the record says

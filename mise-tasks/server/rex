@@ -37,6 +37,8 @@ as_iflow_user 'rex server status | head -5'
 # lazygit, the git of a task's project in its own tab, iflow's from its
 # releases through mise, as iflow's other tools are.
 as_iflow_user 'mise use -g -y lazygit@latest >/dev/null && mise exec -- lazygit --version | head -1'
+# Its greeting is not shown: a tab opens on the project's git itself.
+on 'install -d -o iflow -g iflow /home/iflow/.config/lazygit && echo "disableStartupPopups: true" > /home/iflow/.config/lazygit/config.yml && chown iflow:iflow /home/iflow/.config/lazygit/config.yml'
 
 # What iflow adds to Rex — its actions on tasks, and its panes resumed — and iflow rex,
 # kept running beside Rex's server, showing every project's tasks.

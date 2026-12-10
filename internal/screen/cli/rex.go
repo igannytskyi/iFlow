@@ -137,7 +137,7 @@ func (app *App) rexPane(ctx context.Context, kind, dir string) int {
 		err = rex.Docs(ctx, dir, bounds.Look.D(), app.Out, os.Stdin)
 	case rex.PaneWho:
 		err = rex.Who(ctx, dir, bounds.Read.D(), bounds.Quiet.D(), app.Out)
-	case rex.PaneChat, rex.PanePhases, rex.PaneCosts, rex.PaneDiff:
+	case rex.PaneChat, rex.PanePhases, rex.PaneCosts:
 		moved := make(chan string, 1)
 		c, derr := app.here(ctx, moved)
 		if derr != nil {
@@ -152,10 +152,8 @@ func (app *App) rexPane(ctx context.Context, kind, dir string) int {
 			err = rex.Chat(ctx, w, dir, app.Out, os.Stdin)
 		case rex.PanePhases:
 			err = rex.Phases(ctx, w, dir, app.Out)
-		case rex.PaneCosts:
-			err = rex.Costs(ctx, w, dir, app.Out)
 		default:
-			err = rex.Diff(ctx, w, dir, app.Out)
+			err = rex.Costs(ctx, w, dir, app.Out)
 		}
 	default:
 		fmt.Fprintf(app.Out, "  no pane is a %s\n", kind)

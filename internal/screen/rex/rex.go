@@ -2,9 +2,9 @@
 // and panes, by Rex's own means. Each task is a session of its own, as Rex
 // keeps each piece of work: its tabs are the task — the chat with the
 // model beside its phases and what it cost — its specification and the
-// rest of its documents, its diff, a tab for each who that works on it, a
-// unit's agent or an area's checks, and the project's git where lazygit
-// is there. Every pane is iflow itself (iflow rex --pane), telling Rex how
+// rest of its documents, a tab for each who that works on it, a unit's
+// agent or an area's checks, and the project's git, its diff among it,
+// where lazygit is there. Every pane is iflow itself (iflow rex --pane), telling Rex how
 // it stands by the Program Status Protocol, so that Rex shows on each tab,
 // in its list of sessions and on the phone what works, what waits for the
 // person and what is done. It speaks to Rex only through the rex program's
@@ -97,7 +97,6 @@ type (
 const (
 	tabTask = "task"
 	tabSpec = "spec"
-	tabDiff = "diff"
 	tabGit  = "git"
 )
 
@@ -107,7 +106,6 @@ const (
 	PanePhases = "phases"
 	PaneCosts  = "costs"
 	PaneDocs   = "docs"
-	PaneDiff   = "diff"
 	PaneWho    = "who"
 )
 
@@ -128,10 +126,10 @@ func WhoTab(who string) string { return area.ReplaceAllString(who, "") }
 
 // tabs is the tabs of the task in dir, by their labels, in order, each
 // with its layout: the chat beside the phases over the costs; the
-// documents; the diff; a tab for each who of its console; and git where
-// lazygit is given.
+// documents; a tab for each who of its console; and git where lazygit is
+// given.
 func tabs(iflow, lazygit, dir string) ([]string, map[string]layout) {
-	order := []string{tabTask, tabSpec, tabDiff}
+	order := []string{tabTask, tabSpec}
 	out := map[string]layout{
 		tabTask: {Split: &split{Direction: "horizontal", Ratio: 0.55,
 			Before: pane(iflow, PaneChat, dir),
@@ -139,7 +137,6 @@ func tabs(iflow, lazygit, dir string) ([]string, map[string]layout) {
 				Before: pane(iflow, PanePhases, dir),
 				After:  pane(iflow, PaneCosts, dir)}}}},
 		tabSpec: pane(iflow, PaneDocs, dir),
-		tabDiff: pane(iflow, PaneDiff, dir),
 	}
 	box := filepath.Join(dir, artifact.ConsoleDir)
 	for _, who := range console.Whos(box) {

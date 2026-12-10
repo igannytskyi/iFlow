@@ -83,7 +83,7 @@ func change(t *testing.T, whos ...string) string {
 
 // A task is a session of its own, labelled with its change's name: its
 // own tab first — the chat beside the phases over the costs, focused when
-// asked — then its documents, its diff, a tab for each who of its console
+// asked — then its documents, a tab for each who of its console
 // and git where lazygit is; opened again, it makes only what it lacks.
 func TestATaskIsASessionOfItsOwnWithATabForEachWho(t *testing.T) {
 	t.Parallel()
@@ -94,7 +94,7 @@ func TestATaskIsASessionOfItsOwnWithATabForEachWho(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"task", "spec", "diff", "assurance", "WU-001-01", "git"}
+	want := []string{"task", "spec", "assurance", "WU-001-01", "git"}
 	if session != "id-shout" || !slices.Equal(made, want) {
 		t.Fatalf("opened %s with %v, not %v", session, made, want)
 	}
@@ -131,7 +131,7 @@ func TestTheTasksFollowedAreOpenedAsTheyAreNamed(t *testing.T) {
 	if err := r.cli().Follow(ctx, "/bin/iflow", "", shown, time.Millisecond, func(c, tab string) { said = append(said, c+"/"+tab) }); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"shout/task", "shout/spec", "shout/diff", "shout/WU-001-01"}; !slices.Equal(said, want) {
+	if want := []string{"shout/task", "shout/spec", "shout/WU-001-01"}; !slices.Equal(said, want) {
 		t.Errorf("said %v, not %v", said, want)
 	}
 }

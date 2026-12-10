@@ -108,7 +108,7 @@ rex.action{
 -- After the server restarts, each pane of a task is iflow again, as it
 -- was, and a task's git is lazygit again.
 rex.set("resume.trust.iflow", {
-  command = { iflow, "rex", "--pane", { "chat", "phases", "costs", "docs", "diff", "who" }, rex.match.under(projects) },
+  command = { iflow, "rex", "--pane", { "chat", "phases", "costs", "docs", "who" }, rex.match.under(projects) },
   detect  = true,
 })
 rex.set("resume.trust.lazygit", {
