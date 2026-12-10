@@ -90,6 +90,11 @@ func (r *rexKeepingTabs) cli() CLI {
 			s := a.Session[3:]
 			r.sessions[s][a.Label] = a
 			r.order[s] = append(r.order[s], a.Label)
+		case "session.move_window":
+			var a moveWindow
+			_ = json.Unmarshal(in, &a)
+			s := a.Session[3:]
+			r.order[s] = append(slices.DeleteFunc(r.order[s], func(l string) bool { return l == a.Window }), a.Window)
 		case "session.new_split":
 			var a newSplit
 			_ = json.Unmarshal(in, &a)
@@ -263,5 +268,25 @@ func TestAPanesSessionIsTheOneHoldingItsBlock(t *testing.T) {
 	}
 	if _, err := r.cli().Holding(ctx, "nowhere"); err == nil {
 		t.Error("a block of no session is held")
+	}
+}
+
+// The tabs of a task's areas are put back in the order of the path where
+// Rex moved them, the others after them.
+func TestATasksTabsAreKeptInTheOrderOfThePath(t *testing.T) {
+	t.Parallel()
+	r := keepingTabs()
+	ctx := context.Background()
+	if _, _, err := r.cli().Open(ctx, "/bin/iflow", "", change(t), false); err != nil {
+		t.Fatal(err)
+	}
+	s := "estate · shout"
+	r.order[s] = []string{"4 execute", "git", "5 assure", "6 land", "1 spec", "2 plan", "3 admit"}
+	r.sessions[s]["git"] = newWindow{Layout: layout{Block: &block{Label: "git"}}}
+	if err := r.cli().arrange(ctx, "id-"+s); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"1 spec", "2 plan", "3 admit", "4 execute", "5 assure", "6 land", "git"}; !slices.Equal(r.order[s], want) {
+		t.Errorf("the tabs are %v", r.order[s])
 	}
 }

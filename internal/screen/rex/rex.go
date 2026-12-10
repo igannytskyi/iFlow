@@ -136,6 +136,10 @@ type (
 		Session string `json:"session_id"`
 		Block   string `json:"block_id"`
 	}
+	moveWindow struct {
+		Session string `json:"session_id"`
+		Window  string `json:"window_id"`
+	}
 	windowLabel struct {
 		Session string `json:"session_id"`
 		Window  string `json:"window_id"`
@@ -390,6 +394,9 @@ func (c CLI) Open(ctx context.Context, iflow, lazygit, dir string, focus bool) (
 			return session, made, err
 		}
 	}
+	if err := c.arrange(ctx, session); err != nil {
+		return session, made, err
+	}
 	i := slices.IndexFunc(view.Windows, func(w window) bool { return areaOfTab(w.Label) == 4 })
 	if i < 0 {
 		return session, made, nil
@@ -427,6 +434,27 @@ func (c CLI) Open(ctx context.Context, iflow, lazygit, dir string, focus bool) (
 		}
 	}
 	return session, made, nil
+}
+
+// arrange puts the tabs of a task's areas back in the order of the path,
+// where Rex moved them — as it moves a tab it labels again to the end —
+// the others after them.
+func (c CLI) arrange(ctx context.Context, session string) error {
+	v, err := c.view(ctx, session)
+	if err != nil {
+		return err
+	}
+	order := func(w window) int { return cmp.Or(areaOfTab(w.Label), 7) }
+	if slices.IsSortedFunc(v.Windows, func(a, b window) int { return cmp.Compare(order(a), order(b)) }) {
+		return nil
+	}
+	sorted := slices.SortedStableFunc(slices.Values(v.Windows), func(a, b window) int { return cmp.Compare(order(a), order(b)) })
+	for _, w := range sorted {
+		if err := c.api(ctx, "session.move_window", moveWindow{Session: session, Window: w.ID}, nil); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // view is how session stands: its tabs, their layers and panes.
@@ -530,7 +558,10 @@ func (h Here) Label(ctx context.Context, label string) error {
 	if err != nil || w.Label == label {
 		return err
 	}
-	return h.api(ctx, "session.set_window_label", windowLabel{Session: h.Session, Window: w.ID, Label: label}, nil)
+	if err := h.api(ctx, "session.set_window_label", windowLabel{Session: h.Session, Window: w.ID, Label: label}, nil); err != nil {
+		return err
+	}
+	return h.arrange(ctx, h.Session)
 }
 
 // Browse opens url where the person is: on the machine of the Rex app
