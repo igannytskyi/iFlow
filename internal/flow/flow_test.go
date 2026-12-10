@@ -353,8 +353,8 @@ func TestASlugNothingSurvivesOf(t *testing.T) {
 	t.Parallel()
 	repo := estateFixture(t)
 	est := estate.NewLocal()
-	cyrillic := strings.Replace(spec, `"slug":"shout"`, `"slug":"★☆★"`, 1)
-	cfg := Config{Model: stubModel{answer: cyrillic}, Executor: stubExecutor{}, Estate: est, Gate: gate.New(est), Person: "a test"}
+	unsluggable := strings.Replace(spec, `"slug":"shout"`, `"slug":"★☆★"`, 1)
+	cfg := Config{Model: stubModel{answer: unsluggable}, Executor: stubExecutor{}, Estate: est, Gate: gate.New(est), Person: "a test"}
 	var run *Run
 	run = New(cfg, repo, "shout", func() {
 		if v := run.View(); v.Question != "" {
