@@ -10,6 +10,7 @@ package protocol
 
 import (
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/igannytskyi/iflow/internal/method/meta"
@@ -257,6 +258,30 @@ func (u Usage) In() int { return u.Input + u.CacheRead + u.CacheWrite }
 
 // Zero reports whether nothing was spent.
 func (u Usage) Zero() bool { return u.In() == 0 && u.Output == 0 && u.CostUSD == 0 }
+
+// The names the four token figures of a run are shown under, where both the
+// window and the command line read them, so that the command line is built
+// without the window.
+const (
+	TokensFresh      = "fresh input"
+	TokensCacheRead  = "cache read"
+	TokensCacheWrite = "cache write"
+	TokensOut        = "output"
+	// TokensRead labels the total: every turn's read, fresh, cached and
+	// written to cache, and what came out.
+	TokensRead = "tokens read across the task's turns"
+)
+
+// SpentLine is what a run spent, the four token figures apart under the
+// names the window uses, and their total.
+func (u Usage) SpentLine() string {
+	return fmt.Sprintf("%s %d · %s %d · %s %d · %s %d · %s %d",
+		TokensFresh, u.Input,
+		TokensCacheRead, u.CacheRead,
+		TokensCacheWrite, u.CacheWrite,
+		TokensOut, u.Output,
+		TokensRead, u.In()+u.Output)
+}
 
 // RunDelta is what moved in a run since the screen was last told: the
 // steps from StepsFrom on, each unit's agent events from AgentFrom on, and

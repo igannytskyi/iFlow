@@ -31,6 +31,15 @@ func tokens(n int) string {
 	return fmt.Sprint(n)
 }
 
+// tokenFigure is one of the four token figures of a task or a project,
+// shown as — where nothing is recorded for it.
+func tokenFigure(n int, known bool) string {
+	if !known {
+		return "—"
+	}
+	return tokens(n)
+}
+
 // elapsed is a duration in milliseconds, short.
 func elapsed(ms int64) string {
 	s := float64(ms) / 1000

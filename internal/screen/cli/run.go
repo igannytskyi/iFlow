@@ -195,7 +195,7 @@ func (app *App) carry(ctx context.Context, accept, ask bool, begin func(*service
 		if !s.Finished {
 			continue
 		}
-		fmt.Fprintf(app.Out, "  spent $%.2f, %d tokens in (%d from cache), %d out\n", s.Spent.CostUSD, s.Spent.Input+s.Spent.CacheRead, s.Spent.CacheRead, s.Spent.Output)
+		fmt.Fprintf(app.Out, "  spent $%.2f\n  %s\n", s.Spent.CostUSD, s.Spent.SpentLine())
 		switch s.Outcome {
 		case protocol.EndLanded:
 			fmt.Fprintf(app.Out, "  landed: %s\n", s.Dir)
