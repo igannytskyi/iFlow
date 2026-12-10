@@ -1,0 +1,15 @@
+# iflow rex on the server, as iflow's own: every project of the service a
+# Rex session, each task still open a tab of it, made as tasks begin.
+# Started with iflow's Rex server, at boot, and again if it ends.
+[Unit]
+Description=iFlow's tasks in Rex
+After=rex.socket
+
+[Service]
+Environment=PATH=/home/iflow/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin
+ExecStart=/home/iflow/iflow/bin/iflow rex
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

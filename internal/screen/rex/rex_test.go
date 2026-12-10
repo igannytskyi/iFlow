@@ -12,6 +12,7 @@ import (
 
 	"github.com/igannytskyi/iflow/internal/console"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // rexKeepingPanes is a rex program that keeps sessions, their tabs and the
@@ -150,9 +151,10 @@ func TestEachWhoIsAPaneOfItsTasksTab(t *testing.T) {
 	}
 }
 
-// A change no run carries is shown whole, and following it ends: nothing
-// more will be said.
-func TestAChangeNoRunCarriesIsShownWholeAndLeft(t *testing.T) {
+// The changes shown are each the service names, as it names them: their
+// tabs made in the project's session, a pane for each who of their
+// consoles.
+func TestTheChangesNamedAreShownInTheProjectsSession(t *testing.T) {
 	t.Parallel()
 	change := filepath.Join(t.TempDir(), "estate", "changes", "shout")
 	box := filepath.Join(change, artifact.ConsoleDir)
@@ -165,19 +167,45 @@ func TestAChangeNoRunCarriesIsShownWholeAndLeft(t *testing.T) {
 		}
 	}
 	r := &rexKeepingPanes{sessions: map[string]map[string][]keptPane{}}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	var said []string
-	if err := r.cli().Follow(ctx, "/bin/iflow", change, time.Millisecond, func(c, who string) { said = append(said, c+"/"+who) }); err != nil {
+	shown := func(context.Context) ([]Shown, error) { return []Shown{{filepath.Dir(filepath.Dir(change)), change}}, nil }
+	if err := r.cli().Follow(ctx, "/bin/iflow", shown, time.Millisecond, func(c, who string) { said = append(said, c+"/"+who) }); err != nil {
 		t.Fatal(err)
-	}
-	if ctx.Err() != nil {
-		t.Fatal("following a change no run carries did not end")
 	}
 	if want := []string{"shout/4 execution", "shout/WU-001-01"}; !slices.Equal(said, want) {
 		t.Errorf("shown %v, not %v", said, want)
 	}
-	if _, ok := r.sessions["estate"]["shout"]; !ok {
-		t.Errorf("the change is not a tab of its project's session: %v", r.sessions)
+	if ps := r.sessions["estate"]["shout"]; len(ps) != 3 || ps[0].label != statusPane {
+		t.Errorf("the change's tab holds %v", ps)
+	}
+}
+
+// A project shows its changes still open — carried now, or stopped and
+// waiting to be carried on — and not those landed or closed; a change
+// named is shown alone; nothing named, every project's.
+func TestAProjectShowsItsChangesStillOpen(t *testing.T) {
+	t.Parallel()
+	ps := []protocol.Project{{Path: "/p", Changes: []protocol.Change{
+		{Dir: "/p/changes/a", State: protocol.Carried},
+		{Dir: "/p/changes/b", State: protocol.Stopped},
+		{Dir: "/p/changes/c", State: protocol.Landed},
+		{Dir: "/p/changes/d", State: protocol.Closed},
+	}}, {Path: "/q", Changes: []protocol.Change{{Dir: "/q/changes/e", State: protocol.Stopped}}}}
+	for _, c := range []struct {
+		where string
+		want  []Shown
+	}{
+		{"/p", []Shown{{"/p", "/p/changes/a"}, {"/p", "/p/changes/b"}}},
+		{"/p/changes/c", []Shown{{"/p", "/p/changes/c"}}},
+		{"", []Shown{{"/p", "/p/changes/a"}, {"/p", "/p/changes/b"}, {"/q", "/q/changes/e"}}},
+	} {
+		if got, ok := Open(ps, c.where); !ok || !slices.Equal(got, c.want) {
+			t.Errorf("at %q shown %v", c.where, got)
+		}
+	}
+	if _, ok := Open(ps, "/r"); ok {
+		t.Error("a folder of no project is shown")
 	}
 }

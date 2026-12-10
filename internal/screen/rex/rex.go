@@ -23,6 +23,7 @@ import (
 
 	"github.com/igannytskyi/iflow/internal/console"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // terminal is the kind of block Rex makes a terminal of.
@@ -281,42 +282,43 @@ func own(iflow, dir string) layout {
 	}}}
 }
 
-// Follow shows in Rex, until ctx ends, the tasks at where at work: where a
-// change's folder, that change, until no run carries it; where a project,
-// each of its changes a run carries now, as runs begin. The project is a
-// session, labelled with its folder's name; each change a tab, labelled
-// with its own, its first pane its own — iflow showing its path and how it
+// Shown is a change to show, and the project it is of.
+type Shown struct {
+	Project, Dir string
+}
+
+// Follow shows in Rex, until ctx ends, the changes shown names — asked
+// again every so often, as runs begin and stop. Each project is a session,
+// labelled with its folder's name; each change a tab of it, labelled with
+// its own, its first pane its own — iflow showing its path and how it
 // stands. said is told each pane added.
-func (c CLI) Follow(ctx context.Context, iflow, where string, every time.Duration, said func(change, who string)) error {
-	project, one := filepath.Dir(filepath.Dir(where)), true
-	if _, err := os.Stat(filepath.Join(where, "changes")); err == nil {
-		project, one = where, false
-	}
-	session, err := c.Session(ctx, filepath.Base(project))
-	if err != nil {
-		return err
-	}
+func (c CLI) Follow(ctx context.Context, iflow string, shown func(context.Context) ([]Shown, error), every time.Duration, said func(change, who string)) error {
+	sessions := map[string]string{}
 	tick := time.NewTicker(every)
 	defer tick.Stop()
 	for {
-		changes := []string{where}
-		if !one {
-			changes = slices.DeleteFunc(artifact.Folders(filepath.Join(project, "changes")), func(d string) bool { return !artifact.Running(d) })
+		all, err := shown(ctx)
+		if err != nil {
+			return err
 		}
-		for _, dir := range changes {
-			box := filepath.Join(dir, artifact.ConsoleDir)
-			added, err := c.Show(ctx, session, filepath.Base(dir), own(iflow, dir), console.Whos(box), func(who string) string {
+		for _, s := range all {
+			session, ok := sessions[s.Project]
+			if !ok {
+				if session, err = c.Session(ctx, filepath.Base(s.Project)); err != nil {
+					return err
+				}
+				sessions[s.Project] = session
+			}
+			box := filepath.Join(s.Dir, artifact.ConsoleDir)
+			added, err := c.Show(ctx, session, filepath.Base(s.Dir), own(iflow, s.Dir), console.Whos(box), func(who string) string {
 				return filepath.Join(box, console.Name(who))
 			})
 			for _, who := range added {
-				said(filepath.Base(dir), who)
+				said(filepath.Base(s.Dir), who)
 			}
 			if err != nil {
 				return err
 			}
-		}
-		if one && !artifact.Running(where) {
-			return nil // what it said is shown whole; nothing more will be
 		}
 		select {
 		case <-ctx.Done():
@@ -324,4 +326,28 @@ func (c CLI) Follow(ctx context.Context, iflow, where string, every time.Duratio
 		case <-tick.C:
 		}
 	}
+}
+
+// Open is the changes to show at where, as the service lists its projects:
+// where a change, that change; where a project, each of its changes still
+// open — carried now, or stopped and waiting to be carried on; where "",
+// those of every project. ok is false where where is neither.
+func Open(projects []protocol.Project, where string) (shown []Shown, ok bool) {
+	for _, p := range projects {
+		if slices.ContainsFunc(p.Changes, func(c protocol.Change) bool { return c.Dir == where }) {
+			return []Shown{{p.Path, where}}, true
+		}
+	}
+	for _, p := range projects {
+		if where != "" && p.Path != where {
+			continue
+		}
+		ok = true
+		for _, c := range p.Changes {
+			if c.State == protocol.Carried || c.State == protocol.Stopped {
+				shown = append(shown, Shown{p.Path, c.Dir})
+			}
+		}
+	}
+	return shown, ok || where == ""
 }
