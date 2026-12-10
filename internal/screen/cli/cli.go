@@ -26,6 +26,8 @@ const usage = `iflow — a change carried from intent to landing, by agents, che
 
 Work — every run is carried by the service; any screen shows it, and it goes on when the screen closes
   iflow tui [--theme light|terminal] [project]   the path in a terminal
+  iflow rex [project | change]                   the tasks at work in Rex: a tab each, a pane for each who
+                                                 of it — a unit's agent, an area — saying what it runs live
   iflow desk [project...]                        the workbench window
   iflow run [--accept|--ask] <project> <task>    carry a task, printing each step; --ask answers on stdin,
                                                  --accept answers yes without reading, which the record says
@@ -135,6 +137,8 @@ func (app *App) Run(ctx context.Context, args []string) int {
 		return app.Serve(ctx)
 	case len(args) > 0 && args[0] == "tui":
 		return app.TUI(ctx, args[1:])
+	case len(args) > 0 && args[0] == "rex":
+		return app.Rex(ctx, args[1:])
 	case len(args) > 0 && args[0] == "bench":
 		return app.Bench(ctx, args[1:])
 	case len(args) > 0 && args[0] == "adopt":

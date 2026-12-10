@@ -134,7 +134,7 @@ Imports run downward only, in this order. The table is read by [`test/architectu
 | 5 judgement | `method/gate` `estate/measure` | What a change's evidence decides |
 | 6 carrying | `flow` `agent/chat` `screen/workspace` | One task through the areas |
 | 7 the service | `service` | Every run, for every screen; where settings become what a run is carried out with |
-| 8 screens | `screen/ui` `screen/tui` | What a person sees |
+| 8 screens | `screen/ui` `screen/tui` `screen/rex` | What a person sees |
 | 9 commands | `screen/cli` | What a person types |
 | 10 programs | `cmd/iflow` `cmd/iflow-icon` | Starting it |
 | 11 tests of the whole | `test/architecture` `test/deploy` | The program and its tree, checked whole |

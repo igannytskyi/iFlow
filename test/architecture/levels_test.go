@@ -19,7 +19,7 @@ import (
 var engine = []string{"flow", "agent/harness", "agent/chat", "method/gate", "estate"}
 
 // screens are the packages a person looks at.
-var screens = []string{"screen/ui", "screen/tui"}
+var screens = []string{"screen/ui", "screen/tui", "screen/rex"}
 
 // levels reads the table of levels from docs/code.md: each package's level.
 func levels(t *testing.T) map[string]int {
