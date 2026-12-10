@@ -26,7 +26,7 @@ func TestTheLedgerIsHeldToWhatWasWritten(t *testing.T) {
 		{Test: "FuzzShout", File: "./shout_test.go", Criterion: "CR-001-01"},
 		{Test: "TestWhisper", File: "shout_test.go", Criterion: "CR-001-02"},
 	}
-	got, breaks := ledgerOf(ws, u, whole)
+	got, breaks := ledgerOf(ws, "", u, whole)
 	if len(breaks) > 0 || len(got) != 3 || got[1].File != "shout_test.go" || got[2].Unit != "WU-001-02" {
 		t.Fatalf("a ledger that holds was refused: %v %+v", breaks, got)
 	}
@@ -43,7 +43,7 @@ func TestTheLedgerIsHeldToWhatWasWritten(t *testing.T) {
 		{append(whole, ledgerEntry{Test: "TestShout", File: "greet.go", Criterion: "CR-001-01"}), "greet.go, which is not a file this unit writes"},
 		{nil, "the ledger is empty"},
 	} {
-		if _, breaks := ledgerOf(ws, u, c.entries); !strings.Contains(strings.Join(breaks, "\n"), c.want) {
+		if _, breaks := ledgerOf(ws, "", u, c.entries); !strings.Contains(strings.Join(breaks, "\n"), c.want) {
 			t.Errorf("not said: %q; said: %q", c.want, breaks)
 		}
 	}
@@ -63,14 +63,14 @@ func TestALedgerMayNameATestAsItsRunnerDoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	u := unit{id: "WU-001-02", scope: []string{"test_farewell.py"}, criteria: []string{"CR-001-01", "CR-001-02"}}
-	got, breaks := ledgerOf(ws, u, []ledgerEntry{
+	got, breaks := ledgerOf(ws, "", u, []ledgerEntry{
 		{Test: "test_farewell.FarewellTest.test_names_the_person", File: "test_farewell.py", Criterion: "CR-001-01"},
 		{Test: "test_farewell.py::FarewellTest::test_greets_the_world", File: "test_farewell.py", Criterion: "CR-001-02"},
 	})
 	if len(breaks) > 0 || len(got) != 2 || got[0].Test != "test_names_the_person" || got[1].Test != "test_greets_the_world" {
 		t.Fatalf("a ledger naming tests as the runner does was refused: %v %+v", breaks, got)
 	}
-	if _, breaks := ledgerOf(ws, u, []ledgerEntry{{Test: "test_farewell.FarewellTest.test_missing", File: "test_farewell.py", Criterion: "CR-001-01"}}); !strings.Contains(strings.Join(breaks, "\n"), "does not declare a test test_farewell.FarewellTest.test_missing") {
+	if _, breaks := ledgerOf(ws, "", u, []ledgerEntry{{Test: "test_farewell.FarewellTest.test_missing", File: "test_farewell.py", Criterion: "CR-001-01"}}); !strings.Contains(strings.Join(breaks, "\n"), "does not declare a test test_farewell.FarewellTest.test_missing") {
 		t.Errorf("a qualified name of no declared test was let stand: %v", breaks)
 	}
 }
@@ -194,5 +194,33 @@ func TestATestTheEstateHadIsKept(t *testing.T) {
 	}
 	if why := keep("b_test.go", []byte(rewritten)); why != "" {
 		t.Errorf("a new file: %q", why)
+	}
+}
+
+// A test the file held before the change is the estate's: the ledger need
+// not say which criterion it judges, and the unit may still list one it
+// changed to judge a criterion.
+func TestATestTheEstateHadNeedNotBeInTheLedger(t *testing.T) {
+	t.Parallel()
+	estate, ws := t.TempDir(), t.TempDir()
+	was := "package greet\n\nimport \"testing\"\n\nfunc TestGreet(t *testing.T) {}\n"
+	now := was + "\nfunc TestShout(t *testing.T) {}\n"
+	if err := os.WriteFile(filepath.Join(estate, "greet_test.go"), []byte(was), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ws, "greet_test.go"), []byte(now), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	u := unit{id: "WU-001-01", scope: []string{"greet_test.go"}, criteria: []string{"CR-001-01"}}
+	shout := ledgerEntry{Test: "TestShout", File: "greet_test.go", Criterion: "CR-001-01"}
+	if _, breaks := ledgerOf(ws, estate, u, []ledgerEntry{shout}); len(breaks) > 0 {
+		t.Errorf("the estate's own test is asked of the ledger: %v", breaks)
+	}
+	greet := ledgerEntry{Test: "TestGreet", File: "greet_test.go", Criterion: "CR-001-01"}
+	if got, breaks := ledgerOf(ws, estate, u, []ledgerEntry{shout, greet}); len(breaks) > 0 || len(got) != 2 {
+		t.Errorf("a changed test of the estate's cannot be listed: %v", breaks)
+	}
+	if _, breaks := ledgerOf(ws, "", u, []ledgerEntry{shout}); !strings.Contains(strings.Join(breaks, "\n"), "TestGreet in greet_test.go is not in the ledger") {
+		t.Errorf("with no estate, every test declared is still asked: %v", breaks)
 	}
 }
