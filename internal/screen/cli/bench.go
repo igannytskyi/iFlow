@@ -167,41 +167,54 @@ func (app *App) Bench(ctx context.Context, args []string) int {
 	var only []string
 	set := map[string]string{}
 	label, parallel, replay, keep, times := "", 2, "", false, 0
-	for i := 0; i < len(args); i++ {
-		next := func() string {
-			if i+1 < len(args) {
-				i++
-				return args[i]
-			}
-			return ""
+	usage := func(why string) int {
+		if why != "" {
+			fmt.Fprintln(app.Out, why)
 		}
-		switch args[i] {
-		case "--suite":
-			file = next()
-		case "--only":
-			only = strings.Split(next(), ",")
-		case "--label":
-			label = next()
-		case "--parallel":
-			parallel, _ = strconv.Atoi(next())
-		case "--replay":
-			replay = next()
-		case "--times":
-			if times, _ = strconv.Atoi(next()); times < 1 {
-				fmt.Fprintln(app.Out, "--times: a number, one or more")
-				return Misused
-			}
-		case "--keep":
+		fmt.Fprintln(app.Out, "usage: iflow bench [--suite file] [--only a,b] [--set review=1,attempts=1,pack=32000,repeat=once,spec=full] [--label name] [--parallel n] [--times n] [--replay <tapes>] [--keep]")
+		return Misused
+	}
+	for i := 0; i < len(args); i++ {
+		flag := args[i]
+		if flag == "--keep" {
 			keep = true // a task that landed is kept too, to be read
+			continue
+		}
+		// Every other flag takes a value: one left without it is refused,
+		// never read as empty — an empty --replay is a paid run of the
+		// models, not a replay.
+		if i+1 >= len(args) || strings.HasPrefix(args[i+1], "--") {
+			return usage(flag + ": a value is wanted")
+		}
+		i++
+		v := args[i]
+		switch flag {
+		case "--suite":
+			file = v
+		case "--only":
+			only = strings.Split(v, ",")
+		case "--label":
+			label = v
+		case "--replay":
+			replay = v
+		case "--parallel", "--times":
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 1 {
+				return usage(flag + ": a number, one or more")
+			}
+			if flag == "--parallel" {
+				parallel = n
+			} else {
+				times = n
+			}
 		case "--set":
-			for _, kv := range strings.Split(next(), ",") {
+			for _, kv := range strings.Split(v, ",") {
 				if k, v, ok := strings.Cut(kv, "="); ok {
 					set[k] = v
 				}
 			}
 		default:
-			fmt.Fprintln(app.Out, "usage: iflow bench [--suite file] [--only a,b] [--set review=1,attempts=1,pack=32000,repeat=once,spec=full] [--label name] [--parallel n] [--times n] [--replay <tapes>] [--keep]")
-			return Misused
+			return usage("")
 		}
 	}
 	b, err := os.ReadFile(file)
