@@ -146,7 +146,7 @@ func (v areaView) rows(width int) []row {
 		if s := m.Specification; s != nil {
 			gap()
 			for _, c := range s.Criteria {
-				add(fmt.Sprintf("  %s %s", paint(yellow, c.ID), clip(c.Criterion, width-14)), target{doc: documents[1].file})
+				add(fmt.Sprintf("  %s %s", paint(yellow, c.ID), clip(strings.TrimPrefix(c.Criterion, c.ID+" "), width-14)), target{doc: documents[1].file})
 			}
 		}
 	case 2:

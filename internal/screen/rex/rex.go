@@ -445,6 +445,31 @@ type Here struct {
 	Iflow string
 }
 
+// Holding is the session holding block: Rex tells a terminal its block,
+// not its session.
+func (c CLI) Holding(ctx context.Context, block string) (string, error) {
+	var list sessions
+	if err := c.api(ctx, "session.list", struct{}{}, &list); err != nil {
+		return "", err
+	}
+	for _, s := range list.Sessions {
+		v, err := c.view(ctx, s.ID)
+		if err != nil {
+			continue
+		}
+		for _, w := range v.Windows {
+			for _, l := range w.Layers {
+				for _, b := range l.Blocks {
+					if b.ID == block {
+						return s.ID, nil
+					}
+				}
+			}
+		}
+	}
+	return "", fmt.Errorf("no session of Rex holds %s", block)
+}
+
 // tab is the tab the pane is in, and the layer.
 func (h Here) tab(ctx context.Context) (window, layer, error) {
 	v, err := h.view(ctx, h.Session)

@@ -248,3 +248,20 @@ func TestASessionsTaskIsTheChangeOfItsName(t *testing.T) {
 		t.Error("a name of no change is a task")
 	}
 }
+
+// A pane's session is the one holding its block, as Rex tells a terminal
+// only its block.
+func TestAPanesSessionIsTheOneHoldingItsBlock(t *testing.T) {
+	t.Parallel()
+	r := keepingTabs()
+	ctx := context.Background()
+	if _, _, err := r.cli().Open(ctx, "/bin/iflow", "", change(t), false); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := r.cli().Holding(ctx, "2 plan/0"); err != nil || s != "id-estate · shout" {
+		t.Errorf("held by %q (%v)", s, err)
+	}
+	if _, err := r.cli().Holding(ctx, "nowhere"); err == nil {
+		t.Error("a block of no session is held")
+	}
+}

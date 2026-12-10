@@ -138,7 +138,12 @@ func (app *App) rexPane(ctx context.Context, kind, dir, what string) int {
 	if err != nil {
 		return app.fatal(err)
 	}
-	h := rex.Here{CLI: r, Session: os.Getenv("REX_SESSION"), Block: os.Getenv("REX_BLOCK"), Iflow: iflow}
+	h := rex.Here{CLI: r, Block: os.Getenv("REX_BLOCK"), Iflow: iflow}
+	if h.Block != "" && kind != rex.PaneWho {
+		if h.Session, err = r.Holding(ctx, h.Block); err != nil {
+			return app.fatal(err)
+		}
+	}
 	t := rex.Term{In: os.Stdin, Out: app.Out}
 	if kind == rex.PaneWho {
 		err = rex.Who(ctx, dir, bounds.Read.D(), bounds.Quiet.D(), app.Out)
