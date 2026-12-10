@@ -21,7 +21,8 @@ packages:
 users:
   - default
   # The service runs as iflow: its projects, its tools and its runs are in
-  # its home. It has no password and no key: nobody logs in as it.
+  # its home. It has no password; mise run server:rex gives it the key the
+  # server is reached with, for Rex on the person's Mac to reach it as iflow.
   - name: iflow
     shell: /bin/bash
     lock_passwd: true

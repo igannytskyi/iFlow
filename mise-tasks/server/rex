@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+#MISE tools={doctl="latest"}
+#MISE description="Put Rex on the server, its server run as iflow at boot, and reach it from this Mac's Rex over SSH as iflow: iflow rex shows there the tasks the service carries"
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+# shellcheck source=deploy/lib.sh
+source deploy/lib.sh
+digitalocean
+
+IP=$(server_ip)
+if [ -z "$IP" ]; then
+	echo "there is no droplet $IFLOW_DROPLET: mise run server:create" >&2
+	exit 1
+fi
+
+# Rex, from its own repository, so that the system's updates keep it
+# current as they keep the rest.
+on 'command -v rex >/dev/null || curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh'
+on 'rex version | head -1'
+
+# Its server is iflow's own: the panes it runs are iflow's, and see its
+# projects, its runs and its service. It starts at boot and outlives every
+# connection: iflow lingers, as no one logs in as it.
+on 'loginctl enable-linger iflow'
+# as_iflow_user runs a command as iflow within its user manager, which
+# systemctl --user reaches.
+as_iflow_user() {
+	on "uid=\$(id -u iflow); cd /home/iflow && sudo -u iflow -H env XDG_RUNTIME_DIR=/run/user/\$uid DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/\$uid/bus bash -lc $(printf %q "$1")"
+}
+for _ in $(seq 10); do
+	on 'test -S /run/user/$(id -u iflow)/bus' && break
+	sleep 1
+done
+as_iflow_user 'rex server install'
+as_iflow_user 'rex server status | head -5'
+
+# This Mac's Rex reaches it over SSH, as Rex's documentation recommends:
+# as iflow, with this machine's key for the server — the one root is
+# reached with, so nothing is reachable that was not. Rex runs this
+# machine's own ssh, by its configuration, where the server is the host
+# iflow-rex.
+on 'install -d -m 0700 -o iflow -g iflow /home/iflow/.ssh &&
+	touch /home/iflow/.ssh/authorized_keys &&
+	key=$(cat) &&
+	{ grep -qxF "$key" /home/iflow/.ssh/authorized_keys || echo "$key" >> /home/iflow/.ssh/authorized_keys; } &&
+	chown iflow:iflow /home/iflow/.ssh/authorized_keys && chmod 0600 /home/iflow/.ssh/authorized_keys' <"$SSH_KEY.pub"
+host=iflow-rex
+config=$HOME/.ssh/config
+if ! grep -qx "Host $host" "$config" 2>/dev/null; then
+	printf '\nHost %s\n\tHostName %s\n\tUser iflow\n\tIdentityFile %s\n\tIdentitiesOnly yes\n\tStrictHostKeyChecking accept-new\n' "$host" "$IFLOW_DOMAIN" "$SSH_KEY" >>"$config"
+	chmod 0600 "$config"
+	echo "$config: Host $host added"
+fi
+ssh "$host" 'rex version | head -1'
+echo "in Rex: Add Remote Host, ssh://$host"

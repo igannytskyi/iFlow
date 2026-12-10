@@ -8,6 +8,7 @@
 #   mise run replay      carry every recorded run again, as CI does
 #   mise run server:build  bin/iflow as the server runs it, without the window
 #   mise run server:test   the server's build, vetted and tested
+#   mise run server:rex    Rex on the server, as iflow, reached from this Mac's Rex over SSH
 #
 # Each task is a script in mise-tasks/, which runs as well without mise:
 # ./mise-tasks/test.
