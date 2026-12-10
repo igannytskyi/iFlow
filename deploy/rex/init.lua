@@ -10,7 +10,7 @@ rex.action{
   name        = "iflow_new_task",
   title       = "iFlow: New Task",
   description = "Start a task on one of the service's projects",
-  keywords    = { "iflow", "task", "intent", "start" },
+  keywords    = "iflow task intent start",
   run = function(ctx, args)
     local listed, err = rex.exec({ iflow, "rex", "--projects" })
     if listed == nil then error(err, 0) end
