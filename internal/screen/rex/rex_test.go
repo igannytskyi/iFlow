@@ -170,7 +170,9 @@ func TestTheChangesNamedAreShownInTheProjectsSession(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	var said []string
-	shown := func(context.Context) ([]Shown, error) { return []Shown{{filepath.Dir(filepath.Dir(change)), change}}, nil }
+	shown := func(context.Context) ([]Shown, error) {
+		return []Shown{{filepath.Dir(filepath.Dir(change)), change}}, nil
+	}
 	if err := r.cli().Follow(ctx, "/bin/iflow", shown, time.Millisecond, func(c, who string) { said = append(said, c+"/"+who) }); err != nil {
 		t.Fatal(err)
 	}
