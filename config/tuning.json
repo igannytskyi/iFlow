@@ -79,7 +79,6 @@
     "rex": {
       "look": "2s",
       "read": "300ms",
-      "quiet": "2m0s",
       "renew": "5s",
       "begins": "3m0s"
     }
@@ -91,7 +90,6 @@
     "kept": "3m0s"
   },
   "why": {
-    "screen.rex.quiet": "An agent waits on its model for a minute and more between two things it says; two minutes of nothing tells a who that waits from one at work.",
     "screen.rex.begins": "A task has its folder once its intent is named, which a model does in seconds, or a minute where it is slow.",
     "agent.stall_time": "The person waits on time, not on cents: a cheap model buys many turns with a quarter of its budget. Fifteen minutes is many times the turns a unit that makes progress takes between two changes, its checks among them.",
     "agent.stall_share": "An agent is held to its progress, not to a count of its steps: one that spends this share of its budget without changing a file has stopped making progress.",

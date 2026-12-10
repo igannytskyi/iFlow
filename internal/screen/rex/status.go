@@ -1,7 +1,6 @@
 package rex
 
 import (
-	"cmp"
 	"context"
 	"encoding/base64"
 	"fmt"
@@ -11,7 +10,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/igannytskyi/iflow/internal/service"
-	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // carrying is the run the service carries the change in dir with, the
@@ -49,44 +47,6 @@ func say(out io.Writer, told string, s standingAs) string {
 		_, _ = io.WriteString(out, seq)
 	}
 	return seq
-}
-
-// standing is how a task stands, as the protocol names it — state, kind,
-// line: a run waiting on the person is blocked on a question; one working
-// says its latest step; one ended is done, idle or an error; a change no
-// run carries is as its folder says.
-func standing(c protocol.Change, s service.State, live bool) standingAs {
-	if live {
-		done := 0
-		for _, a := range s.Areas[1:] {
-			if a == protocol.Done {
-				done++
-			}
-		}
-		progress := done * 100 / (len(s.Areas) - 1)
-		switch {
-		case s.Question != "":
-			return standingAs{"blocked", "question", s.Question, progress}
-		case s.Finished && (s.Outcome == protocol.EndLanded || s.Outcome == protocol.EndHolds):
-			return standingAs{"done", "", string(s.Outcome), -1}
-		case s.Finished && s.Outcome == protocol.EndStopped:
-			return standingAs{"idle", "", "stopped", -1}
-		case s.Finished:
-			return standingAs{"error", "", cmp.Or(s.Error, string(s.Outcome)), -1}
-		}
-		msg := "working"
-		if n := len(s.Steps); n > 0 {
-			msg = s.Steps[n-1].Text
-		}
-		return standingAs{"working", "", msg, progress}
-	}
-	switch c.State {
-	case protocol.Landed, protocol.Closed:
-		return standingAs{"done", "", string(c.State), -1}
-	case protocol.Stopped:
-		return standingAs{"idle", "", "stopped", -1}
-	}
-	return standingAs{"clear", "", "", -1}
 }
 
 // programStatus is how a program stands, said by the Program Status

@@ -60,7 +60,7 @@ func TestAPlansAreaOpensEachUnitsTicket(t *testing.T) {
 	if got := opens["✓ 2 plan   ▸ $0.500 here, $0.750 in all"]; !got.costs {
 		t.Errorf("the costs are not opened from\n%s", text)
 	}
-	if v.standing().state != "done" {
+	if v.standing().state != "clear" {
 		t.Errorf("the area done stands %+v", v.standing())
 	}
 }
@@ -94,7 +94,7 @@ func TestAnAreaOffersWhatThePersonCanDoThere(t *testing.T) {
 		}
 	}
 	slices.Sort(acts)
-	if !strings.Contains(text, "the model failed") || !slices.Equal(acts, []string{"fix", "respec", "resume"}) || v.standing().state != "error" {
+	if !strings.Contains(text, "the model failed") || !slices.Equal(acts, []string{"fix", "respec", "resume"}) || v.standing().state != "blocked" {
 		t.Errorf("stopped, it offers %v in\n%s", acts, text)
 	}
 }

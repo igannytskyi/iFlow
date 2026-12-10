@@ -3,7 +3,6 @@ package rex
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"errors"
 	"io"
 	"os"
@@ -136,8 +135,7 @@ func until(t *testing.T, out *written, want string) {
 }
 
 // The chat asks the task's question, takes the command typed to answer
-// it, and says how the run ended; how the task stands is told to the
-// terminal as it moves — blocked on the question, then done.
+// it, and says how the run ended.
 func TestTheChatAsksTheTasksQuestionAndTakesTheAnswer(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -155,12 +153,10 @@ func TestTheChatAsksTheTasksQuestionAndTakesTheAnswer(t *testing.T) {
 	go func() { _ = Chat(ctx, w, change, out, typed) }()
 	until(t, out, "the task asks you")
 	until(t, out, "Accept the specification?")
-	until(t, out, programStatus(standingAs{"blocked", "question", "Accept the specification?", 0}))
 	_, _ = io.WriteString(typing, "/refuse\n")
 	until(t, out, "/refuse needs a question asked, and why")
 	_, _ = io.WriteString(typing, "/accept\n")
 	until(t, out, "— landed")
-	until(t, out, "\x1b]7501;state=done:app=iflow:msg="+base64.StdEncoding.EncodeToString([]byte("landed"))+"\x1b\\")
 }
 
 // A command the chat does not know is said to be none, and not sent to

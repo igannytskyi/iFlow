@@ -296,14 +296,12 @@ type Screen struct {
 
 // Rex bounds what a task's panes in Rex wait for: Look, how often a pane
 // looks again at what it is not told; Read, how often a who's console is
-// read for what it said; Quiet, how long a who may say nothing while its
-// task is carried and still be told at work; Renew, how often a pane looks
+// read for what it said; Renew, how often a pane looks
 // whether a later build of iflow is in its place; Begins, how long a task
 // started from Rex is waited on to have its folder.
 type Rex struct {
 	Look   Duration `json:"look,omitzero"`
 	Read   Duration `json:"read,omitzero"`
-	Quiet  Duration `json:"quiet,omitzero"`
 	Renew  Duration `json:"renew,omitzero"`
 	Begins Duration `json:"begins,omitzero"`
 }
@@ -311,7 +309,7 @@ type Rex struct {
 // Filled is r with every zero field its default.
 func (r Rex) Filled() Rex {
 	d := Default().Screen.Rex
-	return Rex{Look: or(r.Look, d.Look), Read: or(r.Read, d.Read), Quiet: or(r.Quiet, d.Quiet), Renew: or(r.Renew, d.Renew), Begins: or(r.Begins, d.Begins)}
+	return Rex{Look: or(r.Look, d.Look), Read: or(r.Read, d.Read), Renew: or(r.Renew, d.Renew), Begins: or(r.Begins, d.Begins)}
 }
 
 // Filled is s with every zero field its default.

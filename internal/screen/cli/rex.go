@@ -146,7 +146,7 @@ func (app *App) rexPane(ctx context.Context, kind, dir, what string) int {
 	}
 	t := rex.Term{In: os.Stdin, Out: app.Out}
 	if kind == rex.PaneWho {
-		err = rex.Who(ctx, dir, bounds.Read.D(), bounds.Quiet.D(), app.Out)
+		err = rex.Who(ctx, dir, bounds.Read.D(), app.Out)
 	} else if kind == rex.PaneDoc {
 		err = rex.Doc(ctx, h, dir, what, bounds.Look.D(), t)
 	} else {

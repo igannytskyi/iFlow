@@ -28,10 +28,7 @@ const chatHelp = `words of your own go to the model, which knows the task
 // the model about the task, the questions the task asks and how its runs
 // end, and what the person types — words to the model, or a command to the
 // task: accept or refuse what it asks, mend it from its plan or its
-// specification when a model failed it, carry it on, stop it. How the task
-// stands is told to Rex by the Program Status Protocol — at work, blocked
-// on the person's answer, done or failed — so that Rex shows it on the
-// tab, in its sessions and on the phone.
+// specification when a model failed it, carry it on, stop it.
 func Chat(ctx context.Context, w Watch, dir string, out io.Writer, in io.Reader) error {
 	typed := make(chan string)
 	go func() {
@@ -56,13 +53,11 @@ func Chat(ctx context.Context, w Watch, dir string, out io.Writer, in io.Reader)
 		if err := t.look(ctx); err != nil {
 			return err
 		}
-		t.told = say(out, t.told, t.standing(ctx))
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-w.C.Done():
 			fmt.Fprintln(out, paint(yellow, "the service ended; its runs are carried on when it starts again"))
-			say(out, t.told, standingAs{state: "idle", msg: "the service ended"})
 			<-ctx.Done()
 			return nil
 		case <-w.Moved:
@@ -77,12 +72,11 @@ func Chat(ctx context.Context, w Watch, dir string, out io.Writer, in io.Reader)
 // the conversation and the run it has written, and what the person typed
 // here, which is not written again.
 type talking struct {
-	c    *service.Client
-	dir  string
-	ref  protocol.ChatRef
-	out  io.Writer
-	run  string
-	told string
+	c   *service.Client
+	dir string
+	ref protocol.ChatRef
+	out io.Writer
+	run string
 	// said is how many turns of the conversation are written; asked, the
 	// count of the question last written; ended, the run whose end is.
 	said, asked int
@@ -152,20 +146,6 @@ func (t *talking) look(ctx context.Context) error {
 	}
 	t.stopTold = true
 	return nil
-}
-
-// standing is how the task stands, as the protocol names it.
-func (t *talking) standing(ctx context.Context) standingAs {
-	if s, ok := t.c.Run(t.run); t.run != "" && ok {
-		return standing(protocol.Change{}, s, true)
-	}
-	if doc, err := t.c.Change(ctx, t.dir); err == nil {
-		if doc.Change.State == protocol.Stopped {
-			return standingAs{"error", "", "stopped: /fix or /resume in the chat", -1}
-		}
-		return standing(doc.Change, service.State{}, false)
-	}
-	return standingAs{"clear", "", "", -1}
 }
 
 // command does what the person typed: a command to the task, or words to

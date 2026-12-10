@@ -95,21 +95,15 @@ func areaOf(n int, dir string, st service.State, live bool, doc protocol.ChangeD
 }
 
 // standing is how the area stands, as the Program Status Protocol names
-// it, for Rex to show on its tab.
+// it, for Rex to show on its tab and tell the person of: blocked where
+// the task waits on the person here — a question, or a stop to carry on
+// or mend — and nothing otherwise, as nothing else needs them.
 func (v areaView) standing() standingAs {
-	last := ""
-	if n := len(v.steps); n > 0 {
-		last = v.steps[n-1].Text
-	}
-	switch v.status {
-	case protocol.Working:
-		return standingAs{"working", "", cmp.Or(last, "working"), -1}
-	case protocol.Waiting:
+	switch {
+	case v.asks != "":
 		return standingAs{"blocked", "question", v.asks, -1}
-	case protocol.Failed:
-		return standingAs{"error", "", cmp.Or(v.stopped, last), -1}
-	case protocol.Done:
-		return standingAs{"done", "", last, -1}
+	case v.stopped != "" && !v.running:
+		return standingAs{"blocked", "question", "stopped: " + v.stopped, -1}
 	}
 	return standingAs{"clear", "", "", -1}
 }
@@ -279,8 +273,8 @@ func (v areaView) dirOf() string {
 // how it stands, redrawn as the run carrying the task moves; each row
 // opens with a click what it names — a document floated over the tab, a
 // unit's agent focused, the pull request in the browser, an act on the
-// task. The tab is labelled done once the area is passed, and Rex told
-// how the area stands, so that the tab shows it.
+// task. The tab is labelled done once the area is passed; Rex is told
+// once when the person is needed here.
 func Area(ctx context.Context, w Watch, h Here, dir string, n int, t Term) error {
 	clicks, err := t.listen(ctx)
 	if err != nil {
