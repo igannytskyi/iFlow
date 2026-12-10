@@ -20,6 +20,9 @@ type tally struct {
 	reviewed, unreviewed, owed                  int
 	spent                                       float64
 	tokens                                      int
+	// fresh, read, write and out are the four token figures, apart, summed
+	// over the project's tasks.
+	fresh, read, write, out int
 }
 
 func tallyOf(ws *workspace.Workspace) tally {
@@ -28,6 +31,10 @@ func tallyOf(ws *workspace.Workspace) tally {
 		t.changes++
 		t.spent += c.Spent.CostUSD
 		t.tokens += c.Spent.In() + c.Spent.Output
+		t.fresh += c.Spent.Input
+		t.read += c.Spent.CacheRead
+		t.write += c.Spent.CacheWrite
+		t.out += c.Spent.Output
 		if c.Reached() == 6 {
 			t.landed++
 		}
