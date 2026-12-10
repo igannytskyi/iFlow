@@ -150,7 +150,7 @@ func TestTheChatAsksTheTasksQuestionAndTakesTheAnswer(t *testing.T) {
 	}
 	typed, typing := io.Pipe()
 	out := &written{}
-	go func() { _ = Chat(ctx, w, change, out, typed) }()
+	go func() { _ = Chat(ctx, w, change, out, Lines(ctx, typed)) }()
 	until(t, out, "the task asks you")
 	until(t, out, "Accept the specification?")
 	_, _ = io.WriteString(typing, "/refuse\n")

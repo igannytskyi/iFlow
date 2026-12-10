@@ -16,6 +16,9 @@ type Term struct {
 	Out io.Writer
 	// was is how the terminal was before the pane took it raw.
 	was *term.State
+	// heard is what the person does with the mouse, read once for the
+	// pane's whole life.
+	heard <-chan click
 }
 
 // click is what the person did with the mouse in a pane: pressed on row
@@ -50,7 +53,11 @@ func (t *Term) listen(ctx context.Context) (<-chan click, error) {
 		return nil, err
 	}
 	_, _ = io.WriteString(t.Out, mouseOn)
+	if t.heard != nil {
+		return t.heard, nil
+	}
 	out := make(chan click)
+	t.heard = out
 	go func() {
 		defer close(out)
 		buf := make([]byte, 256)

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/igannytskyi/iflow/internal/screen/rex"
 	"github.com/igannytskyi/iflow/internal/service"
@@ -150,38 +151,74 @@ func (app *App) rexPane(ctx context.Context, kind, dir, what string) int {
 	} else if kind == rex.PaneDoc {
 		err = rex.Doc(ctx, h, dir, what, bounds.Look.D(), t)
 	} else {
-		moved := make(chan string, 1)
-		c, derr := app.here(ctx, moved)
-		if derr != nil {
-			fmt.Fprintf(app.Out, "  %v\n", derr)
-			<-ctx.Done()
-			return OK
-		}
-		defer c.Close()
-		w := rex.Watch{C: c, Moved: moved, Every: bounds.Look.D()}
-		switch kind {
-		case rex.PaneArea:
-			n, perr := strconv.Atoi(what)
-			if perr != nil || n < 1 || n > 6 {
-				fmt.Fprintf(app.Out, "  no area is %q\n", what)
-				return Misused
-			}
-			err = rex.Area(ctx, w, h, dir, n, t)
-		case rex.PaneChat:
-			err = rex.Chat(ctx, w, dir, app.Out, os.Stdin)
-		case rex.PaneCosts:
-			err = rex.Costs(ctx, w, dir, app.Out)
-		case rex.PaneAsk:
-			err = rex.Ask(ctx, c, h, dir, what, app.Out, os.Stdin)
-		default:
-			fmt.Fprintf(app.Out, "  no pane is a %s\n", kind)
-			return Misused
-		}
+		err = app.served(ctx, kind, dir, what, h, &t)
 	}
 	if err != nil {
 		return app.fatal(err)
 	}
 	return OK
+}
+
+// served is a pane of kind that the service feeds, begun again each time
+// the service is, so that the pane, and its tab, outlive the service's
+// restarts; it ends when the pane does of itself — Ctrl-C, a floating
+// pane done.
+func (app *App) served(ctx context.Context, kind, dir, what string, h rex.Here, t *rex.Term) error {
+	look := app.bounds().Screen.Filled().Rex.Look.D()
+	var typed <-chan string
+	if kind == rex.PaneChat || kind == rex.PaneAsk {
+		typed = rex.Lines(ctx, os.Stdin)
+	}
+	n := 0
+	if kind == rex.PaneArea {
+		var err error
+		if n, err = strconv.Atoi(what); err != nil || n < 1 || n > 6 {
+			return fmt.Errorf("no area is %q", what)
+		}
+	}
+	away := false
+	for {
+		moved := make(chan string, 1)
+		c, err := app.here(ctx, moved)
+		if err == nil {
+			if away {
+				fmt.Fprintln(app.Out, "  the service is back")
+				away = false
+			}
+			w := rex.Watch{C: c, Moved: moved, Every: look}
+			switch kind {
+			case rex.PaneArea:
+				err = rex.Area(ctx, w, h, dir, n, t)
+			case rex.PaneChat:
+				err = rex.Chat(ctx, w, dir, app.Out, typed)
+			case rex.PaneCosts:
+				err = rex.Costs(ctx, w, dir, app.Out)
+			case rex.PaneAsk:
+				err = rex.Ask(ctx, c, h, dir, what, app.Out, typed)
+			default:
+				err = fmt.Errorf("no pane is a %s", kind)
+			}
+			gone := false
+			select {
+			case <-c.Done():
+				gone = true
+			default:
+			}
+			c.Close()
+			if !gone || ctx.Err() != nil {
+				return err
+			}
+		}
+		if !away {
+			fmt.Fprintln(app.Out, "  the service is away; the pane waits for it")
+			away = true
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(look):
+		}
+	}
 }
 
 // rexProjects lists the service's projects, one JSON object a line: what

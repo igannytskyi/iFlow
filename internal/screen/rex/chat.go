@@ -14,6 +14,23 @@ import (
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
+// Lines is each line read from in, trimmed, until it ends or ctx does.
+func Lines(ctx context.Context, in io.Reader) <-chan string {
+	typed := make(chan string)
+	go func() {
+		defer close(typed)
+		sc := bufio.NewScanner(in)
+		for sc.Scan() {
+			select {
+			case typed <- strings.TrimSpace(sc.Text()):
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	return typed
+}
+
 // chatHelp is what the chat takes, said when it begins and when asked.
 const chatHelp = `words of your own go to the model, which knows the task
 /accept            accept what the task asks you to
@@ -29,18 +46,9 @@ const chatHelp = `words of your own go to the model, which knows the task
 // end, and what the person types — words to the model, or a command to the
 // task: accept or refuse what it asks, mend it from its plan or its
 // specification when a model failed it, carry it on, stop it.
-func Chat(ctx context.Context, w Watch, dir string, out io.Writer, in io.Reader) error {
-	typed := make(chan string)
-	go func() {
-		sc := bufio.NewScanner(in)
-		for sc.Scan() {
-			select {
-			case typed <- strings.TrimSpace(sc.Text()):
-			case <-ctx.Done():
-				return
-			}
-		}
-	}()
+// The lines typed come by typed, read once for the pane's whole life, as
+// the chat is begun again each time the service is.
+func Chat(ctx context.Context, w Watch, dir string, out io.Writer, typed <-chan string) error {
 	ref := protocol.ChatRef{Project: projectOf(dir), Dir: dir}
 	if err := w.C.Talk(ctx, ref); err != nil {
 		return err
@@ -58,10 +66,12 @@ func Chat(ctx context.Context, w Watch, dir string, out io.Writer, in io.Reader)
 			return nil
 		case <-w.C.Done():
 			fmt.Fprintln(out, paint(yellow, "the service ended; its runs are carried on when it starts again"))
-			<-ctx.Done()
 			return nil
 		case <-w.Moved:
-		case l := <-typed:
+		case l, ok := <-typed:
+			if !ok {
+				return nil
+			}
 			t.command(ctx, l)
 		case <-time.After(w.Every):
 		}

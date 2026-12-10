@@ -1,7 +1,6 @@
 package rex
 
 import (
-	"bufio"
 	"context"
 	"fmt"
 	"io"
@@ -21,21 +20,15 @@ var asking = map[string]string{
 // of the change in dir: what the task asks, where it asks, what the words
 // are for, and a line typed; Enter does the act with them, an empty line
 // does nothing. Either way the floating pane closes.
-func Ask(ctx context.Context, c *service.Client, h Here, dir, act string, out io.Writer, in io.Reader) error {
+func Ask(ctx context.Context, c *service.Client, h Here, dir, act string, out io.Writer, typed <-chan string) error {
 	if q, err := question(ctx, c, dir); err == nil && q != "" {
 		fmt.Fprintf(out, "%s\n%s\n\n", paint(magenta+bold, "the task asks"), q)
 	}
 	fmt.Fprintf(out, "%s\n%s ", paint(bold, asking[act]), paint(dim, "(Enter does it; an empty line does nothing)\n>"))
-	line := make(chan string, 1)
-	go func() {
-		sc := bufio.NewScanner(in)
-		sc.Scan()
-		line <- strings.TrimSpace(sc.Text())
-	}()
 	select {
 	case <-ctx.Done():
 		return nil
-	case l := <-line:
+	case l := <-typed:
 		if l != "" {
 			if err := Act(ctx, c, dir, act, l, out); err != nil {
 				return err

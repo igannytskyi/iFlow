@@ -275,7 +275,7 @@ func (v areaView) dirOf() string {
 // unit's agent focused, the pull request in the browser, an act on the
 // task. The tab is labelled done once the area is passed; Rex is told
 // once when the person is needed here.
-func Area(ctx context.Context, w Watch, h Here, dir string, n int, t Term) error {
+func Area(ctx context.Context, w Watch, h Here, dir string, n int, t *Term) error {
 	clicks, err := t.listen(ctx)
 	if err != nil {
 		return err
@@ -301,6 +301,7 @@ func Area(ctx context.Context, w Watch, h Here, dir string, n int, t Term) error
 		if err != nil {
 			return err
 		}
+
 		v := areaOf(n, dir, st, live, doc)
 		if label := TabOf(n, v.status == protocol.Done); label != labelled && h.Session != "" {
 			if h.Label(ctx, label) == nil {
