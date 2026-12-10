@@ -10,6 +10,7 @@ import (
 	"gioui.org/layout"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/screen/workspace"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
 // statsRows is what a task has cost, in a few lines; with no task, what
@@ -37,9 +38,9 @@ func (u *UI) cell(value, label string, c colorNRGBA) W {
 // handed.
 func (u *UI) taskStats(p *project, s shown) []W {
 	t := artifact.Total(s.costs)
-	spentUSD, in, cached, out := t.CostUSD, t.Input+t.CacheRead+t.CacheWrite, t.CacheRead, t.Output
+	spentUSD := t.CostUSD
 	if s.live && !s.v.Spent.Zero() {
-		spentUSD, in, cached, out = s.v.Spent.CostUSD, s.v.Spent.In(), s.v.Spent.CacheRead, s.v.Spent.Output
+		spentUSD = s.v.Spent.CostUSD
 	}
 	clock := "—"
 	switch {
@@ -103,13 +104,19 @@ func (u *UI) taskStats(p *project, s shown) []W {
 		},
 		u.fold(p, key+"/phases", "By phase", "", func() []W { return phases }),
 		u.fold(p, key+"/tokens", "Tokens and models", "", func() []W {
-			return []W{
-				line("Tokens in", tokens(in)+"  ("+tokens(cached)+" cached)", u.p.Text),
-				line("Tokens out", tokens(out), u.p.Text),
+			var out []W
+			for _, f := range taskTokenFigures(s.costs, s.live, s.v.Spent) {
+				c := u.p.Text
+				if f[0] == protocol.TokensRead {
+					c = u.p.Accent
+				}
+				out = append(out, line(f[0], f[1], c))
+			}
+			return append(out,
 				line("Handed by the framework", tokens(handed(s.costs)), u.p.Accent),
 				line("Agent steps", fmt.Sprint(t.Steps), u.p.Text),
 				line("Models", who, u.p.Muted),
-			}
+			)
 		}),
 		u.fold(p, key+"/agents", "By agent", "", func() []W { return []W{u.byAgent(p, s)} }),
 	}
@@ -226,7 +233,10 @@ func (u *UI) projectStats(p *project) []W {
 		u.text(sizeSmall, u.p.Faint, "Project"),
 		u.wrap(8, []W{
 			u.cell(money(t.spent), "spent on it", u.p.Text),
-			u.cell(tokens(t.tokens), "tokens", u.p.Text),
+			u.cell(tokenFigure(t.fresh, t.changes > 0), protocol.TokensFresh, u.p.Text),
+			u.cell(tokenFigure(t.read, t.changes > 0), protocol.TokensCacheRead, u.p.Text),
+			u.cell(tokenFigure(t.write, t.changes > 0), protocol.TokensCacheWrite, u.p.Text),
+			u.cell(tokenFigure(t.out, t.changes > 0), protocol.TokensOut, u.p.Text),
 			u.cell(fmt.Sprint(t.changes), "tasks", u.p.Text),
 			u.cell(fmt.Sprint(t.landed), "landed", u.p.Text),
 			u.cell(fmt.Sprintf("%d / %d", t.passing, t.checked), "pass the gate", u.p.Text),
@@ -279,4 +289,85 @@ func handed(cs []artifact.Cost) int {
 		n += c.Handed
 	}
 	return n
+}
+
+// taskTokenFigures is the four token figures a task shows, apart, each
+// under the name it is shown under — what was read fresh, read from cache
+// and written to cache, and what came out — then the total, which counts
+// every turn's read. A figure nothing is recorded for shows — rather than
+// zero, and where the task is running the cache write among them is read
+// from that same running spend and not from the records.
+func taskTokenFigures(cs []artifact.Cost, live bool, spent protocol.Usage) [][2]string {
+	f := taskFigures(cs, live, spent)
+	return [][2]string{
+		{protocol.TokensFresh, tokenFigure(f.fresh, f.known)},
+		{protocol.TokensCacheRead, tokenFigure(f.read, f.known)},
+		{protocol.TokensCacheWrite, tokenFigure(f.write, f.known)},
+		{protocol.TokensOut, tokenFigure(f.out, f.known)},
+		{protocol.TokensRead, tokenFigure(f.total(), f.known)},
+	}
+}
+
+// projectTokenFigures is the four token figures a project shows, apart,
+// each the sum of that field over its tasks, under the names the window
+// uses.
+func projectTokenFigures(ws *workspace.Workspace) [][2]string {
+	f := tallyOf(ws).figures()
+	return [][2]string{
+		{protocol.TokensFresh, tokenFigure(f.fresh, f.known)},
+		{protocol.TokensCacheRead, tokenFigure(f.read, f.known)},
+		{protocol.TokensCacheWrite, tokenFigure(f.write, f.known)},
+		{protocol.TokensOut, tokenFigure(f.out, f.known)},
+	}
+}
+
+// statsFigures is the four token figures of a task or a project, apart:
+// what was read fresh, read from cache and written to cache, and what came
+// out; and whether anything is recorded for them at all.
+type statsFigures struct {
+	fresh, read, write, out int
+	known                   bool
+}
+
+// total is every turn's read: fresh input, cache read and cache write
+// together, plus output.
+func (f statsFigures) total() int { return f.fresh + f.read + f.write + f.out }
+
+// taskFigures is the four figures a task shows, apart: its live spent
+// figures where it is running and has spent tokens — the cache write among
+// them read from that same spend and not from the records — and otherwise
+// the sum of each field over its cost records.
+func taskFigures(cs []artifact.Cost, live bool, spent protocol.Usage) statsFigures {
+	if live && !spent.Zero() {
+		return statsFigures{fresh: spent.Input, read: spent.CacheRead, write: spent.CacheWrite, out: spent.Output, known: true}
+	}
+	if len(cs) == 0 {
+		return statsFigures{}
+	}
+	f := statsFigures{known: true}
+	for _, c := range cs {
+		f.fresh += c.Input
+		f.read += c.CacheRead
+		f.write += c.CacheWrite
+		f.out += c.Output
+	}
+	return f
+}
+
+// sumFigures is each figure the sum of that field over the figures given.
+func sumFigures(fs []statsFigures) statsFigures {
+	f := statsFigures{known: len(fs) > 0}
+	for _, x := range fs {
+		f.fresh += x.fresh
+		f.read += x.read
+		f.write += x.write
+		f.out += x.out
+	}
+	return f
+}
+
+// figures is the four figures a project shows, each the sum of that field
+// over its tasks.
+func (t tally) figures() statsFigures {
+	return statsFigures{fresh: t.fresh, read: t.read, write: t.write, out: t.out, known: t.changes > 0}
 }

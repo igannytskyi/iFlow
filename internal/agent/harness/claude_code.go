@@ -84,11 +84,12 @@ func (c ClaudeCode) Run(ctx context.Context, t Task, emit func(Event)) (Result, 
 		return Result{Terminal: FailedSubstrate}, fmt.Errorf("harness: %s: %w", c.binary(), err)
 	}
 	res := Result{Terminal: FailedSubstrate}
+	seen := &carried{ids: map[string]bool{}, blocks: map[string]map[string]bool{}, spent: map[string]bool{}}
 	started := time.Now()
 	sc := bufio.NewScanner(out)
 	sc.Buffer(make([]byte, 1<<20), 1<<26)
 	for sc.Scan() {
-		c.read(sc.Bytes(), &res, emit)
+		c.read(sc.Bytes(), &res, seen, emit)
 	}
 	werr := cmd.Wait()
 	switch {
@@ -113,13 +114,23 @@ func (m messageUsage) of(model_ string) llm.Usage {
 	return llm.Usage{Model: model_, Input: m.Input, CacheRead: m.CacheRead, CacheWrite: m.CacheCreate, Output: m.Output}
 }
 
+// carried is what a stream has said of the messages seen so far: one
+// assistant message is counted once by its id however many events carry
+// it, and each of its blocks is shown once.
+type carried struct {
+	ids    map[string]bool
+	blocks map[string]map[string]bool
+	spent  map[string]bool
+}
+
 // read turns one line of the program's stream into steps.
-func (c ClaudeCode) read(line []byte, res *Result, emit func(Event)) {
+func (c ClaudeCode) read(line []byte, res *Result, seen *carried, emit func(Event)) {
 	var ev struct {
 		Type    string `json:"type"`
 		Subtype string `json:"subtype"`
 		Model   string `json:"model"`
 		Message struct {
+			ID      string       `json:"id"`
 			Model   string       `json:"model"`
 			Usage   messageUsage `json:"usage"`
 			Content []struct {
@@ -148,10 +159,26 @@ func (c ClaudeCode) read(line []byte, res *Result, emit func(Event)) {
 			res.Usage.Model = strings.TrimSuffix(ev.Model, "[1m]")
 		}
 	case "assistant":
-		// What this model turn cost rides on its first step.
+		id := ev.Message.ID
+		// What this model turn cost rides on its first step, and the
+		// message's usage is added once however many events carry it.
 		turn := ev.Message.Usage.of(ev.Message.Model)
-		res.Turns++
+		if id == "" || !seen.ids[id] {
+			if id != "" {
+				seen.ids[id] = true
+			}
+			res.Turns++
+			res.Usage.Input += turn.Input
+			res.Usage.CacheRead += turn.CacheRead
+			res.Usage.CacheWrite += turn.CacheWrite
+			res.Usage.Output += turn.Output
+			if res.Usage.Model == "" {
+				res.Usage.Model = turn.Model
+			}
+		}
+		shown := id != "" && seen.spent[id]
 		for _, b := range ev.Message.Content {
+			var sig string
 			var e Event
 			switch b.Type {
 			case "text":
@@ -159,18 +186,40 @@ func (c ClaudeCode) read(line []byte, res *Result, emit func(Event)) {
 				if s == "" {
 					continue
 				}
+				sig = "text\x00" + s
 				e = Event{At: now, Kind: Said, Detail: s}
 			case "tool_use":
-				res.Steps++
+				sig = "tool\x00" + b.Name + "\x00" + string(b.Input)
 				e = Event{At: now, Kind: Called, Tool: b.Name, Detail: brief(b.Input, c.Bounds.Filled().CallRunes)}
 			default:
 				continue
 			}
-			e.Usage, turn = turn, llm.Usage{}
+			if id != "" && seen.blocks[id][sig] {
+				continue
+			}
+			if id != "" {
+				if seen.blocks[id] == nil {
+					seen.blocks[id] = map[string]bool{}
+				}
+				seen.blocks[id][sig] = true
+			}
+			if !shown {
+				e.Usage = turn
+				shown = true
+			}
+			if e.Kind == Called {
+				// Each tool call of the message is one step, however
+				// many events carried it.
+				res.Steps++
+			}
 			emit(e)
 		}
-		if !turn.Zero() {
+		if !shown && !turn.Zero() {
 			emit(Event{At: now, Kind: Spent, Usage: turn})
+			shown = true
+		}
+		if id != "" && shown {
+			seen.spent[id] = true
 		}
 	case "user":
 		for _, b := range ev.Message.Content {
@@ -193,7 +242,9 @@ func (c ClaudeCode) read(line []byte, res *Result, emit func(Event)) {
 			slices.Sort(names)
 			name = strings.Join(names, ", ")
 		}
-		res.Usage = ev.Usage.of(name)
+		if res.Usage.Model == "" {
+			res.Usage.Model = name
+		}
 		res.Usage.CostUSD = ev.Cost
 		switch {
 		case ev.Subtype == "success" && !ev.IsError:
