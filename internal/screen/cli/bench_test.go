@@ -231,3 +231,23 @@ func TestTheBenchAnswersTheSameQuestionAskedAgain(t *testing.T) {
 		t.Errorf("asked %d, came to %q: %s", res.Asked, res.Outcome, res.Why)
 	}
 }
+
+// A flag of the bench left without its value, or given one it cannot read,
+// is refused before anything is carried: an empty --replay would otherwise
+// be a paid run of the models.
+func TestABenchFlagWithoutItsValueIsRefused(t *testing.T) {
+	t.Parallel()
+	for _, args := range [][]string{
+		{"--replay"},
+		{"--replay", "--keep"},
+		{"--suite"},
+		{"--parallel", "two"},
+		{"--times", "0"},
+	} {
+		var out strings.Builder
+		app := &App{Out: &out, Err: &out}
+		if code := app.Bench(context.Background(), args); code != Misused {
+			t.Errorf("%q came to %d, not refused:\n%s", args, code, out.String())
+		}
+	}
+}
