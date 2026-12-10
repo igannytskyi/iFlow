@@ -346,7 +346,8 @@ func (r *Run) keepReport(ev, raw string) {
 const testsRule = `A finding is blocking where a test:
 - judges nothing its criterion states, or less than it states: it would pass on a change that does not reach the criterion's goal;
 - asserts what the criterion leaves open — a helper's name, a private field, an internal order of calls, a message's exact wording the criterion does not fix — so that another correct implementation would fail it;
-- was fitted to the code rather than to the criterion: it asserts what the code happens to do, where the criterion says otherwise or says nothing.
+- was fitted to the code rather than to the criterion: it asserts what the code happens to do, where the criterion says otherwise or says nothing;
+- puts a stand-in where its criterion names the real thing — the settings, a file, the records as the program writes them — or feeds data in a shape the program never writes: it then passes where the program, reading the real thing, would fail. A stand-in is sound only for what the criterion leaves out, such as a model or the network.
 
 A test that judges its criterion through what a person or a caller of the estate uses, and asserts the outcome the criterion states, is sound however it is written. Style, naming and coverage beyond the criterion are not blocking.`
 

@@ -235,3 +235,19 @@ func TestAMovedChangeIsJudgedMerged(t *testing.T) {
 		t.Error("assurance does not say the change was judged merged")
 	}
 }
+
+// The agent that writes a unit's tests and the reviewer who holds them are
+// told one rule, and it holds a stand-in for what a criterion names to
+// judge less than the criterion states.
+func TestTheTestsRuleIsToldToTheWriterAndTheReviewerAlike(t *testing.T) {
+	t.Parallel()
+	ask := ledgerAsk(unit{id: "WU-001-01", criteria: []string{"CR-001-01"}})
+	for who, told := range map[string]string{"the writer": ask, "the reviewer": testsReviewSystem} {
+		if !strings.Contains(told, testsRule) {
+			t.Errorf("%s is not told the rule tests are held to", who)
+		}
+	}
+	if !strings.Contains(testsRule, "stand-in where its criterion names the real thing") {
+		t.Error("the rule does not hold a stand-in for what a criterion names to be blocking")
+	}
+}
