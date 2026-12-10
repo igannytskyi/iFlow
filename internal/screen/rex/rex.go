@@ -226,23 +226,33 @@ func (c CLI) Session(ctx context.Context, label string) (string, error) {
 	return made.Session, nil
 }
 
-// Show shows a task's console in its tab of session: a pane for each who
-// with a file in it — given by who, its file — that the tab does not show
-// yet, the tab made, labelled tab, where there is none. It says the whos
-// it added.
-func (c CLI) Show(ctx context.Context, session, tab string, whos []string, file func(who string) string) ([]string, error) {
+// Show shows a task in its tab of session, labelled tab: made where there
+// is none, with first, the task's own pane; then a pane for each who of
+// its console — given by who, its file — that the tab does not show yet.
+// It says the whos it added.
+func (c CLI) Show(ctx context.Context, session, tab string, first layout, whos []string, file func(who string) string) ([]string, error) {
 	var added []string
-	for _, who := range whos {
+	for _, who := range append([]string{""}, whos...) {
 		var view sessionView
 		if err := c.api(ctx, "session.view", sessionRef{Session: session}, &view); err != nil {
 			return added, err
 		}
 		i := slices.IndexFunc(view.Windows, func(w window) bool { return w.Label == tab })
 		if i < 0 {
-			if err := c.api(ctx, "session.new_window", newWindow{Session: session, Label: tab, Layout: follow(file(who), who)}, nil); err != nil {
+			if err := c.api(ctx, "session.new_window", newWindow{Session: session, Label: tab, Layout: first}, nil); err != nil {
 				return added, err
 			}
-			added = append(added, who)
+			if who == "" {
+				continue
+			}
+			if err := c.api(ctx, "session.view", sessionRef{Session: session}, &view); err != nil {
+				return added, err
+			}
+			if i = slices.IndexFunc(view.Windows, func(w window) bool { return w.Label == tab }); i < 0 {
+				return added, fmt.Errorf("the tab %s was made and is not there", tab)
+			}
+		}
+		if who == "" {
 			continue
 		}
 		ps := view.Windows[i].panes()
@@ -262,12 +272,22 @@ func (c CLI) Show(ctx context.Context, session, tab string, whos []string, file 
 	return added, nil
 }
 
+// own is a task's own pane: iflow showing the path of the change in dir,
+// and how it stands.
+func own(iflow, dir string) layout {
+	return layout{Block: &block{Flavor: terminal, Label: statusPane, Options: options{
+		Command: []string{iflow, "rex", "--status", dir},
+		Shell:   "none",
+	}}}
+}
+
 // Follow shows in Rex, until ctx ends, the tasks at where at work: where a
 // change's folder, that change, until no run carries it; where a project,
 // each of its changes a run carries now, as runs begin. The project is a
 // session, labelled with its folder's name; each change a tab, labelled
-// with its own. said is told each pane added.
-func (c CLI) Follow(ctx context.Context, where string, every time.Duration, said func(change, who string)) error {
+// with its own, its first pane its own — iflow showing its path and how it
+// stands. said is told each pane added.
+func (c CLI) Follow(ctx context.Context, iflow, where string, every time.Duration, said func(change, who string)) error {
 	project, one := filepath.Dir(filepath.Dir(where)), true
 	if _, err := os.Stat(filepath.Join(where, "changes")); err == nil {
 		project, one = where, false
@@ -285,7 +305,7 @@ func (c CLI) Follow(ctx context.Context, where string, every time.Duration, said
 		}
 		for _, dir := range changes {
 			box := filepath.Join(dir, artifact.ConsoleDir)
-			added, err := c.Show(ctx, session, filepath.Base(dir), console.Whos(box), func(who string) string {
+			added, err := c.Show(ctx, session, filepath.Base(dir), own(iflow, dir), console.Whos(box), func(who string) string {
 				return filepath.Join(box, console.Name(who))
 			})
 			for _, who := range added {

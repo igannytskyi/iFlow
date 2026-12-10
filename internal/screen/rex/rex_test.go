@@ -80,6 +80,7 @@ func (r *rexKeepingPanes) cli() CLI {
 			var a newWindow
 			_ = json.Unmarshal(in, &a)
 			r.sessions[a.Session][a.Label] = []keptPane{{a.Layout.Block.Label, a.Layout.Block.Options.Command, 1, 1}}
+			return json.Marshal(map[string]string{"window_id": a.Label})
 		case "session.new_split":
 			var a newSplit
 			_ = json.Unmarshal(in, &a)
@@ -102,9 +103,10 @@ func (r *rexKeepingPanes) cli() CLI {
 	}}
 }
 
-// A task's tab holds a pane for each who of its console, each following
-// its file; a who shown already is not shown twice, and each new pane
-// halves the largest there is, so that none is starved.
+// A task's tab holds its own pane first, then a pane for each who of its
+// console, each following its file; a who shown already is not shown
+// twice, and each new pane halves the largest there is, so that none is
+// starved.
 func TestEachWhoIsAPaneOfItsTasksTab(t *testing.T) {
 	t.Parallel()
 	r := &rexKeepingPanes{sessions: map[string]map[string][]keptPane{}}
@@ -115,22 +117,32 @@ func TestEachWhoIsAPaneOfItsTasksTab(t *testing.T) {
 	}
 	file := func(who string) string { return "/c/console/" + console.Name(who) }
 	whos := []string{"1 intent", "2 plan", "WU-001-01", "WU-001-02"}
-	if added, err := r.cli().Show(ctx, s, "shout", whos, file); err != nil || !slices.Equal(added, whos) {
+	first := own("/bin/iflow", "/c")
+	if added, err := r.cli().Show(ctx, s, "shout", first, whos, file); err != nil || !slices.Equal(added, whos) {
 		t.Fatalf("added %v, %v", added, err)
 	}
-	if added, _ := r.cli().Show(ctx, s, "shout", whos, file); len(added) != 0 {
+	if added, _ := r.cli().Show(ctx, s, "shout", first, whos, file); len(added) != 0 {
 		t.Errorf("shown again: %v", added)
 	}
 	ps := r.sessions["estate"]["shout"]
-	if len(ps) != 4 {
+	if len(ps) != 5 {
 		t.Fatalf("the tab holds %d panes", len(ps))
 	}
+	if want := []string{"/bin/iflow", "rex", "--status", "/c"}; ps[0].label != statusPane || !slices.Equal(ps[0].command, want) {
+		t.Errorf("the tab's first pane is %s running %q", ps[0].label, ps[0].command)
+	}
+	largest := 0.0
 	for _, p := range ps {
+		largest = max(largest, p.w*p.h)
+	}
+	for _, p := range ps[1:] {
 		if want := []string{"tail", "-n", "+1", "-F", file(p.label)}; !slices.Equal(p.command, want) {
 			t.Errorf("the %s pane runs %q", p.label, p.command)
 		}
-		if p.w*p.h < 0.25 {
-			t.Errorf("the %s pane is starved: %v×%v", p.label, p.w, p.h)
+	}
+	for _, p := range ps {
+		if p.w*p.h < largest/2 {
+			t.Errorf("the %s pane is starved: %v×%v beside %v", p.label, p.w, p.h, largest)
 		}
 	}
 	if _, err := r.cli().Session(ctx, "estate"); err != nil || len(slices.DeleteFunc(slices.Clone(r.called), func(m string) bool { return m != "session.create" })) != 1 {
@@ -156,7 +168,7 @@ func TestAChangeNoRunCarriesIsShownWholeAndLeft(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	var said []string
-	if err := r.cli().Follow(ctx, change, time.Millisecond, func(c, who string) { said = append(said, c+"/"+who) }); err != nil {
+	if err := r.cli().Follow(ctx, "/bin/iflow", change, time.Millisecond, func(c, who string) { said = append(said, c+"/"+who) }); err != nil {
 		t.Fatal(err)
 	}
 	if ctx.Err() != nil {
