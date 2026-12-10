@@ -14,7 +14,8 @@ import (
 )
 
 // Who is the pane of one who of a task — a unit's agent, an area's checks:
-// what its console file says, as it is said, in colour — each command, its
+// what its console file says, as it is said, in colour — a runner's JSON
+// read as what its tests said — each command, its
 // output, the tests passing green and failing red, how the command ended —
 // and how the who stands told to Rex by the Program Status Protocol: at
 // work while a command runs or its task is carried and it speaks, done or
@@ -38,7 +39,9 @@ func Who(ctx context.Context, file string, read, quiet time.Duration, out io.Wri
 			lines := bytes.Split(chunk, []byte("\n"))
 			part = append([]byte(nil), lines[len(lines)-1]...)
 			for _, l := range lines[:len(lines)-1] {
-				_, _ = io.WriteString(out, r.line(string(l))+"\n")
+				if text, kept := said(string(l)); kept {
+					_, _ = io.WriteString(out, r.line(text)+"\n")
+				}
 			}
 		}
 		var spoke time.Time
