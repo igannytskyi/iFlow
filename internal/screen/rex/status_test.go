@@ -165,3 +165,24 @@ func TestHowATaskStandsIsSaidAsTheProtocolAsks(t *testing.T) {
 		t.Errorf("said %q, not %q", seq, want)
 	}
 }
+
+// A change no run carries is shown as it stands: its words, its path with
+// where it stopped, what it spent, why it stopped, and the last of its
+// record.
+func TestAStoppedChangeIsShownAsItStands(t *testing.T) {
+	t.Parallel()
+	var b bytes.Buffer
+	describe(&b, protocol.ChangeDoc{
+		Change: protocol.Change{Name: "shout", Statement: "shout the greeting", State: protocol.Stopped, Reached: 5, Stopped: 5},
+		Costs:  []protocol.Cost{{CostUSD: 0.25}, {CostUSD: 0.5}},
+		Record: []protocol.Crossing{
+			{N: 1, Stage: "intent", Object: "INT-001", Note: "accepted"},
+			{N: 2, Stage: "stopped", Object: "INT-001", Note: "stopped in area 5: the tests do not judge CR-001-01"},
+		},
+	})
+	for _, want := range []string{"shout the greeting", "4 execution ✓", "5 assurance ✗", "6 landing ·", "spent $0.75", "why it stopped:\n  stopped in area 5: the tests do not judge CR-001-01", "1  intent"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("the pane does not show %q:\n%s", want, b.String())
+		}
+	}
+}

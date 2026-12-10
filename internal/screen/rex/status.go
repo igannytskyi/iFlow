@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
-	"path/filepath"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -43,12 +42,32 @@ func Status(ctx context.Context, c *service.Client, moved <-chan string, dir str
 	if err != nil {
 		return err
 	}
-	if run == "" {
-		state := ended(ctx, c, dir)
-		fmt.Fprintf(out, "  no run carries it now: it %s\n", cmp.Or(string(state), "was never carried"))
-		say(out, "", standing(protocol.Change{State: state}, service.State{}, false))
-		<-ctx.Done()
-		return nil
+	for run == "" {
+		// No run carries it: what it is, how far it came, why it stopped,
+		// what it cost — and, stopped, carried on when the person says so.
+		doc, err := c.Change(ctx, dir)
+		if err != nil {
+			return err
+		}
+		fmt.Fprint(out, "\x1b[H\x1b[2J") // the pane holds the change as it stands now
+		describe(out, doc)
+		say(out, "", standing(doc.Change, service.State{}, false))
+		if doc.Change.State != protocol.Stopped {
+			<-ctx.Done()
+			return nil
+		}
+		fmt.Fprintln(out, "\n  type resume and press return to carry it on from where it stopped")
+		select {
+		case <-ctx.Done():
+			return nil
+		case a := <-answers:
+			if a != "resume" {
+				continue
+			}
+			if run, err = c.Resume(ctx, protocol.ResumeParams{Dir: dir}); err != nil {
+				fmt.Fprintf(out, "  it was not carried on: %v\n", err)
+			}
+		}
 	}
 	if err := c.Watch(ctx, run); err != nil {
 		return err
@@ -118,20 +137,49 @@ func carrying(ctx context.Context, c *service.Client, dir string) (string, error
 	return "", nil
 }
 
-// ended is how the change in dir stands, by its project's list.
-func ended(ctx context.Context, c *service.Client, dir string) protocol.ChangeState {
-	ps, err := c.Projects(ctx, filepath.Dir(filepath.Dir(dir))) // <project>/changes/<name>
-	if err != nil {
-		return ""
+// areaNames are the areas of the path, by their number.
+var areaNames = [7]string{1: "intent", 2: "plan", 3: "admission", 4: "execution", 5: "assurance", 6: "landing"}
+
+// recordShown is how many of a change's last crossings its pane shows.
+const recordShown = 12
+
+// describe writes a change no run carries: its words, its path area by
+// area — done, where it stopped, not reached — what it spent, why it
+// stopped, and the last of its record.
+func describe(out io.Writer, doc protocol.ChangeDoc) {
+	ch := doc.Change
+	fmt.Fprintf(out, "%s\n  %s\n\n ", cmp.Or(ch.Statement, ch.Name), ch.State)
+	for n := 1; n <= 6; n++ {
+		mark := "·"
+		switch {
+		case n == ch.Stopped:
+			mark = "✗"
+		case n <= ch.Reached:
+			mark = "✓"
+		}
+		fmt.Fprintf(out, " %d %s %s ", n, areaNames[n], mark)
 	}
-	for _, p := range ps {
-		for _, ch := range p.Changes {
-			if ch.Dir == dir {
-				return ch.State
-			}
+	spent := 0.0
+	for _, k := range doc.Costs {
+		spent += k.CostUSD
+	}
+	fmt.Fprintf(out, "\n  spent $%.2f\n", spent)
+	for _, x := range slices.Backward(doc.Record) {
+		if x.Stage == "stopped" {
+			fmt.Fprintf(out, "\n  why it stopped:\n  %s\n", x.Note)
+			break
 		}
 	}
-	return ""
+	if len(doc.Record) > 0 {
+		fmt.Fprintln(out, "\n  the last of its record:")
+		for _, x := range doc.Record[max(0, len(doc.Record)-recordShown):] {
+			note := x.Note
+			if r := []rune(note); len(r) > 100 {
+				note = string(r[:100]) + "…"
+			}
+			fmt.Fprintf(out, "  %4d  %-10s %-10s %s\n", x.N, x.Stage, x.Object, note)
+		}
+	}
 }
 
 // standingAs is how a task stands, as the protocol names it: its state;
