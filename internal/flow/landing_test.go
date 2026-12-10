@@ -167,3 +167,24 @@ func TestALandingLeavesTheEstatesBranchAsItWas(t *testing.T) {
 		t.Errorf("the landing says %+v (%v), not the branch's commit", doc, err)
 	}
 }
+
+// A landing's commit and pull request say the change as its specification
+// states it, in English, and never the person's own words, which stay in
+// its record; with no specification stated, the slug is the title.
+func TestALandingIsDescribedAsItsSpecificationStatesIt(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	r := &Run{dir: dir, slug: "shout", statement: "the person's own words, as they said them"}
+	doc := meta.Landing{Entries: []meta.Entry{{Unit: "WU-001-01"}}}
+	if title, body := r.described(doc); title != "shout" || strings.Contains(body, r.statement) {
+		t.Errorf("with no specification: %q, %q", title, body)
+	}
+	spec := `{"prose": "The greeting can be shouted. Its words are in capitals."}`
+	if err := os.WriteFile(artifact.JSONFile(dir, artifact.Specification), []byte(spec), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	title, body := r.described(doc)
+	if title != "The greeting can be shouted." || !strings.HasPrefix(body, "The greeting can be shouted. Its words are in capitals.\n\n") || strings.Contains(body, r.statement) {
+		t.Errorf("described as %q, %q", title, body)
+	}
+}

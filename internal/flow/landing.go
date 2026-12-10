@@ -160,21 +160,40 @@ func (r *Run) land(ctx context.Context) error {
 	return nil
 }
 
-// described is what a commit of the change and its pull request say: the
-// first line of what was asked, and what was asked with how it entered.
+// described is what a commit of the change and its pull request say, in
+// English as everything iFlow writes to git is: the first sentence of the
+// change as its specification states it, and the whole of that with how
+// it entered. The person's own words stay in the change's record; where
+// the specification states nothing, the change's slug is the title.
 func (r *Run) described(doc meta.Landing) (title, body string) {
 	var units []string
 	for _, e := range doc.Entries {
 		units = append(units, e.Unit)
 	}
+	var spec meta.Specification
+	_, _ = artifact.LoadJSON(r.dir, artifact.Specification, &spec)
+	stated := strings.Join(strings.Fields(spec.Prose), " ")
 	title = r.slug
-	if line, _, _ := strings.Cut(strings.TrimSpace(r.statement), "\n"); line != "" {
-		title = line
+	if first := firstSentence(stated); first != "" {
+		title = first
 	}
-	body = strings.TrimSpace(r.statement) + "\n\n" +
-		"Carried through iFlow as " + r.slug + ": " + strings.Join(units, ", ") + " entered, each on evidence its gate accepted. " +
+	body = "Carried through iFlow as " + r.slug + ": " + strings.Join(units, ", ") + " entered, each on evidence its gate accepted. " +
 		"The change's record is changes/" + r.slug + " where the service keeps the project."
+	if stated != "" {
+		body = stated + "\n\n" + body
+	}
 	return title, body
+}
+
+// firstSentence is s up to the end of its first sentence: a full stop,
+// a question or an exclamation mark followed by a space, or the end.
+func firstSentence(s string) string {
+	for i := 0; i+1 < len(s); i++ {
+		if strings.ContainsRune(".?!", rune(s[i])) && s[i+1] == ' ' {
+			return s[:i+1]
+		}
+	}
+	return s
 }
 
 // commit commits what the landing entered on the change's own branch,
