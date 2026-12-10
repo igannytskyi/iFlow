@@ -1,0 +1,236 @@
+package rex
+
+import (
+	"bufio"
+	"cmp"
+	"context"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/igannytskyi/iflow/internal/service"
+	"github.com/igannytskyi/iflow/internal/service/protocol"
+)
+
+// chatHelp is what the chat takes, said when it begins and when asked.
+const chatHelp = `words of your own go to the model, which knows the task
+/accept            accept what the task asks you to
+/refuse <why>      send it back, with why
+/fix <what>        carry the task again from its plan, mending what you say
+/respec <what>     carry it again from its specification, changed as you say
+/resume            carry a stopped task on from where it stopped
+/stop              stop the run carrying it
+/help              this`
+
+// Chat is the pane the person works on a task from: the conversation with
+// the model about the task, the questions the task asks and how its runs
+// end, and what the person types — words to the model, or a command to the
+// task: accept or refuse what it asks, mend it from its plan or its
+// specification when a model failed it, carry it on, stop it. How the task
+// stands is told to Rex by the Program Status Protocol — at work, blocked
+// on the person's answer, done or failed — so that Rex shows it on the
+// tab, in its sessions and on the phone.
+func Chat(ctx context.Context, w Watch, dir string, out io.Writer, in io.Reader) error {
+	typed := make(chan string)
+	go func() {
+		sc := bufio.NewScanner(in)
+		for sc.Scan() {
+			select {
+			case typed <- strings.TrimSpace(sc.Text()):
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	ref := protocol.ChatRef{Project: projectOf(dir), Dir: dir}
+	if err := w.C.Talk(ctx, ref); err != nil {
+		return err
+	}
+	t := &talking{c: w.C, dir: dir, ref: ref, out: out, mine: map[string]int{}}
+	if doc, err := w.C.Change(ctx, dir); err == nil {
+		fmt.Fprintf(out, "%s\n%s\n\n", paint(bold, clip(cmp.Or(doc.Change.Statement, doc.Change.Name), 400)), paint(dim, chatHelp))
+	}
+	for {
+		if err := t.look(ctx); err != nil {
+			return err
+		}
+		t.told = say(out, t.told, t.standing(ctx))
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-w.C.Done():
+			fmt.Fprintln(out, paint(yellow, "the service ended; its runs are carried on when it starts again"))
+			say(out, t.told, standingAs{state: "idle", msg: "the service ended"})
+			<-ctx.Done()
+			return nil
+		case <-w.Moved:
+		case l := <-typed:
+			t.command(ctx, l)
+		case <-time.After(w.Every):
+		}
+	}
+}
+
+// talking is a chat pane's hold on its task: the run carrying it, what of
+// the conversation and the run it has written, and what the person typed
+// here, which is not written again.
+type talking struct {
+	c    *service.Client
+	dir  string
+	ref  protocol.ChatRef
+	out  io.Writer
+	run  string
+	told string
+	// said is how many turns of the conversation are written; asked, the
+	// count of the question last written; ended, the run whose end is.
+	said, asked int
+	ended       string
+	waiting     bool
+	mine        map[string]int
+	stopTold    bool
+}
+
+// look writes what moved: the run carrying the task, found where one began
+// elsewhere; the conversation's new turns; the question the run asks; how
+// it ended; and, once, why a stopped task stopped.
+func (t *talking) look(ctx context.Context) error {
+	if run, err := carrying(ctx, t.c, t.dir); err != nil {
+		return err
+	} else if run != "" && run != t.run {
+		if err := t.c.Watch(ctx, run); err != nil {
+			return err
+		}
+		t.run, t.asked, t.stopTold = run, 0, false
+	}
+	if s, ok := t.c.Chat(t.ref); ok {
+		for _, m := range s.Messages[min(t.said, len(s.Messages)):] {
+			switch {
+			case m.Role == "person" && t.mine[m.Text] > 0:
+				t.mine[m.Text]--
+			case m.Role == "person":
+				fmt.Fprintf(t.out, "%s %s\n", paint(cyan+bold, "you ›"), m.Text)
+			case m.Err:
+				fmt.Fprintf(t.out, "%s %s\n", paint(red+bold, "model ✗"), m.Text)
+			default:
+				fmt.Fprintf(t.out, "%s %s\n%s\n", paint(magenta+bold, "model ›"), strings.TrimSpace(m.Text), paint(dim, fmt.Sprintf("  %s, $%.4f", m.Model, m.CostUSD)))
+			}
+		}
+		t.said = len(s.Messages)
+		if s.Waiting && !t.waiting {
+			fmt.Fprintln(t.out, paint(dim, "  the model is answering…"))
+		}
+		t.waiting = s.Waiting
+	}
+	if s, ok := t.c.Run(t.run); t.run != "" && ok {
+		if s.Question != "" && s.Asked != t.asked {
+			fmt.Fprintf(t.out, "\n%s\n%s\n%s\n", paint(magenta+bold, "the task asks you"), s.Question, paint(dim, "/accept, or /refuse and why"))
+			t.asked = s.Asked
+		}
+		if s.Finished && t.ended != t.run {
+			fmt.Fprintf(t.out, "\n%s\n", outcome(s.Outcome, s.Error))
+			t.ended = t.run
+		}
+		if !s.Finished {
+			return nil
+		}
+	}
+	if t.stopTold {
+		return nil
+	}
+	doc, err := t.c.Change(ctx, t.dir)
+	if err != nil || doc.Change.State != protocol.Stopped {
+		return nil
+	}
+	for _, x := range slices.Backward(doc.Record) {
+		if x.Stage == "stopped" {
+			fmt.Fprintf(t.out, "\n%s\n%s\n%s\n", paint(red+bold, "the task stopped"), x.Note,
+				paint(dim, "/fix what to mend carries it again from its plan; /resume carries it on as it is"))
+			break
+		}
+	}
+	t.stopTold = true
+	return nil
+}
+
+// standing is how the task stands, as the protocol names it.
+func (t *talking) standing(ctx context.Context) standingAs {
+	if s, ok := t.c.Run(t.run); t.run != "" && ok {
+		return standing(protocol.Change{}, s, true)
+	}
+	if doc, err := t.c.Change(ctx, t.dir); err == nil {
+		if doc.Change.State == protocol.Stopped {
+			return standingAs{"error", "", "stopped: /fix or /resume in the chat", -1}
+		}
+		return standing(doc.Change, service.State{}, false)
+	}
+	return standingAs{"clear", "", "", -1}
+}
+
+// command does what the person typed: a command to the task, or words to
+// the model.
+func (t *talking) command(ctx context.Context, line string) {
+	if line == "" {
+		return
+	}
+	verb, rest, _ := strings.Cut(line, " ")
+	rest = strings.TrimSpace(rest)
+	question := ""
+	if t.run != "" {
+		if s, ok := t.c.Run(t.run); ok && !s.Finished {
+			question = s.Question
+		}
+	}
+	var err error
+	switch verb {
+	case "/help":
+		fmt.Fprintln(t.out, paint(dim, chatHelp))
+	case "/accept":
+		if question == "" {
+			fmt.Fprintln(t.out, paint(yellow, "nothing is asked now"))
+			return
+		}
+		err = t.c.Accept(ctx, t.run)
+	case "/refuse":
+		if question == "" || rest == "" {
+			fmt.Fprintln(t.out, paint(yellow, "/refuse needs a question asked, and why"))
+			return
+		}
+		err = t.c.Refuse(ctx, t.run, rest, nil)
+	case "/fix", "/respec":
+		if rest == "" {
+			fmt.Fprintf(t.out, paint(yellow, "%s needs what to change\n"), verb)
+			return
+		}
+		from := 2
+		if verb == "/respec" {
+			from = 1
+		}
+		err = t.begun(t.c.Reopen(ctx, protocol.ReopenParams{Dir: t.dir, From: from, Notes: rest}))
+	case "/resume":
+		err = t.begun(t.c.Resume(ctx, protocol.ResumeParams{Dir: t.dir}))
+	case "/stop":
+		err = t.c.Halt(ctx, t.dir)
+	default:
+		if strings.HasPrefix(verb, "/") {
+			fmt.Fprintf(t.out, paint(yellow, "%s is no command; /help says them\n"), verb)
+			return
+		}
+		t.mine[line]++
+		err = t.c.Ask(ctx, t.ref, line)
+	}
+	if err != nil {
+		fmt.Fprintf(t.out, "%s %v\n", paint(red, "not done:"), err)
+	}
+}
+
+// begun takes the run a command began as the task's, and says so.
+func (t *talking) begun(_ string, err error) error {
+	if err != nil {
+		return err
+	}
+	t.ended = ""
+	fmt.Fprintln(t.out, paint(green, "carried on"))
+	return nil
+}

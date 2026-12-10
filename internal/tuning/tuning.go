@@ -290,13 +290,35 @@ type Screen struct {
 	Relist  Duration `json:"relist,omitzero"`
 	Redial  Duration `json:"redial,omitzero"`
 	Refresh Duration `json:"refresh,omitzero"`
+	// Rex is what a task's panes in Rex wait for.
+	Rex Rex `json:"rex,omitzero"`
+}
+
+// Rex bounds what a task's panes in Rex wait for: Look, how often a pane
+// looks again at what it is not told; Read, how often a who's console is
+// read for what it said; Quiet, how long a who may say nothing while its
+// task is carried and still be told at work; Renew, how often a pane looks
+// whether a later build of iflow is in its place; Begins, how long a task
+// started from Rex is waited on to have its folder.
+type Rex struct {
+	Look   Duration `json:"look,omitzero"`
+	Read   Duration `json:"read,omitzero"`
+	Quiet  Duration `json:"quiet,omitzero"`
+	Renew  Duration `json:"renew,omitzero"`
+	Begins Duration `json:"begins,omitzero"`
+}
+
+// Filled is r with every zero field its default.
+func (r Rex) Filled() Rex {
+	d := Default().Screen.Rex
+	return Rex{Look: or(r.Look, d.Look), Read: or(r.Read, d.Read), Quiet: or(r.Quiet, d.Quiet), Renew: or(r.Renew, d.Renew), Begins: or(r.Begins, d.Begins)}
 }
 
 // Filled is s with every zero field its default.
 func (s Screen) Filled() Screen {
 	d := Default().Screen
 	return Screen{Notice: or(s.Notice, d.Notice), Looked: or(s.Looked, d.Looked), Relist: or(s.Relist, d.Relist),
-		Redial: or(s.Redial, d.Redial), Refresh: or(s.Refresh, d.Refresh)}
+		Redial: or(s.Redial, d.Redial), Refresh: or(s.Refresh, d.Refresh), Rex: s.Rex.Filled()}
 }
 
 // Service bounds how long a screen waits on the service's life.

@@ -3,7 +3,6 @@ package rex
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,172 +14,125 @@ import (
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
-// rexKeepingPanes is a rex program that keeps sessions, their tabs and the
-// panes in each — each pane's label, what it runs and its share of the
-// tab, halved as Rex halves it in a split — and every method called.
-type rexKeepingPanes struct {
-	sessions map[string]map[string][]keptPane // session → tab → panes
-	called   []string
+// rexKeepingTabs is a rex program that keeps sessions and the tabs of
+// each, by their labels, with the layout each was made with and whether
+// it was made focused.
+type rexKeepingTabs struct {
+	sessions map[string]map[string]newWindow // session → tab → how it was made
+	order    map[string][]string             // session → its tabs, as made
 }
 
-type keptPane struct {
-	label   string
-	command []string
-	w, h    float64
+func keepingTabs() *rexKeepingTabs {
+	return &rexKeepingTabs{sessions: map[string]map[string]newWindow{}, order: map[string][]string{}}
 }
 
-func (r *rexKeepingPanes) cli() CLI {
+func (r *rexKeepingTabs) cli() CLI {
 	return CLI{call: func(_ context.Context, args []string, in []byte) ([]byte, error) {
-		method := args[2]
-		r.called = append(r.called, method)
-		switch method {
+		switch args[2] {
 		case "session.list":
 			var out sessions
 			for l := range r.sessions {
 				out.Sessions = append(out.Sessions, struct {
 					ID    string `json:"session_id"`
 					Label string `json:"label"`
-				}{l, l})
+				}{"id-" + l, l})
 			}
 			return json.Marshal(out)
 		case "session.create":
 			var a newSession
 			_ = json.Unmarshal(in, &a)
-			r.sessions[a.Label] = map[string][]keptPane{}
-			return json.Marshal(sessionRef{Session: a.Label})
+			r.sessions[a.Label] = map[string]newWindow{}
+			return json.Marshal(sessionRef{Session: "id-" + a.Label})
 		case "session.view":
 			var a sessionRef
 			_ = json.Unmarshal(in, &a)
 			var view sessionView
-			for tab, ps := range r.sessions[a.Session] {
-				l := layer{Kind: "tiled"}
-				// Laid flat: what is read of a layout is its blocks' shares.
-				var n node
-				for i, p := range ps {
-					leaf := node{Rect: [4]float64{0, 0, p.w, p.h}, Block: fmt.Sprint(i)}
-					if i == 0 {
-						n = leaf
-						continue
-					}
-					n = node{Split: &struct {
-						Before node `json:"before"`
-						After  node `json:"after"`
-					}{n, leaf}}
-				}
-				l.Layout = n
-				for i, p := range ps {
-					l.Blocks = append(l.Blocks, struct {
-						ID    string `json:"block_id"`
-						Label string `json:"label"`
-					}{fmt.Sprint(i), p.label})
-				}
-				view.Windows = append(view.Windows, window{ID: tab, Label: tab, Layers: []layer{l}})
+			for _, l := range r.order[a.Session[3:]] {
+				view.Windows = append(view.Windows, struct {
+					Label string `json:"label"`
+				}{l})
 			}
 			return json.Marshal(view)
 		case "session.new_window":
 			var a newWindow
 			_ = json.Unmarshal(in, &a)
-			r.sessions[a.Session][a.Label] = []keptPane{{a.Layout.Block.Label, a.Layout.Block.Options.Command, 1, 1}}
-			return json.Marshal(map[string]string{"window_id": a.Label})
-		case "session.new_split":
-			var a newSplit
-			_ = json.Unmarshal(in, &a)
-			for tab, ps := range r.sessions[a.Session] {
-				var i int
-				if _, err := fmt.Sscan(a.Anchor, &i); err != nil || i >= len(ps) {
-					continue
-				}
-				p := &ps[i]
-				if a.Direction == "horizontal" {
-					p.w /= 2
-				} else {
-					p.h /= 2
-				}
-				r.sessions[a.Session][tab] = append(ps, keptPane{a.Layout.Block.Label, a.Layout.Block.Options.Command, p.w, p.h})
-				break
-			}
+			s := a.Session[3:]
+			r.sessions[s][a.Label] = a
+			r.order[s] = append(r.order[s], a.Label)
 		}
 		return []byte("{}"), nil
 	}}
 }
 
-// A task's tab holds its own pane first, then a pane for each who of its
-// console, each following its file; a who shown already is not shown
-// twice, and each new pane halves the largest there is, so that none is
-// starved.
-func TestEachWhoIsAPaneOfItsTasksTab(t *testing.T) {
-	t.Parallel()
-	r := &rexKeepingPanes{sessions: map[string]map[string][]keptPane{}}
-	ctx := context.Background()
-	s, err := r.cli().Session(ctx, "estate")
-	if err != nil {
-		t.Fatal(err)
-	}
-	file := func(who string) string { return "/c/console/" + console.Name(who) }
-	whos := []string{"1 intent", "2 plan", "WU-001-01", "WU-001-02"}
-	first := own("/bin/iflow", "/c")
-	if added, err := r.cli().Show(ctx, s, "shout", first, whos, file); err != nil || !slices.Equal(added, whos) {
-		t.Fatalf("added %v, %v", added, err)
-	}
-	if added, _ := r.cli().Show(ctx, s, "shout", first, whos, file); len(added) != 0 {
-		t.Errorf("shown again: %v", added)
-	}
-	ps := r.sessions["estate"]["shout"]
-	if len(ps) != 5 {
-		t.Fatalf("the tab holds %d panes", len(ps))
-	}
-	if want := []string{"/bin/iflow", "rex", "--status", "/c"}; ps[0].label != statusPane || !slices.Equal(ps[0].command, want) {
-		t.Errorf("the tab's first pane is %s running %q", ps[0].label, ps[0].command)
-	}
-	largest := 0.0
-	for _, p := range ps {
-		largest = max(largest, p.w*p.h)
-	}
-	for _, p := range ps[1:] {
-		if want := []string{"tail", "-n", "+1", "-F", file(p.label)}; !slices.Equal(p.command, want) {
-			t.Errorf("the %s pane runs %q", p.label, p.command)
-		}
-	}
-	for _, p := range ps {
-		if p.w*p.h < largest/2 {
-			t.Errorf("the %s pane is starved: %v×%v beside %v", p.label, p.w, p.h, largest)
-		}
-	}
-	if _, err := r.cli().Session(ctx, "estate"); err != nil || len(slices.DeleteFunc(slices.Clone(r.called), func(m string) bool { return m != "session.create" })) != 1 {
-		t.Errorf("the project's session was made twice: %v", r.called)
-	}
-}
-
-// The changes shown are each the service names, as it names them: their
-// tabs made in the project's session, a pane for each who of their
-// consoles.
-func TestTheChangesNamedAreShownInTheProjectsSession(t *testing.T) {
-	t.Parallel()
-	change := filepath.Join(t.TempDir(), "estate", "changes", "shout")
-	box := filepath.Join(change, artifact.ConsoleDir)
+// change is a change's folder whose console has said something of each of
+// whos.
+func change(t *testing.T, whos ...string) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "estate", "changes", "shout")
+	box := filepath.Join(dir, artifact.ConsoleDir)
 	if err := os.MkdirAll(box, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, who := range []string{"4 execution", "WU-001-01"} {
+	for _, who := range whos {
 		if err := os.WriteFile(filepath.Join(box, console.Name(who)), []byte("said\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	r := &rexKeepingPanes{sessions: map[string]map[string][]keptPane{}}
+	return dir
+}
+
+// A task is a session of its own, labelled with its change's name: its
+// own tab first — the chat beside the phases over the costs, focused when
+// asked — then its documents, its diff, a tab for each who of its console
+// and git where lazygit is; opened again, it makes only what it lacks.
+func TestATaskIsASessionOfItsOwnWithATabForEachWho(t *testing.T) {
+	t.Parallel()
+	dir := change(t, "5 assurance", "WU-001-01")
+	r := keepingTabs()
+	ctx := context.Background()
+	session, made, err := r.cli().Open(ctx, "/bin/iflow", "/bin/lazygit", dir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"task", "spec", "diff", "assurance", "WU-001-01", "git"}
+	if session != "id-shout" || !slices.Equal(made, want) {
+		t.Fatalf("opened %s with %v, not %v", session, made, want)
+	}
+	tabs := r.sessions["shout"]
+	task := tabs["task"]
+	if !task.Focus || task.Layout.Split == nil || task.Layout.Split.Before.Block.Label != PaneChat ||
+		task.Layout.Split.After.Split.Before.Block.Label != PanePhases || task.Layout.Split.After.Split.After.Block.Label != PaneCosts {
+		t.Errorf("the task's own tab is %+v", task)
+	}
+	if got := tabs["assurance"].Layout.Block.Options.Command; !slices.Equal(got, []string{"/bin/iflow", "rex", "--pane", PaneWho, filepath.Join(dir, artifact.ConsoleDir, "5 assurance.log")}) || tabs["assurance"].Focus {
+		t.Errorf("the tab of the assurance runs %v", got)
+	}
+	if got := tabs["git"].Layout.Block.Options; got.Cwd != projectOf(dir) || got.Command[0] != "/bin/lazygit" {
+		t.Errorf("the git tab is %+v", got)
+	}
+	if err := os.WriteFile(filepath.Join(dir, artifact.ConsoleDir, console.Name("WU-001-02")), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, made, err := r.cli().Open(ctx, "/bin/iflow", "", dir, false); err != nil || !slices.Equal(made, []string{"WU-001-02"}) {
+		t.Errorf("opened again, it made %v (%v)", made, err)
+	}
+}
+
+// The tasks followed are opened as the service names them, and each tab
+// made is said.
+func TestTheTasksFollowedAreOpenedAsTheyAreNamed(t *testing.T) {
+	t.Parallel()
+	dir := change(t, "WU-001-01")
+	r := keepingTabs()
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	var said []string
-	shown := func(context.Context) ([]Shown, error) {
-		return []Shown{{filepath.Dir(filepath.Dir(change)), change}}, nil
-	}
-	if err := r.cli().Follow(ctx, "/bin/iflow", shown, time.Millisecond, func(c, who string) { said = append(said, c+"/"+who) }); err != nil {
+	shown := func(context.Context) ([]Shown, error) { return []Shown{{projectOf(dir), dir}}, nil }
+	if err := r.cli().Follow(ctx, "/bin/iflow", "", shown, time.Millisecond, func(c, tab string) { said = append(said, c+"/"+tab) }); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"shout/4 execution", "shout/WU-001-01"}; !slices.Equal(said, want) {
-		t.Errorf("shown %v, not %v", said, want)
-	}
-	if ps := r.sessions["estate"]["shout"]; len(ps) != 3 || ps[0].label != statusPane {
-		t.Errorf("the change's tab holds %v", ps)
+	if want := []string{"shout/task", "shout/spec", "shout/diff", "shout/WU-001-01"}; !slices.Equal(said, want) {
+		t.Errorf("said %v, not %v", said, want)
 	}
 }
 
@@ -209,5 +161,35 @@ func TestAProjectShowsItsChangesStillOpen(t *testing.T) {
 	}
 	if _, ok := Open(ps, "/r"); ok {
 		t.Error("a folder of no project is shown")
+	}
+}
+
+// A session's task is the change of its name; two of one name are not
+// told apart, and none is no task.
+func TestASessionsTaskIsTheChangeOfItsName(t *testing.T) {
+	t.Parallel()
+	ps := []protocol.Project{
+		{Path: "/p", Changes: []protocol.Change{{Dir: "/p/changes/a"}, {Dir: "/p/changes/b"}}},
+		{Path: "/q", Changes: []protocol.Change{{Dir: "/q/changes/b"}}},
+	}
+	if c, err := Named(ps, "a"); err != nil || c.Dir != "/p/changes/a" {
+		t.Errorf("a is %v (%v)", c.Dir, err)
+	}
+	if _, err := Named(ps, "b"); err == nil {
+		t.Error("two changes of one name were told apart")
+	}
+	if _, err := Named(ps, "z"); err == nil {
+		t.Error("a name of no change is a task")
+	}
+}
+
+// A who's tab is labelled with a unit's id as it is, and an area's name
+// without its number.
+func TestAWhosTabIsLabelledWithoutItsAreasNumber(t *testing.T) {
+	t.Parallel()
+	for who, want := range map[string]string{"5 assurance": "assurance", "WU-001-01": "WU-001-01", "iflow": "iflow"} {
+		if got := WhoTab(who); got != want {
+			t.Errorf("%q is labelled %q, not %q", who, got, want)
+		}
 	}
 }

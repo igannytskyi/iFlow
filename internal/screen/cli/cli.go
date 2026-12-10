@@ -26,10 +26,10 @@ const usage = `iflow — a change carried from intent to landing, by agents, che
 
 Work — every run is carried by the service; any screen shows it, and it goes on when the screen closes
   iflow tui [--theme light|terminal] [project]   the path in a terminal
-  iflow rex [project | change]                   the tasks still open in Rex, every project's where none is
-                                                 named: a session a project, a tab a task — its path and how it
-                                                 stands, its questions answered there — and a pane for each who
-                                                 of it, a unit's agent or an area, saying what it runs live
+  iflow rex [project | change]                   each task still open as a Rex session of its own, every
+                                                 project's where none is named: the chat beside its phases and
+                                                 costs, its documents, its diff, a tab for each agent and check
+                                                 at work, and git; questions, fixes and resumes in Rex's palette
   iflow desk [project...]                        the workbench window
   iflow run [--accept|--ask] <project> <task>    carry a task, printing each step; --ask answers on stdin,
                                                  --accept answers yes without reading, which the record says
