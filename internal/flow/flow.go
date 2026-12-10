@@ -23,6 +23,7 @@ import (
 
 	"github.com/igannytskyi/iflow/internal/agent/harness"
 	"github.com/igannytskyi/iflow/internal/agent/llm"
+	"github.com/igannytskyi/iflow/internal/console"
 	"github.com/igannytskyi/iflow/internal/estate"
 	"github.com/igannytskyi/iflow/internal/github"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
@@ -461,6 +462,16 @@ func (r *Run) Start(ctx context.Context) error {
 	if r.cfg.Tape != nil {
 		ctx = llm.WithTape(ctx, r.cfg.Tape)
 	}
+	// What the commands the run starts say is said, as they say it, in the
+	// change's console: one file for each area, and each unit's own.
+	ctx = console.With(ctx, console.At(func() string {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if r.dir == "" {
+			return ""
+		}
+		return filepath.Join(r.dir, artifact.ConsoleDir)
+	}))
 	r.mu.Lock()
 	r.stopRun = cancel
 	r.mu.Unlock()
@@ -506,12 +517,13 @@ func (r *Run) Start(ctx context.Context) error {
 		return err
 	}
 	areas := []func(context.Context) error{r.intent, r.plan, r.admit, r.execute, r.assure, r.land}
+	areaNames := []string{"1 intent", "2 plan", "3 admission", "4 execution", "5 assurance", "6 landing"}
 	for i := 0; i < len(areas); i++ {
 		if i+1 < r.from {
 			r.set(i+1, Done) // carried before, and kept: the change is reopened after it
 			continue
 		}
-		err := areas[i](ctx)
+		err := areas[i](console.As(ctx, areaNames[i]))
 		var sb *sentBack
 		if errors.As(err, &sb) && !r.back[sb.area] {
 			// A later step cannot build on what an earlier one decided: the

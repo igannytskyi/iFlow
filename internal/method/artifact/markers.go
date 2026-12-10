@@ -57,3 +57,8 @@ func FoldersIn(f Files, roots ...string) []string {
 	}
 	return out
 }
+
+// ConsoleDir is the folder of a change where what the commands its run
+// starts say is kept as they say it, one file for each who: for a person
+// to follow, never landed and never read to decide anything.
+const ConsoleDir = "console"

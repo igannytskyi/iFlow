@@ -16,6 +16,7 @@ import (
 
 	"github.com/igannytskyi/iflow/internal/agent/harness"
 	"github.com/igannytskyi/iflow/internal/agent/llm"
+	"github.com/igannytskyi/iflow/internal/console"
 	"github.com/igannytskyi/iflow/internal/estate"
 	"github.com/igannytskyi/iflow/internal/language"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
@@ -304,6 +305,14 @@ func TestATaskTravelsThePath(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(v.Dir, "candidates", "CA-001-01", "failing-before.txt")); !strings.Contains(string(b), "FAIL") {
 		t.Errorf("the reproduction was not shown to fail before the change: %s", b)
+	}
+	// What the unit's agent did and what the commands the run started said
+	// are in the change's console, by who: the unit, and each area.
+	if b, _ := os.ReadFile(filepath.Join(v.Dir, artifact.ConsoleDir, "WU-001-01"+console.Ext)); !strings.Contains(string(b), "› write_file greet.go") || !strings.Contains(string(b), "$ ") {
+		t.Errorf("the unit's console does not say what its agent did and its checks said:\n%s", b)
+	}
+	if b, _ := os.ReadFile(filepath.Join(v.Dir, artifact.ConsoleDir, "5 assurance"+console.Ext)); !strings.Contains(string(b), "$ ") || !strings.Contains(string(b), "— passed in") {
+		t.Errorf("the assurance's console does not say what its commands said:\n%s", b)
 	}
 	if b, _ := os.ReadFile(filepath.Join(v.Dir, "05-assurance.md")); !strings.Contains(string(b), "| earlier#1 | this change |") {
 		t.Errorf("the escalation the task was started to close is not recorded closed:\n%s", b)

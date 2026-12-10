@@ -1,9 +1,11 @@
 package harness
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -14,6 +16,7 @@ import (
 	"time"
 
 	"github.com/igannytskyi/iflow/internal/agent/llm"
+	"github.com/igannytskyi/iflow/internal/console"
 	"github.com/igannytskyi/iflow/internal/machine"
 	"github.com/igannytskyi/iflow/internal/sandbox"
 	"github.com/igannytskyi/iflow/internal/tuning"
@@ -471,7 +474,16 @@ func runCheck(ctx context.Context, within time.Duration, dir string, cmd []strin
 	// Stopped, it is stopped: what it started that holds its output open
 	// is not waited on past the timing's grace.
 	c.WaitDelay = tuning.Timings().Grace.D()
-	out, err := c.CombinedOutput()
+	// What it says is said as it says it in ctx's console, for a person
+	// to follow.
+	shown, done := console.Command(ctx, dir, cmd)
+	var buf bytes.Buffer
+	c.Stdout = io.MultiWriter(&buf, shown)
+	c.Stderr = c.Stdout
+	began := time.Now()
+	err = c.Run()
+	done(err == nil, time.Since(began))
+	out := buf.Bytes()
 	if err != nil && ctx.Err() == nil && errors.Is(bounded.Err(), context.DeadlineExceeded) {
 		// Stopped, not failed: what it said is cut where it was, and that
 		// is said, or it reads as a failure nobody can find.

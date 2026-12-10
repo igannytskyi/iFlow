@@ -13,6 +13,7 @@ import (
 
 	"github.com/igannytskyi/iflow/internal/agent/harness"
 	"github.com/igannytskyi/iflow/internal/agent/llm"
+	"github.com/igannytskyi/iflow/internal/console"
 	"github.com/igannytskyi/iflow/internal/estate"
 	"github.com/igannytskyi/iflow/internal/language"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
@@ -115,6 +116,7 @@ type carried struct {
 // candidates it is carried on, and keeps what comes of it as a candidate.
 func (r *Run) carry(ctx context.Context, i int, on []onto, prof profile, ok bool) (carried, error) {
 	u := r.units[i]
+	ctx = console.As(ctx, u.id) // what its agent and its checks say is the unit's
 	c := carried{ca: r.id("CA", i+1)}
 	overlays := make([]string, len(on))
 	for k, o := range on {
@@ -358,6 +360,9 @@ func (r *Run) byAgent(ctx context.Context, i int, ws string, on []onto, scope []
 	}
 	r.say(4, u.id, "%s handed to %s: %d tokens, of %d an agent is handed at most", u.id, r.cfg.Executor.Name(), handed, r.cfg.packBudget())
 	res, err := r.cfg.Executor.Run(llm.Within(ctx, "unit "+u.id), task, func(e harness.Event) {
+		if line := e.Line(); line != "" {
+			console.Say(ctx, line)
+		}
 		r.mu.Lock()
 		r.agent[u.id] = append(r.agent[u.id], e)
 		r.mu.Unlock()

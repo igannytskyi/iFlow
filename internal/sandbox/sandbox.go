@@ -6,7 +6,9 @@
 package sandbox
 
 import (
+	"bytes"
 	"context"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/igannytskyi/iflow/internal/console"
 	"github.com/igannytskyi/iflow/internal/machine"
 	"github.com/igannytskyi/iflow/internal/tooling"
 )
@@ -55,7 +58,7 @@ func Env() []string {
 
 // Run runs cmd in dir, in the sandbox's environment, holding a share of
 // the machine while it runs; it says whether it passed, what it said, and
-// how long it took.
+// how long it took. What it says is said as it says it in ctx's console.
 func Run(ctx context.Context, dir string, cmd []string) (bool, string, time.Duration) {
 	release, err := machine.Hold(ctx)
 	if err != nil {
@@ -64,9 +67,15 @@ func Run(ctx context.Context, dir string, cmd []string) (bool, string, time.Dura
 	defer release()
 	c := exec.CommandContext(ctx, cmd[0], cmd[1:]...)
 	c.Dir, c.Env = dir, Env()
+	shown, done := console.Command(ctx, dir, cmd)
+	var out bytes.Buffer
+	c.Stdout = io.MultiWriter(&out, shown)
+	c.Stderr = c.Stdout
 	began := time.Now()
-	out, err := c.CombinedOutput()
-	return err == nil, string(out), time.Since(began)
+	err = c.Run()
+	took := time.Since(began)
+	done(err == nil, took)
+	return err == nil, out.String(), took
 }
 
 // Resolve turns a command as a record names it into one that can be run in

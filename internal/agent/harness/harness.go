@@ -242,3 +242,22 @@ func guarded(keep func(rel string, content []byte) string, rel, abs string, writ
 	}
 	return errRefused{why}
 }
+
+// Line is the event as a person following the agent reads it, one line:
+// what it said, what it called and how that answered; "" for what says
+// nothing to them — what it cost.
+func (e Event) Line() string {
+	switch e.Kind {
+	case Said:
+		return e.Detail
+	case Called:
+		return "› " + e.Tool + " " + e.Detail
+	case Got:
+		return "  ← " + e.Detail
+	case Refused:
+		return "  ✗ refused: " + e.Detail
+	case Ended:
+		return "— ended: " + e.Detail
+	}
+	return ""
+}
