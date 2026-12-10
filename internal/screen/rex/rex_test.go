@@ -3,9 +3,11 @@ package rex
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,16 +16,25 @@ import (
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
-// rexKeepingTabs is a rex program that keeps sessions and the tabs of
-// each, by their labels, with the layout each was made with and whether
-// it was made focused.
+// rexKeepingTabs is a rex program that keeps sessions, the tabs of each
+// by their labels, with the layout each was made with and whether it was
+// made focused, and the panes split into each tab after it was made.
 type rexKeepingTabs struct {
 	sessions map[string]map[string]newWindow // session → tab → how it was made
 	order    map[string][]string             // session → its tabs, as made
+	split    map[string][]string             // tab → the panes split into it, by label
 }
 
 func keepingTabs() *rexKeepingTabs {
-	return &rexKeepingTabs{sessions: map[string]map[string]newWindow{}, order: map[string][]string{}}
+	return &rexKeepingTabs{sessions: map[string]map[string]newWindow{}, order: map[string][]string{}, split: map[string][]string{}}
+}
+
+// leaves is the labels of the panes of a layout, before to after.
+func leaves(l layout) []string {
+	if l.Split != nil {
+		return append(leaves(l.Split.Before), leaves(l.Split.After)...)
+	}
+	return []string{l.Block.Label}
 }
 
 func (r *rexKeepingTabs) cli() CLI {
@@ -48,9 +59,29 @@ func (r *rexKeepingTabs) cli() CLI {
 			_ = json.Unmarshal(in, &a)
 			var view sessionView
 			for _, l := range r.order[a.Session[3:]] {
-				view.Windows = append(view.Windows, struct {
-					Label string `json:"label"`
-				}{l})
+				w := window{ID: l, Label: l}
+				tiled := layer{Kind: "tiled"}
+				labels := append(leaves(r.sessions[a.Session[3:]][l].Layout), r.split[l]...)
+				var n *node
+				for i, label := range slices.Backward(labels) {
+					id := fmt.Sprintf("%s/%d", l, len(labels)-1-i)
+					tiled.Blocks = append(tiled.Blocks, struct {
+						ID    string `json:"block_id"`
+						Label string `json:"label"`
+					}{id, label})
+					leaf := node{Block: id, Rect: [4]float64{0, 0, 1, 1}}
+					if n == nil {
+						n = &leaf
+						continue
+					}
+					n = &node{Split: &struct {
+						Before node `json:"before"`
+						After  node `json:"after"`
+					}{leaf, *n}}
+				}
+				tiled.Layout = *n
+				w.Layers = []layer{tiled}
+				view.Windows = append(view.Windows, w)
 			}
 			return json.Marshal(view)
 		case "session.new_window":
@@ -59,6 +90,14 @@ func (r *rexKeepingTabs) cli() CLI {
 			s := a.Session[3:]
 			r.sessions[s][a.Label] = a
 			r.order[s] = append(r.order[s], a.Label)
+		case "session.new_split":
+			var a newSplit
+			_ = json.Unmarshal(in, &a)
+			tab, _, _ := strings.Cut(a.Anchor, "/")
+			r.split[tab] = append(r.split[tab], leaves(a.Layout)...)
+			return json.Marshal(struct {
+				Blocks []string `json:"block_ids"`
+			}{[]string{fmt.Sprintf("%s/new%d", tab, len(r.split[tab]))}})
 		}
 		return []byte("{}"), nil
 	}}
@@ -81,11 +120,14 @@ func change(t *testing.T, whos ...string) string {
 	return dir
 }
 
-// A task is a session of its own, labelled with its change's name: its
-// own tab first — the chat beside the phases over the costs, focused when
-// asked — then its documents, a tab for each who of its console
-// and git where lazygit is; opened again, it makes only what it lacks.
-func TestATaskIsASessionOfItsOwnWithATabForEachWho(t *testing.T) {
+// A task is a session of its own, labelled with its project and its
+// change: a tab for each area of its path, labelled with its number and
+// its name, the first focused when asked; each tab holds its area's own
+// pane, the specification's the chat beside it, the assurance's the
+// checks, the landing's git where lazygit is; each unit's agent at work
+// is a pane of the execution's tab. Opened again, it makes only what it
+// lacks.
+func TestATaskIsASessionOfItsOwnWithATabForEachArea(t *testing.T) {
 	t.Parallel()
 	dir := change(t, "5 assurance", "WU-001-01")
 	r := keepingTabs()
@@ -94,27 +136,48 @@ func TestATaskIsASessionOfItsOwnWithATabForEachWho(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"task", "spec", "assurance", "WU-001-01", "git"}
-	if session != "id-shout" || !slices.Equal(made, want) {
+	want := []string{"1 spec", "2 plan", "3 admit", "4 execute", "5 assure", "6 land", "WU-001-01"}
+	if session != "id-estate · shout" || !slices.Equal(made, want) {
 		t.Fatalf("opened %s with %v, not %v", session, made, want)
 	}
-	tabs := r.sessions["shout"]
-	task := tabs["task"]
-	if !task.Focus || task.Layout.Split == nil || task.Layout.Split.Before.Block.Label != PaneChat ||
-		task.Layout.Split.After.Split.Before.Block.Label != PanePhases || task.Layout.Split.After.Split.After.Block.Label != PaneCosts {
-		t.Errorf("the task's own tab is %+v", task)
+	tabs := r.sessions["estate · shout"]
+	for label, panes := range map[string][]string{"1 spec": {"spec", PaneChat}, "2 plan": {"plan"}, "5 assure": {"assure", "checks"}, "6 land": {"land", "git"}} {
+		if got := leaves(tabs[label].Layout); !slices.Equal(got, panes) {
+			t.Errorf("the tab %s holds %v, not %v", label, got, panes)
+		}
 	}
-	if got := tabs["assurance"].Layout.Block.Options.Command; !slices.Equal(got, []string{"/bin/iflow", "rex", "--pane", PaneWho, filepath.Join(dir, artifact.ConsoleDir, "5 assurance.log")}) || tabs["assurance"].Focus {
-		t.Errorf("the tab of the assurance runs %v", got)
+	if !tabs["1 spec"].Focus || tabs["2 plan"].Focus {
+		t.Error("the first tab is not the one focused")
 	}
-	if got := tabs["git"].Layout.Block.Options; got.Cwd != projectOf(dir) || got.Command[0] != "/bin/lazygit" {
-		t.Errorf("the git tab is %+v", got)
+	if got := tabs["4 execute"].Layout.Block.Options.Command; !slices.Equal(got, []string{"/bin/iflow", "rex", "--pane", PaneArea, dir, "4"}) {
+		t.Errorf("the execution's pane runs %v", got)
+	}
+	if got := tabs["5 assure"].Layout.Split.After.Block.Options.Command; !slices.Equal(got, []string{"/bin/iflow", "rex", "--pane", PaneWho, filepath.Join(dir, artifact.ConsoleDir, "5 assurance.log")}) {
+		t.Errorf("the checks run %v", got)
+	}
+	if got := tabs["6 land"].Layout.Split.After.Block.Options; got.Cwd != projectOf(dir) || got.Command[0] != "/bin/lazygit" {
+		t.Errorf("git is %+v", got)
+	}
+	if got := r.split["4 execute"]; !slices.Equal(got, []string{"WU-001-01"}) {
+		t.Errorf("the execution's tab has %v split into it", got)
 	}
 	if err := os.WriteFile(filepath.Join(dir, artifact.ConsoleDir, console.Name("WU-001-02")), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, made, err := r.cli().Open(ctx, "/bin/iflow", "", dir, false); err != nil || !slices.Equal(made, []string{"WU-001-02"}) {
 		t.Errorf("opened again, it made %v (%v)", made, err)
+	}
+}
+
+// A new pane goes into the largest there is: beside it where it is wide,
+// under it where it is tall.
+func TestANewPaneGoesIntoTheLargest(t *testing.T) {
+	t.Parallel()
+	if id, d := beside([]pane{{id: "a", width: 1, height: 0.6}, {id: "b", width: 1, height: 0.4}}); id != "a" || d != "horizontal" {
+		t.Errorf("into %s, %s", id, d)
+	}
+	if id, d := beside([]pane{{id: "a", width: 0.25, height: 1}}); id != "a" || d != "vertical" {
+		t.Errorf("into a narrow one %s, %s", id, d)
 	}
 }
 
@@ -131,7 +194,7 @@ func TestTheTasksFollowedAreOpenedAsTheyAreNamed(t *testing.T) {
 	if err := r.cli().Follow(ctx, "/bin/iflow", "", shown, time.Millisecond, func(c, tab string) { said = append(said, c+"/"+tab) }); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"shout/task", "shout/spec", "shout/WU-001-01"}; !slices.Equal(said, want) {
+	if want := []string{"shout/1 spec", "shout/2 plan", "shout/3 admit", "shout/4 execute", "shout/5 assure", "shout/6 land", "shout/WU-001-01"}; !slices.Equal(said, want) {
 		t.Errorf("said %v, not %v", said, want)
 	}
 }
@@ -164,8 +227,8 @@ func TestAProjectShowsItsChangesStillOpen(t *testing.T) {
 	}
 }
 
-// A session's task is the change of its name; two of one name are not
-// told apart, and none is no task.
+// A session's task is the change of its project and its name, or of its
+// name alone; two of one name are not told apart, and none is no task.
 func TestASessionsTaskIsTheChangeOfItsName(t *testing.T) {
 	t.Parallel()
 	ps := []protocol.Project{
@@ -175,21 +238,13 @@ func TestASessionsTaskIsTheChangeOfItsName(t *testing.T) {
 	if c, err := Named(ps, "a"); err != nil || c.Dir != "/p/changes/a" {
 		t.Errorf("a is %v (%v)", c.Dir, err)
 	}
+	if c, err := Named(ps, "q · b"); err != nil || c.Dir != "/q/changes/b" {
+		t.Errorf("q · b is %v (%v)", c.Dir, err)
+	}
 	if _, err := Named(ps, "b"); err == nil {
 		t.Error("two changes of one name were told apart")
 	}
 	if _, err := Named(ps, "z"); err == nil {
 		t.Error("a name of no change is a task")
-	}
-}
-
-// A who's tab is labelled with a unit's id as it is, and an area's name
-// without its number.
-func TestAWhosTabIsLabelledWithoutItsAreasNumber(t *testing.T) {
-	t.Parallel()
-	for who, want := range map[string]string{"5 assurance": "assurance", "WU-001-01": "WU-001-01", "iflow": "iflow"} {
-		if got := WhoTab(who); got != want {
-			t.Errorf("%q is labelled %q, not %q", who, got, want)
-		}
 	}
 }

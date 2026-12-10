@@ -1,10 +1,8 @@
 package rex
 
 import (
-	"bufio"
 	"context"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -29,87 +27,48 @@ var documents = []doc{
 	{"change", "change.md"},
 }
 
-// Docs is the pane of a change's documents: one shown whole — the
-// specification first, where there is one — and the others named above
-// it, each shown when its name or number is typed; drawn again as the
-// document is written again, looked at every so often. Rex's own scrollback and search read it.
-func Docs(ctx context.Context, dir string, every time.Duration, out io.Writer, in io.Reader) error {
-	typed := make(chan string)
-	go func() {
-		sc := bufio.NewScanner(in)
-		for sc.Scan() {
-			select {
-			case typed <- strings.TrimSpace(sc.Text()):
-			case <-ctx.Done():
-				return
-			}
-		}
-	}()
-	s := &screen{out: out}
-	shown := ""
+// Doc is the pane of one of a change's documents, its file in dir,
+// floated over a tab: drawn whole, for Rex's own scrollback and search to
+// read, and again as it is written again, looked at every so often; closed,
+// with the floating pane, by q, Esc, Enter or Ctrl-C.
+func Doc(ctx context.Context, h Here, dir, file string, every time.Duration, t Term) error {
+	keys, err := t.keys(ctx)
+	if err != nil {
+		return err
+	}
+	defer t.close()
+	s := &screen{out: t.Out}
 	tick := time.NewTicker(every)
 	defer tick.Stop()
 	for {
-		have := present(dir)
-		if shown == "" || !slices.ContainsFunc(have, func(d doc) bool { return d.name == shown }) {
-			shown = "spec"
-			if !slices.ContainsFunc(have, func(d doc) bool { return d.name == shown }) && len(have) > 0 {
-				shown = have[0].name
-			}
-		}
-		s.show(document(dir, have, shown))
+		s.show(strings.ReplaceAll(document(filepath.Join(dir, file)), "\n", "\r\n"))
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-tick.C:
-		case t := <-typed:
-			for i, d := range have {
-				if t == d.name || t == fmt.Sprint(i) {
-					shown = d.name
-					s.last = ""
-				}
+		case k, ok := <-keys:
+			if !ok || slices.Contains(closing, k) {
+				t.close()
+				return h.Sink(ctx)
 			}
 		}
 	}
 }
 
-// present is the documents the change in dir has written.
-func present(dir string) []doc {
-	var out []doc
-	for _, d := range documents {
-		if _, err := os.Stat(filepath.Join(dir, d.file)); err == nil {
-			out = append(out, d)
-		}
-	}
-	return out
-}
+// closing are the keys that close a floating pane: q, Esc, Enter, Ctrl-C.
+var closing = []byte{'q', 0x1b, '\r', 0x03}
 
 // ids are the ids of a change's objects, as its documents name them:
 // CR-024-07, WU-003-01.
 var ids = regexp.MustCompile(`\b[A-Z]{2,4}-\d{3}(-\d{2})?\b`)
 
-// document is the document named shown, drawn: the names of the others
-// above it, the one shown marked, then its text, its headings bold and
-// the ids of objects in colour.
-func document(dir string, have []doc, shown string) string {
+// document is the document in file, drawn: its headings bold and the
+// ids of objects in colour.
+func document(file string) string {
 	var b strings.Builder
-	for i, d := range have {
-		label := fmt.Sprintf(" %d %s ", i, d.name)
-		if d.name == shown {
-			label = paint(inverse+bold, label)
-		} else {
-			label = paint(dim, label)
-		}
-		b.WriteString(label)
-	}
-	b.WriteString(paint(dim, "   type a name or number to show it\n\n"))
-	i := slices.IndexFunc(have, func(d doc) bool { return d.name == shown })
-	if i < 0 {
-		return b.String() + paint(dim, "nothing is written yet\n")
-	}
-	text, err := os.ReadFile(filepath.Join(dir, have[i].file))
+	text, err := os.ReadFile(file)
 	if err != nil {
-		return b.String() + paint(red, err.Error()) + "\n"
+		return paint(red, err.Error()) + "\n"
 	}
 	fenced := false
 	for _, line := range strings.Split(string(text), "\n") {

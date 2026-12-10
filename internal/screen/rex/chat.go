@@ -234,3 +234,14 @@ func (t *talking) begun(_ string, err error) error {
 	fmt.Fprintln(t.out, paint(green, "carried on"))
 	return nil
 }
+
+// outcome is how a run ended, in its colour.
+func outcome(o protocol.Outcome, why string) string {
+	switch o {
+	case protocol.EndLanded, protocol.EndHolds:
+		return paint(green+bold, "— "+string(o))
+	case protocol.EndStopped:
+		return paint(yellow+bold, "— stopped: /resume carries it on, /fix what to mend")
+	}
+	return paint(red+bold, "— "+cmp.Or(why, string(o)))
+}

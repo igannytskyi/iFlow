@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/igannytskyi/iflow/internal/screen/rex"
@@ -22,16 +23,17 @@ import (
 // stopped. It asks the service of this machine, whose folders its panes
 // read.
 //
-// What Rex runs: --pane <kind> <change | console file> is one pane of a
-// task; --projects lists the service's projects, one JSON object a line;
+// What Rex runs: --pane <kind> <change | console file> [what] is one pane
+// of a task — an area's, by its number; a document, by its file; an act's
+// words, by the act; --projects lists the service's projects, one JSON object a line;
 // --start <project> <task> starts a task and opens its session, saying
 // its id; --act <act> <session> [text] does to a session's task what its
 // chat would.
 func (app *App) Rex(ctx context.Context, args []string) int {
-	const usage = "usage: iflow rex [project | change]\n       iflow rex --pane <kind> <change> | --projects | --start <project> <task> | --act <act> <session> [text]"
+	const usage = "usage: iflow rex [project | change]\n       iflow rex --pane <kind> <change> [what] | --projects | --start <project> <task> | --act <act> <session> [text]"
 	switch {
-	case len(args) == 3 && args[0] == "--pane":
-		return app.rexPane(ctx, args[1], args[2])
+	case (len(args) == 3 || len(args) == 4) && args[0] == "--pane":
+		return app.rexPane(ctx, args[1], args[2], strings.Join(args[3:], ""))
 	case len(args) == 1 && args[0] == "--projects":
 		return app.rexProjects(ctx)
 	case len(args) >= 3 && args[0] == "--start":
@@ -123,21 +125,26 @@ func (app *App) here(ctx context.Context, moved chan string) (*service.Client, e
 	return c, nil
 }
 
-// rexPane is one pane of a task, of kind, showing the change in dir — or,
-// for a who, its console file — until it is stopped; run again from a
-// later build of iflow as soon as one is put in its place.
-func (app *App) rexPane(ctx context.Context, kind, dir string) int {
+// rexPane is one pane of a task, of kind, showing the change in dir —
+// or, for a who, its console file — and what of it: an area's number, a
+// document's file, an act; until it is stopped, run again from a later
+// build of iflow as soon as one is put in its place.
+func (app *App) rexPane(ctx context.Context, kind, dir, what string) int {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	bounds := app.bounds().Screen.Filled().Rex
 	go renew(ctx, bounds.Renew.D())
-	var err error
-	switch kind {
-	case rex.PaneDocs:
-		err = rex.Docs(ctx, dir, bounds.Look.D(), app.Out, os.Stdin)
-	case rex.PaneWho:
+	r, iflow, err := app.rexes()
+	if err != nil {
+		return app.fatal(err)
+	}
+	h := rex.Here{CLI: r, Session: os.Getenv("REX_SESSION"), Block: os.Getenv("REX_BLOCK"), Iflow: iflow}
+	t := rex.Term{In: os.Stdin, Out: app.Out}
+	if kind == rex.PaneWho {
 		err = rex.Who(ctx, dir, bounds.Read.D(), bounds.Quiet.D(), app.Out)
-	case rex.PaneChat, rex.PanePhases, rex.PaneCosts:
+	} else if kind == rex.PaneDoc {
+		err = rex.Doc(ctx, h, dir, what, bounds.Look.D(), t)
+	} else {
 		moved := make(chan string, 1)
 		c, derr := app.here(ctx, moved)
 		if derr != nil {
@@ -148,16 +155,23 @@ func (app *App) rexPane(ctx context.Context, kind, dir string) int {
 		defer c.Close()
 		w := rex.Watch{C: c, Moved: moved, Every: bounds.Look.D()}
 		switch kind {
+		case rex.PaneArea:
+			n, perr := strconv.Atoi(what)
+			if perr != nil || n < 1 || n > 6 {
+				fmt.Fprintf(app.Out, "  no area is %q\n", what)
+				return Misused
+			}
+			err = rex.Area(ctx, w, h, dir, n, t)
 		case rex.PaneChat:
 			err = rex.Chat(ctx, w, dir, app.Out, os.Stdin)
-		case rex.PanePhases:
-			err = rex.Phases(ctx, w, dir, app.Out)
-		default:
+		case rex.PaneCosts:
 			err = rex.Costs(ctx, w, dir, app.Out)
+		case rex.PaneAsk:
+			err = rex.Ask(ctx, c, h, dir, what, app.Out, os.Stdin)
+		default:
+			fmt.Fprintf(app.Out, "  no pane is a %s\n", kind)
+			return Misused
 		}
-	default:
-		fmt.Fprintf(app.Out, "  no pane is a %s\n", kind)
-		return Misused
 	}
 	if err != nil {
 		return app.fatal(err)

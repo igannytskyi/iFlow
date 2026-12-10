@@ -106,9 +106,14 @@ rex.action{
 }
 
 -- After the server restarts, each pane of a task is iflow again, as it
--- was, and a task's git is lazygit again.
+-- was — an area's, a chat, a who's; a document or a costs floated over a tab
+-- is not, as it was opened by a click — and a task's git is lazygit again.
 rex.set("resume.trust.iflow", {
-  command = { iflow, "rex", "--pane", { "chat", "phases", "costs", "docs", "who" }, rex.match.under(projects) },
+  command = { iflow, "rex", "--pane", { "chat", "who" }, rex.match.under(projects) },
+  detect  = true,
+})
+rex.set("resume.trust.iflow_area", {
+  command = { iflow, "rex", "--pane", "area", rex.match.under(projects), { "1", "2", "3", "4", "5", "6" } },
   detect  = true,
 })
 rex.set("resume.trust.lazygit", {
