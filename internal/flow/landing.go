@@ -21,10 +21,9 @@ import (
 // the change landed on the framework itself and nothing has run them since
 // it last changed: R22 holds such a landing until they pass, and running
 // them is the framework's work, not the person's.
-func (r *Run) arbitrate(ctx context.Context) {
-	// The framework the change landed in, wherever its copy is: the one at
-	// work here, or another the bench laid out.
-	home := r.repo
+func (r *Run) arbitrate(ctx context.Context, home string) {
+	// home is the framework the change landed in, wherever its copy is: the
+	// one at work here, its worktree, or another the bench laid out.
 	if !gate.IsFramework(home) {
 		return
 	}
@@ -43,13 +42,11 @@ func (r *Run) arbitrate(ctx context.Context) {
 	}
 }
 
-// landed is area 6 in the intent's worktree: its branch let go for the
-// landing to commit on, and the worktree removed once the change landed.
+// landed is area 6, the intent's worktree removed once the change landed.
 func (r *Run) landed(ctx context.Context) error {
 	if r.tree == nil {
 		r.openTree(ctx) // resumed past area 4: the worktree it left
 	}
-	r.freeBranch(ctx)
 	err := r.land(ctx)
 	if err == nil {
 		r.closeTree(ctx)
@@ -90,16 +87,27 @@ func (r *Run) land(ctx context.Context) error {
 		r.say(6, r.id("SPEC"), "the estate moved under it (%s); merged with what moved it, the whole suite passes on the estate as it is now", strings.Join(moved, "; "))
 		_ = r.record("landing", r.id("SPEC"), "merged onto the estate as it is now: "+strings.Join(moved, "; ")+"; the whole suite passed on the merged ground")
 	}
+	// Where what lands is offered for review and the intent has a worktree,
+	// it enters there, on the estate as it is now, and is committed on its
+	// branch: the estate's checkout is not touched. Elsewhere it enters the
+	// estate itself.
+	ground := r.repo
+	if published && r.tree != nil {
+		if err := r.onEstate(ctx); err != nil {
+			return r.fail(6, "the change could not be laid in its worktree on the estate as it is now: %v", err)
+		}
+		ground = r.tree.Dir
+	}
 	var entered []string
 	for i, u := range r.units {
-		files, err := harness.Overlay(r.cands[u.id], r.repo)
+		files, err := harness.Overlay(r.cands[u.id], ground)
 		if err != nil {
 			return r.fail(6, "%s could not be entered: %v", u.id, err)
 		}
 		entered = append(entered, files...)
 		for rel, b := range merged {
 			if inScope(rel, u.scope) || slices.Contains(r.codeScope(), rel) {
-				if err := os.WriteFile(filepath.Join(r.repo, filepath.FromSlash(rel)), b, 0o644); err != nil {
+				if err := os.WriteFile(filepath.Join(ground, filepath.FromSlash(rel)), b, 0o644); err != nil {
 					return r.fail(6, "%s could not be entered merged: %v", rel, err)
 				}
 				entered = append(entered, rel)
@@ -116,9 +124,12 @@ func (r *Run) land(ctx context.Context) error {
 	// refused or closed leaves it as it was, under every run after it.
 	var commit, was string
 	if published {
-		commit, was = r.commit(ctx, doc, entered)
+		commit, was = r.commit(ctx, ground, doc, entered)
 		doc.Commit = commit
-		if was != "" {
+		switch {
+		case ground != r.repo:
+			was = "" // the estate's own branch, which the offer finds
+		case was != "":
 			defer r.putBack(ctx, was)
 		}
 	}
@@ -132,6 +143,7 @@ func (r *Run) land(ctx context.Context) error {
 	}
 	c, err := artifact.Load(r.dir)
 	if err == nil {
+		c.Root = ground // the claims are repeated where the change entered
 		began := time.Now()
 		var kept func(string) (string, bool)
 		if !r.cfg.RepeatTwice {
@@ -157,13 +169,13 @@ func (r *Run) land(ctx context.Context) error {
 				// The framework's whole suite, repeated here on the landed
 				// framework and passing, is the arbiters' run: R22 is told
 				// so, and it is not run a third time on the same content.
-				if rp.Same && rp.Passed && gate.IsArbiterRun(rp.Command) && gate.IsFramework(r.repo) {
-					_ = gate.NoteVerified(r.repo, gate.ArbitersKey(r.repo), "every arbiter passed against this framework, run as "+rp.Evidence+"'s repeat")
+				if rp.Same && rp.Passed && gate.IsArbiterRun(rp.Command) && gate.IsFramework(ground) {
+					_ = gate.NoteVerified(ground, gate.ArbitersKey(ground), "every arbiter passed against this framework, run as "+rp.Evidence+"'s repeat")
 				}
 			}
 		}
 	}
-	r.arbitrate(ctx)
+	r.arbitrate(ctx, ground)
 	if rep, err := r.check(ctx, 6); err != nil || !rep.Passed() {
 		return r.fail(6, "the landing does not pass the gate")
 	}
@@ -210,15 +222,15 @@ func firstSentence(s string) string {
 	return s
 }
 
-// commit commits what the landing entered on the change's own branch,
-// started where the estate is, and leaves the estate on it; it answers
-// with the commit and the branch the estate was on. The commit is "" where
+// commit commits what the landing entered in ground on the change's own
+// branch, started where ground is, and leaves ground on it; it answers
+// with the commit and the branch ground was on. The commit is "" where
 // it could not be made, which is said and recorded.
-func (r *Run) commit(ctx context.Context, doc meta.Landing, entered []string) (commit, was string) {
+func (r *Run) commit(ctx context.Context, ground string, doc meta.Landing, entered []string) (commit, was string) {
 	slices.Sort(entered)
 	entered = slices.Compact(entered)
 	title, body := r.described(doc)
-	c, was, err := r.cfg.GitHub.Commit(ctx, r.repo, r.branch(), title, body, entered)
+	c, was, err := r.cfg.GitHub.Commit(ctx, ground, r.branch(), title, body, entered)
 	if err != nil {
 		r.say(6, r.id("SPEC"), "what entered could not be committed: %v", err)
 		_ = r.record("landing", r.id("SPEC"), "not committed: "+err.Error())

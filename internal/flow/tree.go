@@ -101,24 +101,24 @@ func (r *Run) showChange(ctx context.Context) {
 	}
 }
 
-// freeBranch lets the landing commit on the change's branch: the worktree
-// stays, showing the change, off it.
-func (r *Run) freeBranch(ctx context.Context) {
-	if r.tree == nil {
-		return
+// onEstate puts the worktree at the commit the estate stands on now, for
+// the landing to lay the change on.
+func (r *Run) onEstate(ctx context.Context) error {
+	now, err := worktree.HeadOf(ctx, r.repo)
+	if err != nil {
+		return err
 	}
-	if err := r.tree.Detach(ctx); err != nil {
-		r.say(6, r.id("SPEC"), "the change's worktree could not let its branch go: %v", err)
-	}
+	return r.tree.Reset(ctx, now)
 }
 
 // closeTree removes the worktree of a change that landed: what it showed
-// entered the estate, and is committed where the estate is published.
+// entered the estate, or is committed on its branch, which is kept where
+// it stands.
 func (r *Run) closeTree(ctx context.Context) {
 	if r.tree == nil {
 		return
 	}
-	err := r.tree.Reset(ctx, r.tree.base)
+	err := r.tree.Reset(ctx, "HEAD")
 	if err == nil {
 		err = r.tree.Remove(ctx)
 	}

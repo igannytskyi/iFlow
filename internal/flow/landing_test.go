@@ -72,7 +72,7 @@ func TestALandingNotCommittedSaysWhy(t *testing.T) {
 	if !r.published(context.Background()) {
 		t.Fatal("an estate whose origin is on GitHub is not published")
 	}
-	if c, _ := r.commit(context.Background(), meta.Landing{Schema: meta.SchemaVersion, Name: "greet"}, []string{"a.txt"}); c != "" {
+	if c, _ := r.commit(context.Background(), repo, meta.Landing{Schema: meta.SchemaVersion, Name: "greet"}, []string{"a.txt"}); c != "" {
 		t.Fatalf("committed %s without GitHub saying whose the token is", c)
 	}
 	cs, err := artifact.ReadRecord(dir)

@@ -29,8 +29,9 @@ func (s seenWhere) Run(ctx context.Context, t harness.Task, emit func(harness.Ev
 }
 
 // An intent kept in a worktree is written there, on its own branch and
-// outside the estate, which no agent writes; it lands from the estate as
-// any change does, on its branch, and its worktree is gone once it has.
+// outside the estate, which no agent writes; it lands there too, committed
+// on its branch, the estate's checkout never leaving its own; and its
+// worktree is gone once it has.
 func TestAnIntentIsWrittenInItsWorktreeAndGoesOnceLanded(t *testing.T) {
 	p := publish(t)
 	root := t.TempDir()
@@ -68,7 +69,10 @@ func TestAnIntentIsWrittenInItsWorktreeAndGoesOnceLanded(t *testing.T) {
 	if got := p.git(p.bare, "show", branch+":greet.go"); !strings.Contains(got, "Shout") {
 		t.Errorf("the change's branch lacks it: %q", got)
 	}
-	if on := p.git(p.repo, "symbolic-ref", "--short", "HEAD"); on != "main" {
-		t.Errorf("the estate was left on %s", on)
+	if moves := p.git(p.repo, "reflog", "HEAD"); strings.Count(moves, "\n") != 0 {
+		t.Errorf("the estate's checkout moved:\n%s", moves)
+	}
+	if parent := p.git(p.repo, "rev-parse", branch+"^"); parent != p.first {
+		t.Errorf("the change's commit is on %s, not on the estate's %s", parent, p.first)
 	}
 }

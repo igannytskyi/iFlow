@@ -67,8 +67,8 @@ func (t Tree) Open(ctx context.Context) error {
 	defer unlock()
 	if t.registered(ctx) {
 		if _, err := os.Stat(t.Dir); err == nil {
-			// Let go of by a landing that did not end, it is put back on
-			// its branch, what it holds kept.
+			// Taken off its branch by hand, it is put back on it, what it
+			// holds kept.
 			if _, err := git(ctx, t.Dir, "switch", "--quiet", "--force-create", t.Branch); err != nil {
 				return fmt.Errorf("the intent's worktree could not be put on %s: %w", t.Branch, err)
 			}
@@ -130,15 +130,6 @@ func (t Tree) Reset(ctx context.Context, commit string) error {
 // HeadOf is the commit the checkout in dir stands on.
 func HeadOf(ctx context.Context, dir string) (string, error) {
 	return git(ctx, dir, "rev-parse", "--verify", "HEAD")
-}
-
-// Detach takes the worktree off its branch, its files as they are, so that
-// the branch may be committed on elsewhere.
-func (t Tree) Detach(ctx context.Context) error {
-	unlock := lock(ctx, t.Repo)
-	defer unlock()
-	_, err := git(ctx, t.Dir, "switch", "--quiet", "--detach")
-	return err
 }
 
 // Clean says whether nothing in the worktree would be lost by removing
