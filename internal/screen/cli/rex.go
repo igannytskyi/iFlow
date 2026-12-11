@@ -87,14 +87,15 @@ func (app *App) Rex(ctx context.Context, args []string) int {
 	return OK
 }
 
-// rexes is the rex program, and this one, which Rex's panes run.
-func (app *App) rexes() (rex.CLI, string, error) {
+// rexes is the rex program, and this one, which Rex's panes run on this
+// one's PATH.
+func (app *App) rexes() (rex.CLI, rex.Program, error) {
 	r, err := rex.Find(os.Getenv)
 	if err != nil {
-		return r, "", err
+		return r, rex.Program{}, err
 	}
-	iflow, err := os.Executable()
-	return r, iflow, err
+	bin, err := os.Executable()
+	return r, rex.Program{Bin: bin, Path: filepath.SplitList(os.Getenv("PATH"))}, err
 }
 
 // lazygit is the lazygit program, where there is one: an intent's git.

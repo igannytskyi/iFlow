@@ -257,12 +257,10 @@ func openRow(ctx context.Context, h Here, dir string, projects []protocol.Projec
 // reader is the pane a document is read in, floated over the tab: glow,
 // which draws Markdown as it is meant and reads the file again as it is
 // written, where it is there; iflow's own drawing of it where not.
-func reader(iflow, dir, file string) layout {
+func reader(iflow Program, dir, file string) layout {
 	glow, err := exec.LookPath("glow")
 	if err != nil {
 		return paneOf(iflow, file, PaneDoc, dir, file)
 	}
-	return layout{Block: &block{Flavor: terminal, Label: file, Options: options{
-		Command: []string{glow, "--tui", filepath.Join(dir, file)}, Shell: "none",
-	}}}
+	return iflow.run(file, glow, "--tui", filepath.Join(dir, file))
 }

@@ -59,6 +59,8 @@ type (
 		Shell   string   `json:"shell,omitempty"`
 		Login   bool     `json:"login"`
 		Cwd     string   `json:"cwd,omitempty"`
+		// PathPrepend is put at the front of the program's PATH.
+		PathPrepend []string `json:"path_prepend,omitempty"`
 	}
 )
 
@@ -188,12 +190,22 @@ const (
 	labelProgress = "Progress"
 )
 
+// Program is the iflow program Rex's panes run, and the PATH they find
+// their tools on — lazygit, glow — which is the one iflow rex was begun
+// with, not Rex's server's own.
+type Program struct {
+	Bin  string
+	Path []string
+}
+
+// run is a block running argv, found on the program's PATH.
+func (p Program) run(label string, argv ...string) layout {
+	return layout{Block: &block{Flavor: terminal, Label: label, Options: options{Command: argv, Shell: "none", PathPrepend: p.Path}}}
+}
+
 // paneOf is a block that is iflow showing kind of an intent.
-func paneOf(iflow, label, kind string, args ...string) layout {
-	return layout{Block: &block{Flavor: terminal, Label: label, Options: options{
-		Command: append([]string{iflow, "rex", "--pane", kind}, args...),
-		Shell:   "none",
-	}}}
+func paneOf(iflow Program, label, kind string, args ...string) layout {
+	return iflow.run(label, append([]string{iflow.Bin, "rex", "--pane", kind}, args...)...)
 }
 
 // The shares of an intent's tab: the intents' list of the whole width, the
@@ -206,7 +218,7 @@ const (
 
 // tabOf is the layout of the tab of the intent in dir: the intents on the
 // left, the chat beside them, and on the right its git over how it goes.
-func tabOf(iflow, dir string) layout {
+func tabOf(iflow Program, dir string) layout {
 	side := func(direction string, ratio float64, before, after layout) layout {
 		return layout{Split: &split{Direction: direction, Ratio: ratio, Before: before, After: after}}
 	}
@@ -303,7 +315,7 @@ func (c CLI) Session(ctx context.Context, label string) (string, error) {
 // for each that has none, made behind the one shown; the tab of each
 // intent no longer shown — landed, or closed — closed; the tabs put in
 // the order of the list. It gives the session and the tabs it made.
-func (c CLI) Open(ctx context.Context, iflow string, shown []Shown) (string, []string, error) {
+func (c CLI) Open(ctx context.Context, iflow Program, shown []Shown) (string, []string, error) {
 	session, err := c.Session(ctx, Workbench)
 	if err != nil {
 		return "", nil, err
@@ -416,7 +428,7 @@ type Here struct {
 	CLI
 	Session, Block string
 	// Iflow is the iflow program, which the panes it opens run.
-	Iflow string
+	Iflow Program
 }
 
 // Holding is the session holding block: Rex tells a terminal its block,
@@ -518,7 +530,7 @@ type Shown struct {
 // Follow lays out the workbench, until ctx ends, for the intents shown
 // names — asked again every so often, as intents begin, stop and land.
 // said is told each tab made.
-func (c CLI) Follow(ctx context.Context, iflow string, shown func(context.Context) ([]Shown, error), every time.Duration, said func(tab string)) error {
+func (c CLI) Follow(ctx context.Context, iflow Program, shown func(context.Context) ([]Shown, error), every time.Duration, said func(tab string)) error {
 	tick := time.NewTicker(every)
 	defer tick.Stop()
 	for {

@@ -76,7 +76,7 @@ func NewIntent(ctx context.Context, c *service.Client, h Here, moved <-chan stri
 
 // ShowNew lays out the workbench with the intent just begun in dir, and
 // shows its tab.
-func ShowNew(ctx context.Context, c *service.Client, r CLI, iflow, dir string) error {
+func ShowNew(ctx context.Context, c *service.Client, r CLI, iflow Program, dir string) error {
 	projects, err := c.Projects(ctx)
 	if err != nil {
 		return err

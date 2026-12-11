@@ -144,6 +144,9 @@ func (r *rexKeepingTabs) cli() CLI {
 	}}
 }
 
+// iflow is the iflow program the tests lay out panes for.
+var iflow = Program{Bin: "/bin/iflow", Path: []string{"/tools"}}
+
 // change is a change's folder whose console has said something of each of
 // whos.
 func change(t *testing.T, whos ...string) string {
@@ -172,7 +175,7 @@ func TestEveryOpenIntentIsATabOfTheWorkbench(t *testing.T) {
 	r := keepingTabs()
 	ctx := context.Background()
 	shown := []Shown{{projectOf(a), a}, {projectOf(b), b}}
-	session, made, err := r.cli().Open(ctx, "/bin/iflow", shown)
+	session, made, err := r.cli().Open(ctx, iflow, shown)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,14 +194,14 @@ func TestEveryOpenIntentIsATabOfTheWorkbench(t *testing.T) {
 		l.Direction != "horizontal" || l.After.Split.After.Split.Direction != "vertical" {
 		t.Errorf("the tab is laid out %+v", l)
 	}
-	if got := l.After.Split.After.Split.Before.Block.Options.Command; !slices.Equal(got, []string{"/bin/iflow", "rex", "--pane", PaneChanges, a}) {
-		t.Errorf("its git pane runs %v", got)
+	if got := l.After.Split.After.Split.Before.Block.Options; !slices.Equal(got.Command, []string{"/bin/iflow", "rex", "--pane", PaneChanges, a}) || !slices.Equal(got.PathPrepend, iflow.Path) {
+		t.Errorf("its git pane runs %v on %v", got.Command, got.PathPrepend)
 	}
 	r.order[Workbench] = []string{"whisper", "shout"}
-	if _, made, err := r.cli().Open(ctx, "/bin/iflow", shown); err != nil || len(made) != 0 || !slices.Equal(r.order[Workbench], []string{"shout", "whisper"}) {
+	if _, made, err := r.cli().Open(ctx, iflow, shown); err != nil || len(made) != 0 || !slices.Equal(r.order[Workbench], []string{"shout", "whisper"}) {
 		t.Errorf("laid out again it made %v (%v), the tabs %v", made, err, r.order[Workbench])
 	}
-	if _, _, err := r.cli().Open(ctx, "/bin/iflow", shown[1:]); err != nil || !slices.Equal(r.order[Workbench], []string{"whisper"}) {
+	if _, _, err := r.cli().Open(ctx, iflow, shown[1:]); err != nil || !slices.Equal(r.order[Workbench], []string{"whisper"}) {
 		t.Errorf("with shout landed the tabs are %v (%v)", r.order[Workbench], err)
 	}
 }
@@ -220,7 +223,7 @@ func TestAnIntentsTabIsShownOnEveryRexApp(t *testing.T) {
 	r := keepingTabs()
 	ctx := context.Background()
 	dir := change(t)
-	if _, _, err := r.cli().Open(ctx, "/bin/iflow", []Shown{{projectOf(dir), dir}}); err != nil {
+	if _, _, err := r.cli().Open(ctx, iflow, []Shown{{projectOf(dir), dir}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.cli().Show(ctx, "shout"); err != nil {
@@ -245,7 +248,7 @@ func TestTheIntentsFollowedAreLaidOutAsTheyAreNamed(t *testing.T) {
 	defer cancel()
 	var said []string
 	shown := func(context.Context) ([]Shown, error) { return []Shown{{projectOf(dir), dir}}, nil }
-	if err := r.cli().Follow(ctx, "/bin/iflow", shown, time.Millisecond, func(tab string) { said = append(said, tab) }); err != nil {
+	if err := r.cli().Follow(ctx, iflow, shown, time.Millisecond, func(tab string) { said = append(said, tab) }); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(said, []string{"shout"}) {
@@ -301,7 +304,7 @@ func TestAPanesSessionIsTheOneHoldingItsBlock(t *testing.T) {
 	r := keepingTabs()
 	ctx := context.Background()
 	dir := change(t)
-	if _, _, err := r.cli().Open(ctx, "/bin/iflow", []Shown{{projectOf(dir), dir}}); err != nil {
+	if _, _, err := r.cli().Open(ctx, iflow, []Shown{{projectOf(dir), dir}}); err != nil {
 		t.Fatal(err)
 	}
 	if s, err := r.cli().Holding(ctx, "shout/0"); err != nil || s != "id-"+Workbench {
