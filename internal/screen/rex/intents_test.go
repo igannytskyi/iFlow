@@ -51,6 +51,11 @@ func TestTheIntentsAreListedByProjectThisOnesDocumentsBeneathIt(t *testing.T) {
 	if !slices.Equal(to, wantTo) {
 		t.Errorf("the rows open %v", to)
 	}
+	for _, r := range intentRows(ps, runs, here, size, 8) {
+		if n := len([]rune(plain(r.text))); n > 7 {
+			t.Errorf("%q is wider than a pane of 8 less the cursor", plain(r.text))
+		}
+	}
 }
 
 // The cursor goes from one row that opens something to the next, up and

@@ -78,12 +78,14 @@ func standingOf(c protocol.Change, runs []protocol.RunSummary) (standing, string
 	return resting, ""
 }
 
-// intentRows is the list drawn, width cells wide: a row to ask for a new
+// intentRows is the list drawn, width cells wide less the cursor's
+// column, no row wrapping: a row to ask for a new
 // intent, then each project's intents still open under its name, here's
 // marked; beneath it, what it waits on, how much its worktree changes,
 // and its documents, each opened with a click.
 func intentRows(projects []protocol.Project, runs []protocol.RunSummary, here string, size sized, width int) []row {
-	out := []row{{paint(blue, "+ New intent"), target{made: true}}}
+	width-- // the cursor's column
+	out := []row{{paint(blue, clip("+ New intent", max(1, width))), target{made: true}}}
 	for _, p := range projects {
 		var open []protocol.Change
 		for _, c := range p.Changes {
@@ -97,7 +99,7 @@ func intentRows(projects []protocol.Project, runs []protocol.RunSummary, here st
 		out = append(out, row{}, row{text: paint(dim, clip("── "+p.Name+" ──", width))})
 		for _, c := range open {
 			st, asks := standingOf(c, runs)
-			name := clip(filepath.Base(c.Dir), max(1, width-2))
+			name := clip(filepath.Base(c.Dir), max(1, width-2)) // after the mark and a space
 			if c.Dir != here {
 				out = append(out, row{markOf(st) + " " + name, target{dir: c.Dir}})
 				continue
@@ -107,11 +109,14 @@ func intentRows(projects []protocol.Project, runs []protocol.RunSummary, here st
 				out = append(out, row{"  " + paint(magenta, clip(asks, max(1, width-2))), target{chat: true}})
 			}
 			if added, removed, ok := size(c.Dir); ok {
-				out = append(out, row{text: "  " + paint(green, fmt.Sprintf("+%d", added)) + " " + paint(red, fmt.Sprintf("−%d", removed))})
+				plus, minus := fmt.Sprintf("+%d", added), fmt.Sprintf("−%d", removed)
+				if len([]rune(plus+" "+minus)) <= width-2 {
+					out = append(out, row{text: "  " + paint(green, plus) + " " + paint(red, minus)})
+				}
 			}
 			for _, d := range documents {
 				if _, err := os.Stat(filepath.Join(c.Dir, d.file)); err == nil {
-					out = append(out, row{"  " + paint(blue, d.name), target{doc: d.file}})
+					out = append(out, row{"  " + paint(blue, clip(d.name, max(1, width-2))), target{doc: d.file}})
 				}
 			}
 		}
