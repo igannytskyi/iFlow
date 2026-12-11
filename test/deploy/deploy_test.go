@@ -65,6 +65,7 @@ server_ip() { echo 127.0.0.1; }
 pushed() { echo deadbeef; }
 build_there() { :; }
 install_units() { :; }
+wait_idle() { :; }
 `, 0o644)
 
 	sandboxWrite(t, filepath.Join(dir, "new-iflow"), fakeIflow("this-checkouts-build"), 0o755)
@@ -79,6 +80,7 @@ bundle="${APP:?}"
 mkdir -p "$bundle/Contents/MacOS"
 cp bin/iflow "$bundle/Contents/MacOS/iflow"
 chmod +x "$bundle/Contents/MacOS/iflow"
+bin/iflow service restart
 `, 0o755)
 
 	sandboxWrite(t, filepath.Join(dir, "bin/iflow"), fakeIflow("an-older-build"), 0o755)

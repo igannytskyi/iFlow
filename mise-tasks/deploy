@@ -1,21 +1,23 @@
 #!/usr/bin/env bash
 #MISE tools={doctl="latest", jq="latest"}
-#MISE description="Put this checkout's commit, pushed, on the server: built there, the service restarted with its runs carried on, and this Mac's window and service left on the same commit"
+#MISE description="Put this checkout's commit, pushed, on the server: built there, the service restarted with its runs carried on once none is at work, and this Mac's window and service left on the same commit"
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=deploy/lib.sh
 source deploy/lib.sh
 
 # deploy_here leaves this Mac on the commit this checkout is at: the program
-# built, the service restarted on that build, and the window's copy put in its
-# place — the app bundle where one is installed, bin/iflow desk where none is.
+# built, the service restarted on that build once no run is at work, and the
+# window's copy put in its place — the app bundle where one is installed,
+# bin/iflow desk where none is.
 deploy_here() {
 	"$(dirname "$0")/build"
-	./bin/iflow service restart
+	wait_idle ./bin/iflow service busy
 	local bundle="${APP:-$HOME/Applications/iFlow.app}"
 	if [ -d "$bundle" ]; then
-		"$(dirname "$0")/install"
+		"$(dirname "$0")/install" # restarts the service on the build it installs
 	else
+		./bin/iflow service restart
 		echo "no app bundle at $bundle: the window runs bin/iflow desk"
 	fi
 }
@@ -30,6 +32,7 @@ fi
 commit=$(pushed)
 echo "building $commit on $IFLOW_DOMAIN"
 build_there "$commit"
+wait_idle as_iflow "iflow/bin/iflow service busy"
 install_units
 deploy_here
 ./bin/iflow remote status

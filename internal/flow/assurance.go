@@ -116,6 +116,23 @@ func (r *Run) assure(ctx context.Context) error {
 		case err != nil:
 			independence, sound = meta.NotIndependent, false
 			how += "; held to the criteria by nobody who did not write them: the reviewer could not be had (" + err.Error() + ")"
+		case !v.sufficient() && r.refusals >= r.cfg.Bounds.Flow.Filled().Refusals:
+			// Mended as often as a change is carried again, and passing: the
+			// person, who wrote neither them nor the code, settles whether
+			// they judge the criteria — the reviewer's word is not the last.
+			got, err := r.ask(ctx, 5, "The tests "+prep.id+" wrote pass, but "+testsReviewer+", after "+fmt.Sprint(r.refusals)+" rounds of mending, still finds them not judging the criteria:\n\n"+v.blocking()+
+				"\n\nAccept them as judging the criteria, and the change goes on to land, or send it back saying why, and it stops.")
+			if err != nil {
+				return err
+			}
+			if got.ok {
+				how += "; " + testsReviewer + " found them wrong, and " + r.who(got) + ", who wrote neither them nor the code, held them to judge the criteria over it"
+				r.say(5, ev, "%s: %s held the tests to judge the criteria, over %s", ev, r.who(got), testsReviewer)
+				break
+			}
+			independence, sound = meta.NotIndependent, false
+			how += "; " + testsReviewer + " found them wrong, and " + r.cfg.Person + " agreed: " + got.ground
+			testsWrong = v.blocking() + "\n" + r.cfg.Person + ": " + got.ground
 		case !v.sufficient():
 			independence, sound = meta.NotIndependent, false
 			how += "; " + testsReviewer + " found them wrong"

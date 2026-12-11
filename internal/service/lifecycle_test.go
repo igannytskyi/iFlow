@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/igannytskyi/iflow/internal/flow"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
@@ -87,5 +88,19 @@ func TestAServiceCarryingTheBenchIsNotReplaced(t *testing.T) {
 	older.Version--
 	if speaksTo(older) {
 		t.Error("a service of another protocol is spoken to")
+	}
+}
+
+// The service says how many of its runs are at work, apart from those
+// waiting on the person and those finished: what a restart would cut.
+func TestTheServiceSaysWhichOfItsRunsAreAtWork(t *testing.T) {
+	t.Parallel()
+	s := &Service{}
+	at := func(question string, finished bool) *entry {
+		return &entry{run: &fakeRun{v: flow.View{Question: question}}, finished: finished}
+	}
+	s.runs = map[string]*entry{"a": at("", false), "b": at("Accept the specification?", false), "c": at("", true)}
+	if got := s.identity(); got.Running != 2 || got.Working != 1 {
+		t.Errorf("said %d run(s), %d at work; want 2, 1", got.Running, got.Working)
 	}
 }

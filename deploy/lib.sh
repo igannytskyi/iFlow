@@ -123,6 +123,23 @@ build_there() {
 		mise run -q server:build"
 }
 
+# wait_idle waits until the service the command it is given asks — "iflow
+# service busy", here or there — says no run is at work: a restart cuts a
+# run in the middle of what it does, while one waiting on the person is
+# kept whole. A build without busy (exit 2) is not waited on.
+wait_idle() {
+	local said rc
+	while :; do
+		set +e
+		said=$("$@" 2>&1)
+		rc=$?
+		set -e
+		[ "$rc" -eq 1 ] || return 0
+		echo "$said; waiting until it waits on the person or ends"
+		sleep 30
+	done
+}
+
 # install_units puts the service's unit and Caddy's configuration in place
 # and has both take them: the service restarted keeps its runs, and the
 # new one carries them on.

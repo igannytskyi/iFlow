@@ -573,21 +573,56 @@ func (m testsNeverSound) Ask(ctx context.Context, system, prompt string) (string
 	return m.stubModel.Ask(ctx, system, prompt)
 }
 
-// Tests that pass and are still found not to judge the criteria stop the
-// change saying so, not as a criterion that failed.
-func TestTestsNeverFoundSoundStopTheChangeSayingWhy(t *testing.T) {
+// Tests that pass and are still found not to judge the criteria, mended
+// as often as a change is carried again, are the person's to settle, asked
+// with what the reviewer found: held by them, the change lands on them;
+// sent back, it stops saying why, not as a criterion that failed.
+func TestTestsNeverFoundSoundAreThePersonsToSettle(t *testing.T) {
 	t.Parallel()
-	est := estate.NewLocal()
-	cfg := Config{Model: testsNeverSound{stubModel{answer: spec}}, Executor: stubExecutor{files: shoutFiles},
-		Estate: est, Gate: gate.New(est), Person: "a test", One: true}
-	run, _, err := carry(t, cfg)
-	if err == nil {
-		t.Fatal("the change landed on tests never found sound")
-	}
-	steps := run.View().Steps
-	last := steps[len(steps)-1].Text
-	if !strings.Contains(last, "the tests pass, but") || !strings.Contains(last, "an empty name is not judged") {
-		t.Errorf("it stopped saying %q", last)
+	for _, held := range []bool{true, false} {
+		est := estate.NewLocal()
+		cfg := Config{Model: testsNeverSound{stubModel{answer: spec}}, Executor: stubExecutor{files: shoutFiles},
+			Estate: est, Gate: gate.New(est), Person: "a test", One: true}
+		var run *Run
+		asked := 0
+		run = New(cfg, estateFixture(t), "make it possible to shout the greeting", func() {
+			v := run.View()
+			if v.Question == "" {
+				return
+			}
+			if strings.Contains(v.Question, "still finds them not judging the criteria") {
+				asked++
+				if !strings.Contains(v.Question, "an empty name is not judged") {
+					t.Errorf("the person is not told what the reviewer found: %s", v.Question)
+				}
+				if !held {
+					go run.Refuse("an empty name matters", nil)
+					return
+				}
+			}
+			go run.Accept()
+		})
+		err := run.Start(context.Background())
+		if asked != 1 {
+			t.Fatalf("held %v: the person was asked to settle the tests %d times, want 1", held, asked)
+		}
+		if held {
+			if err != nil {
+				t.Fatalf("the change held by the person stopped: %v", err)
+			}
+			c, _ := artifact.Load(run.View().Dir)
+			if rep := cfg.Gate.Check(context.Background(), c); !rep.Passed() {
+				t.Errorf("it does not pass the gate: %v", rep.Problems())
+			}
+			continue
+		}
+		if err == nil {
+			t.Fatal("the change landed on tests the person sent back")
+		}
+		steps := run.View().Steps
+		if last := steps[len(steps)-1].Text; !strings.Contains(last, "the tests pass, but") || !strings.Contains(last, "an empty name matters") {
+			t.Errorf("it stopped saying %q", last)
+		}
 	}
 }
 

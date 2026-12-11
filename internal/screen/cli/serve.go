@@ -25,10 +25,11 @@ const serviceUsage = `usage: iflow service status     whether it runs, which bui
        iflow service start      start it, if none runs (a screen starts it as well)
        iflow service stop       end it; the runs it carries are kept, and the next one carries them on
        iflow service restart    end it and start this build, carrying its runs on
+       iflow service busy       whether a run is at work now, not waiting on the person: fails while one is
        iflow service log        the last of what it said
        iflow service run        carry runs in this process, until it is stopped (what start runs)`
 
-// Service is the service's life: iflow service <status|start|stop|restart|log|run>.
+// Service is the service's life: iflow service <status|start|stop|restart|busy|log|run>.
 func (app *App) Service(ctx context.Context, args []string) int {
 	if len(args) != 1 {
 		fmt.Fprintln(app.Out, serviceUsage)
@@ -46,6 +47,19 @@ func (app *App) Service(ctx context.Context, args []string) int {
 		}
 		defer c.Close()
 		app.describeService(c.Server(), socket)
+		return OK
+	case "busy":
+		c, err := service.Dial(ctx, socket, "iflow service", nil)
+		if err != nil {
+			fmt.Fprintf(app.Out, "no service runs at %s\n", socket)
+			return OK
+		}
+		defer c.Close()
+		if n := c.Server().Working; n > 0 {
+			fmt.Fprintf(app.Out, "%d run(s) at work: a restart now would cut them in the middle\n", n)
+			return Failed
+		}
+		fmt.Fprintln(app.Out, "no run is at work")
 		return OK
 	case "start":
 		c, err := service.Connect(ctx, app.bounds().Service, socket, "iflow service", nil)
@@ -92,8 +106,8 @@ func (app *App) Service(ctx context.Context, args []string) int {
 // program is a later build of it. A service elsewhere was built there, of
 // a commit the deploy put there: its log and its build are the server's.
 func (app *App) describeService(s protocol.InitializeResult, addr string) {
-	fmt.Fprintf(app.Out, "the service runs: process %d, build %s of %s, since %s, carrying %d run(s)\n  socket %s\n",
-		s.PID, s.Build, s.BuiltAt.Format(time.DateTime), s.Since.Format(time.DateTime), s.Running, addr)
+	fmt.Fprintf(app.Out, "the service runs: process %d, build %s of %s, since %s, carrying %d run(s), %d at work\n  socket %s\n",
+		s.PID, s.Build, s.BuiltAt.Format(time.DateTime), s.Since.Format(time.DateTime), s.Running, s.Working, addr)
 	if protocol.Remote(addr) {
 		fmt.Fprintln(app.Out, "  log    mise run server:log; a later commit goes there with mise run deploy")
 		return

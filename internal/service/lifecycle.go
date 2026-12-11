@@ -119,19 +119,24 @@ func Later(res protocol.InitializeResult) bool {
 func (s *Service) identity() protocol.InitializeResult {
 	id, at := Build()
 	s.mu.Lock()
-	running, unkept := 0, 0
+	running, unkept, working := 0, 0, 0
 	for _, e := range s.runs {
 		e.mu.Lock()
-		if !e.finished {
-			running++
-			if e.varied {
-				unkept++
-			}
-		}
+		finished, varied := e.finished, e.varied
 		e.mu.Unlock()
+		if finished {
+			continue
+		}
+		running++
+		if varied {
+			unkept++
+		}
+		if e.run.View().Question == "" {
+			working++
+		}
 	}
 	s.mu.Unlock()
-	return protocol.InitializeResult{Version: protocol.Version, Server: "iflow", Build: id, BuiltAt: at, PID: os.Getpid(), Since: s.since, Running: running, Unkept: unkept}
+	return protocol.InitializeResult{Version: protocol.Version, Server: "iflow", Build: id, BuiltAt: at, PID: os.Getpid(), Since: s.since, Running: running, Unkept: unkept, Working: working}
 }
 
 // End ends the service as iflow service stop does, its runs kept for the

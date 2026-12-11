@@ -87,6 +87,9 @@ type InitializeResult struct {
 	PID     int       `json:"pid,omitempty"`
 	Since   time.Time `json:"since,omitzero"`
 	Running int       `json:"running"`
+	// Working is how many of them are at work now, not waiting on the
+	// person: what a restart would cut in the middle of what it does.
+	Working int `json:"working,omitempty"`
 	// Unkept is how many of the runs it carries would be lost to its
 	// replacement: varied runs, the bench's, which are not carried on.
 	Unkept int `json:"unkept,omitempty"`
