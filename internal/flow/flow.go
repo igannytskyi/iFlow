@@ -99,6 +99,11 @@ type Config struct {
 	// a pull request of its own, laid alone on origin's branch; the estate's
 	// branch moves only by the merge. Nil leaves the estate as it is.
 	GitHub *github.Client
+	// Worktrees, where given, is where an intent whose estate is a
+	// repository is worked in a worktree of its own, on its own branch,
+	// its agents writing straight into it; where "", units are carried in
+	// copies of the estate.
+	Worktrees string
 	// Tape, where the run's answers are recorded or replayed, takes the
 	// outcomes of the checks its agents run too.
 	Tape *llm.Tape
@@ -170,6 +175,7 @@ type Run struct {
 	reviewLeft review
 	units      []unit
 	cands      map[string]string    // unit → candidate folder
+	tree       *intentTree          // the intent's worktree, where it is worked in one
 	ledger     []meta.TestRecord    // the test ledger: every test kept, the criterion it judges, the unit that wrote it
 	widened    map[string][]string  // by unit, the files it was given beyond its plan
 	held       map[string]heldTests // by unit, its tests as they were held to their criteria while it worked
@@ -516,7 +522,7 @@ func (r *Run) Start(ctx context.Context) error {
 		r.stopped(area, err)
 		return err
 	}
-	areas := []func(context.Context) error{r.intent, r.plan, r.admit, r.execute, r.assure, r.land}
+	areas := []func(context.Context) error{r.intent, r.plan, r.admit, r.execute, r.assure, r.landed}
 	areaNames := []string{"1 intent", "2 plan", "3 admission", "4 execution", "5 assurance", "6 landing"}
 	for i := 0; i < len(areas); i++ {
 		if i+1 < r.from {

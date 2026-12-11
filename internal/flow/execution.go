@@ -122,11 +122,11 @@ func (r *Run) carry(ctx context.Context, i int, on []onto, prof profile, ok bool
 	for k, o := range on {
 		overlays[k] = o.files
 	}
-	ws, err := harness.Snapshot(r.repo, overlays...)
+	ws, done, err := r.workspace(ctx, overlays)
 	if err != nil {
 		return c, fmt.Errorf("a workspace could not be made: %v", err)
 	}
-	defer os.RemoveAll(ws)
+	defer done()
 	before, err := harness.Manifest(ws)
 	if err != nil {
 		return c, fmt.Errorf("the workspace could not be read: %v", err)

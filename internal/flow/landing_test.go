@@ -92,7 +92,19 @@ func TestALandingNotCommittedSaysWhy(t *testing.T) {
 // its own branch and offered from there: the estate is put back on main as
 // it was, and main moves only when the change is merged, so a change closed
 // unmerged is under no run after it.
-func TestALandingLeavesTheEstatesBranchAsItWas(t *testing.T) {
+// publishedEstate is the estate of the fixture, committed and pushed to an
+// origin on GitHub as a bare repository stands in for it, with a GitHub
+// that opens every pull request asked of it, the addresses of which are
+// in pulls; git runs git in a folder, failing the test where it fails.
+type publishedEstate struct {
+	repo, bare, first string
+	client            *github.Client
+	pulls             *[]string
+	git               func(dir string, args ...string) string
+}
+
+func publish(t *testing.T) publishedEstate {
+	t.Helper()
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	repo, bare := estateFixture(t), t.TempDir()
@@ -112,28 +124,32 @@ func TestALandingLeavesTheEstatesBranchAsItWas(t *testing.T) {
 	git(repo, "add", ".")
 	git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "first")
 	git(repo, "push", "--quiet", "origin", "main")
-	first := git(repo, "rev-parse", "HEAD")
-
-	var pulls []string
+	pulls := &[]string{}
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /user":
 			w.Write([]byte(`{"id": 7, "login": "ada"}`))
 		case "POST /repos/acme/tool/pulls":
-			pulls = append(pulls, r.URL.Path)
+			*pulls = append(*pulls, r.URL.Path)
 			w.WriteHeader(http.StatusCreated)
 			w.Write([]byte(`{"html_url": "https://github.com/acme/tool/pull/1"}`))
 		default:
 			http.NotFound(w, r)
 		}
 	}))
-	defer api.Close()
+	t.Cleanup(api.Close)
+	return publishedEstate{repo: repo, bare: bare, first: git(repo, "rev-parse", "HEAD"),
+		client: &github.Client{Token: "t", API: api.URL}, pulls: pulls, git: git}
+}
 
+func TestALandingLeavesTheEstatesBranchAsItWas(t *testing.T) {
+	p := publish(t)
+	repo, bare, first, git := p.repo, p.bare, p.first, p.git
 	est := estate.NewLocal()
 	var prompts []string
 	cfg := Config{Model: stubModel{spec, &prompts}, Executor: stubExecutor{files: shoutFiles},
 		Estate: est, Gate: gate.New(est), Person: "a test", One: true,
-		GitHub: &github.Client{Token: "t", API: api.URL}}
+		GitHub: p.client}
 	var run *Run
 	run = New(cfg, repo, "make it possible to shout the greeting", func() {
 		if v := run.View(); v.Question != "" {
@@ -159,8 +175,8 @@ func TestALandingLeavesTheEstatesBranchAsItWas(t *testing.T) {
 	if got := git(bare, "show", branch+":greet.go"); !strings.Contains(got, "Shout") {
 		t.Errorf("the change's branch lacks it: %q", got)
 	}
-	if len(pulls) != 1 {
-		t.Errorf("pull requests asked for: %v", pulls)
+	if len(*p.pulls) != 1 {
+		t.Errorf("pull requests asked for: %v", *p.pulls)
 	}
 	var doc meta.Landing
 	if ok, err := artifact.LoadJSON(run.View().Dir, artifact.Landing, &doc); !ok || err != nil || doc.Commit != git(repo, "rev-parse", branch) {

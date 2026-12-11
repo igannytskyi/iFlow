@@ -43,6 +43,20 @@ func (r *Run) arbitrate(ctx context.Context) {
 	}
 }
 
+// landed is area 6 in the intent's worktree: its branch let go for the
+// landing to commit on, and the worktree removed once the change landed.
+func (r *Run) landed(ctx context.Context) error {
+	if r.tree == nil {
+		r.openTree(ctx) // resumed past area 4: the worktree it left
+	}
+	r.freeBranch(ctx)
+	err := r.land(ctx)
+	if err == nil {
+		r.closeTree(ctx)
+	}
+	return err
+}
+
 // land is area 6: each accepted candidate entered into the estate, in the
 // order the plan gave, while its evidence still holds.
 func (r *Run) land(ctx context.Context) error {

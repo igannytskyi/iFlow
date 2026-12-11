@@ -107,6 +107,7 @@ internal/
   textdiff/           a unified diff of two texts
   atomicfile/         a file written so that no reader sees half of it
   github/             a project's repository on GitHub: a private one cloned, a landed change offered as a pull request
+  worktree/           the git worktree an intent is worked in: on its own branch, outside the repository, kept while it holds work
   keychain/           secrets kept in the macOS keychain: a provider's key, a remote service's token
   fswatch/            when something under a directory moved, from the system's notifications
   markdown/           the blocks of the Markdown the method's documents are written in
@@ -128,7 +129,7 @@ Imports run downward only, in this order. The table is read by [`test/architectu
 |---|---|---|
 | 0 configuration | `config` | What the framework is set to, as files apart from its code |
 | 1 bounds | `tuning` | What a person may tune, as data |
-| 2 tools | `iflow` `atomicfile` `console` `keychain` `fswatch` `lsp` `markdown` `machine` `tooling` `testrun` `textdiff` `github` `estate/reader` `agent/llm` `method/meta` `method/adopt` `screen/icon` `screen/notify` | Nothing of the method |
+| 2 tools | `iflow` `atomicfile` `console` `keychain` `fswatch` `lsp` `markdown` `machine` `tooling` `testrun` `textdiff` `github` `worktree` `estate/reader` `agent/llm` `method/meta` `method/adopt` `screen/icon` `screen/notify` | Nothing of the method |
 | 3 documents and running | `method/artifact` `service/protocol` `sandbox` | The documents of a change, the messages of a screen; where a project's command runs |
 | 4 what is known | `method` `method/ledger` `estate` `language` `agent/harness` `agent/models` `screen/home` | The method as data, the system and the languages it is written in, who works in it, the person's settings and projects |
 | 5 judgement | `method/gate` `estate/measure` | What a change's evidence decides |

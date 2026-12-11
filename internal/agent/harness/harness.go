@@ -20,8 +20,8 @@ import (
 
 // Task is one unit of work, as the executor receives it.
 type Task struct {
-	// Workspace is the directory the agent works in: a copy of the estate,
-	// never the estate itself.
+	// Workspace is the directory the agent works in: the intent's worktree
+	// or a copy of the estate, never the estate itself.
 	Workspace string
 	// Goal is what the unit must achieve, in the vocabulary of the intent.
 	Goal string

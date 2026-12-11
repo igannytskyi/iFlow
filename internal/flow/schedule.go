@@ -98,6 +98,7 @@ type scheduler struct {
 
 func (r *Run) execute(ctx context.Context) error {
 	r.set(4, Working)
+	r.openTree(ctx)
 	prof, ok := detect(r.repo)
 	n := len(r.units)
 	s := &scheduler{r: r, prof: prof, ok: ok, deps: r.dependencies(), state: make([]unitState, n), gen: make([]int, n),
@@ -127,6 +128,7 @@ func (r *Run) execute(ctx context.Context) error {
 	if i := slices.Index(s.state, waiting); i >= 0 {
 		return r.fail(4, "%s could not be carried: what it waits for did not come", r.units[i].id)
 	}
+	r.showChange(ctx)
 	if rep, err := r.check(ctx, 4); err != nil || !rep.Passed() {
 		return r.fail(4, "the execution does not pass the gate")
 	}

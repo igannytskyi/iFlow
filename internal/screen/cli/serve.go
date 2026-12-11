@@ -18,6 +18,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/screen/home"
 	"github.com/igannytskyi/iflow/internal/service"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
+	"github.com/igannytskyi/iflow/internal/worktree"
 )
 
 const serviceUsage = `usage: iflow service status     whether it runs, which build, since when, how many runs it carries
@@ -161,9 +162,14 @@ func (app *App) Serve(ctx context.Context) int {
 	// A token for GitHub, where the service is given one, clones private
 	// repositories and offers what lands as pull requests.
 	gh := github.FromEnv()
+	// Each intent is worked in a worktree of its own, where it can be kept.
+	trees, err := worktree.Root()
+	if err != nil {
+		fmt.Fprintf(app.Out, "%v; intents are carried in copies of their estates\n", err)
+	}
 	config := func() (flow.Config, string) {
 		cfg, problems := app.flowConfigLogged()
-		cfg.GitHub = gh
+		cfg.GitHub, cfg.Worktrees = gh, trees
 		return cfg, problems
 	}
 	svc := service.New(life, service.Config{Maker: service.FlowMaker{Config: config}, Gate: app.Gate, Estate: app.Estate.(*estate.Local), Person: person(),
