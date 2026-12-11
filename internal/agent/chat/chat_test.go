@@ -296,14 +296,18 @@ func TestAStopSaidWithoutWaysIsSaidWhole(t *testing.T) {
 	}
 }
 
-// What a task asks is put plainly, with ways to answer it.
+// What a task asks is put plainly, with ways to answer it, each costed
+// from what the task has spent.
 func TestAQuestionIsPutPlainlyWithWaysToAnswer(t *testing.T) {
 	t.Parallel()
 	th := Open(filepath.Join(t.TempDir(), File), nil)
 	var sent []llm.Message
 	said := "It is written. Does it read right?\n---\naccept | Yes |\nrefuse | No |\nresume | Carry on |"
-	if err := th.Brief(context.Background(), speaking{&sent, said}, Question{Key: "1 q", Text: "Accept the specification?"}); err != nil {
+	if err := th.Brief(context.Background(), speaking{&sent, said}, Question{Key: "1 q", Text: "Accept the specification?", Spent: 0.5, Spending: "specification: $0.50 over 1 piece(s) of work\n"}); err != nil {
 		t.Fatal(err)
+	}
+	if last := sent[len(sent)-1].Content; !strings.Contains(last, "$0.50 so far") || !strings.Contains(last, "specification: $0.50") || !strings.Contains(last, "never free") {
+		t.Errorf("the model was not handed what the task spent, to say the ways' costs:\n%s", last)
 	}
 	got := th.Messages()
 	if len(got) != 1 || got[0].Text != "It is written. Does it read right?" || len(got[0].Ways) != 2 || got[0].Ways[1] != (Way{Label: "No", Act: ActRefuse}) {

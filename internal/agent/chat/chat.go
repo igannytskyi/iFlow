@@ -54,7 +54,7 @@ type Message struct {
 // spokenForm is the form a turn written unasked is asked in now: what
 // happened found out and said plainly, with ways on of the case's own,
 // each with what it is likely to cost.
-const spokenForm = 5
+const spokenForm = 6
 
 // Outdated says whether m was written unasked in an earlier form than
 // such turns are asked in now: it is not shown, and is written again.
@@ -542,6 +542,11 @@ func (t *Thread) Explain(ctx context.Context, m llm.Model, stop Stop) error {
 // written again are another question.
 type Question struct {
 	Key, Text string
+	// Spent is what the task has spent so far, in dollars, and Spending
+	// what each part of the work spent, a line each: what the ways' costs
+	// are estimated from.
+	Spent    float64
+	Spending string
 }
 
 // Briefed says whether the conversation said already what the question
@@ -575,7 +580,12 @@ func (t *Thread) Brief(ctx context.Context, m llm.Model, q Question) error {
 	if t.About != nil {
 		about = t.About()
 	}
+	spending := ""
+	if strings.TrimSpace(q.Spending) != "" {
+		spending = ", by part of the work:\n" + q.Spending
+	}
 	brief := Message{Role: "person", Text: "The task waits for the person's answer. It asks them:\n\n" + q.Text +
+		fmt.Sprintf("\n\nIt has spent $%.2f so far%s", q.Spent, spending) +
 		"\n\nFirst read what you need of the task's documents and of the project to know what the person is really deciding." +
 		" Then answer. " + waysForm +
 		" What you say is three short parts, each on its own line and begun with its name:" +
@@ -583,7 +593,7 @@ func (t *Thread) Brief(ctx context.Context, m llm.Model, q Question) error {
 		" \"What I found:\" whatever in the documents or the code should make them doubt it, or that you found nothing, in one or two sentences;" +
 		" \"My advice:\" what you would answer and why, ending with the question to them." +
 		" The ways: act " + ActAccept + " confirms it; act " + ActRefuse + " sends it back, with words telling the agents what is wrong and why — each concrete reason you found its own way, and one with empty words where only the person can say why." +
-		" Each label says what happens if it is chosen." + plainly}
+		" Each label says what happens if it is chosen; its cost is what the work it lets go on is likely to cost, estimated from what the parts of the work have cost so far — a way that lets the building go on is never free." + plainly}
 	b := t.bounds()
 	answer, _, u, err := ask(ctx, m, b, about, t.Root, append(recent(history, b.Chat.HistoryRunes), brief), nil)
 	a := Message{At: time.Now(), Role: "model", Usage: u, Briefs: q.Key, Form: spokenForm}

@@ -218,25 +218,33 @@ func (s *Service) made(dir string, stop chat.Stop) chat.Stop {
 		}
 		stop.Made = clipRunes(b.String(), s.talk.bounds().Filled().Chat.Made)
 	}
-	if costs, err := artifact.Costs(dir); err == nil {
-		by, runs := make([]float64, len(artifact.Stages)), make([]int, len(artifact.Stages))
-		for _, k := range costs {
-			stop.Spent += k.CostUSD
-			if k.Area > 0 && k.Area < len(by) {
-				by[k.Area] += k.CostUSD
-				runs[k.Area]++
-			}
-		}
-		var b strings.Builder
-		for n := 1; n < len(by); n++ {
-			if runs[n] > 0 {
-				fmt.Fprintf(&b, "%s: $%.2f over %d piece(s) of work\n", artifact.Stages[n].Name(), by[n], runs[n])
-			}
-		}
-		stop.Spending = b.String()
-	}
+	stop.Spent, stop.Spending = spending(dir)
 	stop.Checks = clipTail(artifact.Checks(dir), s.talk.bounds().Filled().Chat.Made)
 	return stop
+}
+
+// spending is what the task in dir has spent, in dollars, in all and by
+// area, a line each, as its costs are kept.
+func spending(dir string) (spent float64, byArea string) {
+	costs, err := artifact.Costs(dir)
+	if err != nil {
+		return 0, ""
+	}
+	by, runs := make([]float64, len(artifact.Stages)), make([]int, len(artifact.Stages))
+	for _, k := range costs {
+		spent += k.CostUSD
+		if k.Area > 0 && k.Area < len(by) {
+			by[k.Area] += k.CostUSD
+			runs[k.Area]++
+		}
+	}
+	var b strings.Builder
+	for n := 1; n < len(by); n++ {
+		if runs[n] > 0 {
+			fmt.Fprintf(&b, "%s: $%.2f over %d piece(s) of work\n", artifact.Stages[n].Name(), by[n], runs[n])
+		}
+	}
+	return spent, b.String()
 }
 
 // clipTail is text cut to its last n runes, where what failed is said,
@@ -282,6 +290,7 @@ func (s *Service) brief(run Run) {
 	}
 	rec, _ := artifact.ReadRecord(v.Dir)
 	q := chat.Question{Key: fmt.Sprintf("%d %s", len(rec), v.Question), Text: v.Question}
+	q.Spent, q.Spending = spending(v.Dir)
 	r := protocol.ChatRef{Project: v.Repo, Dir: v.Dir}
 	th := s.talk.thread(r)
 	if th.Briefed(q.Key) {
