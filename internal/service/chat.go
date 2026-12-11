@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/igannytskyi/iflow/internal/agent/chat"
@@ -61,6 +62,9 @@ func state(r protocol.ChatRef, th *chat.Thread) protocol.ChatState {
 	s := protocol.ChatState{ChatRef: r, Partial: th.Partial(), Waiting: th.Waiting(), CostUSD: th.Cost(),
 		Messages: []protocol.ChatMessage{}}
 	for _, m := range th.Messages() {
+		if m.Outdated() {
+			continue // said again, as such turns are asked for now
+		}
 		msg := protocol.ChatMessage{At: m.At, Role: m.Role, Text: m.Text, Model: m.Usage.Model, CostUSD: m.Usage.CostUSD, Err: m.Err}
 		for _, w := range m.Ways {
 			msg.Ways = append(msg.Ways, protocol.Way(w))
@@ -134,6 +138,7 @@ func (s *Service) explain(v flow.View, err error, stopped bool) {
 		return
 	}
 	stop, ok := chat.StopOf(v.Dir)
+	stop = s.made(v.Dir, stop)
 	m := s.model()
 	if !ok || m == nil {
 		return
@@ -170,6 +175,7 @@ func (s *Service) explainStopped(r protocol.ChatRef) {
 		return
 	}
 	stop, ok := chat.StopOf(r.Dir)
+	stop = s.made(r.Dir, stop)
 	th := s.talk.thread(r)
 	if !ok || th.Explained(stop.N) || th.Waiting() {
 		return
@@ -198,6 +204,33 @@ func (s *Service) explainStopped(r protocol.ChatRef) {
 	if th.Explain(ctx, m, stop) == nil {
 		s.talk.told(r)
 	}
+}
+
+// made is stop with what the task in dir made, its change as a diff
+// within the chat's bound, and what it spent: what its model reads to
+// find out what happened.
+func (s *Service) made(dir string, stop chat.Stop) chat.Stop {
+	if diffs, err := ChangeDiff(dir); err == nil {
+		var b strings.Builder
+		for _, d := range diffs {
+			b.WriteString(d.Unified)
+		}
+		stop.Made = clipRunes(b.String(), s.talk.bounds().Filled().Chat.Made)
+	}
+	if costs, err := artifact.Costs(dir); err == nil {
+		for _, k := range costs {
+			stop.Spent += k.CostUSD
+		}
+	}
+	return stop
+}
+
+// clipRunes is text cut to n runes, said to be cut where it is.
+func clipRunes(text string, n int) string {
+	if r := []rune(text); len(r) > n {
+		return string(r[:n]) + "\n… (cut here)"
+	}
+	return text
 }
 
 // carries says whether a run this service carries is at work on the change

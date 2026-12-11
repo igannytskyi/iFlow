@@ -44,6 +44,7 @@
     "document_runes": 6000,
     "decisions_runes": 4000,
     "tasks_runes": 8000,
+    "made_runes": 20000,
     "explain": "2m0s"
   },
   "flow": {

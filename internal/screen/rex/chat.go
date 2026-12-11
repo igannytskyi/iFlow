@@ -41,6 +41,7 @@ const chatHelp = `words of your own go to the model, which knows the task
 /respec <what>     carry it again from its specification, changed as you say
 /resume            carry a stopped task on from where it stopped
 /stop              stop the run carrying it
+/close <why>       close it unfinished, with why
 /help              this`
 
 // chatIntro is what the chat says when it begins.
@@ -164,7 +165,7 @@ func (t *talking) read(ctx context.Context) error {
 			case m.Role == "person":
 				fmt.Fprintf(t.out, "%s %s\n", paint(cyan+bold, "you ›"), m.Text)
 			default:
-				fmt.Fprintf(t.out, "%s %s\n", paint(magenta+bold, "iFlow ›"), strings.TrimSpace(m.Text))
+				fmt.Fprintf(t.out, "%s %s\n", paint(magenta+bold, "iFlow ›"), headed(strings.TrimSpace(m.Text)))
 				if len(m.Ways) > 0 {
 					t.offer(m.Ways)
 				}
@@ -267,6 +268,12 @@ func (t *talking) command(ctx context.Context, line string) {
 		err = t.begun(t.c.Resume(ctx, protocol.ResumeParams{Dir: t.dir}))
 	case "/stop":
 		err = t.c.Halt(ctx, t.dir)
+	case "/close":
+		if rest == "" {
+			fmt.Fprintln(t.out, paint(yellow, "/close needs why"))
+			return
+		}
+		err = t.c.CloseChange(ctx, t.dir, rest)
 	default:
 		if strings.HasPrefix(verb, "/") {
 			fmt.Fprintf(t.out, paint(yellow, "%s is no command; /help says them\n"), verb)
@@ -278,6 +285,23 @@ func (t *talking) command(ctx context.Context, line string) {
 	if err != nil {
 		fmt.Fprintf(t.out, "%s %v\n", paint(red, "not done:"), err)
 	}
+}
+
+// headings are the names the model begins the parts of what it says
+// unasked with, drawn bold.
+var headings = []string{"Problem:", "Cause:", "My advice:", "Question:", "What I found:"}
+
+// headed is text with each part's name bold where a line begins with it.
+func headed(text string) string {
+	lines := strings.Split(text, "\n")
+	for i, l := range lines {
+		for _, h := range headings {
+			if rest, ok := strings.CutPrefix(l, h); ok {
+				lines[i] = paint(bold, h) + rest
+			}
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // offer writes the ways on, numbered, and holds them to be chosen.
@@ -292,10 +316,10 @@ func (t *talking) offer(ways []protocol.Way) {
 // take does the way chosen: asks first for the words it takes, where the
 // person is to say them.
 func (t *talking) take(ctx context.Context, w protocol.Way) {
-	wordy := w.Act == "fix" || w.Act == "respec" || w.Act == "refuse"
+	wordy := w.Act == "fix" || w.Act == "respec" || w.Act == "refuse" || w.Act == "close"
 	if wordy && w.Words == "" {
 		ask := "In a line, what is to change?"
-		if w.Act == "refuse" {
+		if w.Act == "refuse" || w.Act == "close" {
 			ask = "In a line, why?"
 		}
 		fmt.Fprintln(t.out, paint(magenta, ask))

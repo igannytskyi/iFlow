@@ -53,7 +53,13 @@ type Message struct {
 
 // spokenForm is the form a turn written unasked is asked in now: what
 // happened found out and said plainly, with ways on of the case's own.
-const spokenForm = 3
+const spokenForm = 4
+
+// Outdated says whether m was written unasked in an earlier form than
+// such turns are asked in now: it is not shown, and is written again.
+func (m Message) Outdated() bool {
+	return (m.Explains > 0 || m.Briefs != "") && m.Form < spokenForm
+}
 
 // Way is one way on offered to the person: what choosing it does, in
 // their words, and what is then done to the task — Act, one of Acts, with
@@ -68,22 +74,26 @@ type Way struct {
 // The acts a way can do, as the screens' commands of the same names: carry
 // a stopped task on; carry it again from its plan or its specification,
 // with words on what is to change; accept what it asks; send that back,
-// with why.
+// with why; close it unfinished, with why.
 const (
 	ActResume = "resume"
 	ActFix    = "fix"
 	ActRespec = "respec"
 	ActAccept = "accept"
 	ActRefuse = "refuse"
+	ActClose  = "close"
 )
 
 // Wordy says whether act takes words: what is to change, or why.
-func Wordy(act string) bool { return act == ActFix || act == ActRespec || act == ActRefuse }
+func Wordy(act string) bool {
+	return act == ActFix || act == ActRespec || act == ActRefuse || act == ActClose
+}
 
 // plainly is how a turn the model writes unasked is to be written: as a
 // person tells a colleague, with none of the method's inner words, the
 // detail left to the screens' other panes.
-const plainly = ` Write for a person who did not watch the work: plain words, as you would tell a colleague; never name areas or their numbers, units, gates, the estate, admission, assurance, landing, test or function names, file paths, commands, error text or models — say what they mean instead.` +
+const plainly = ` Write for a person who decides, not one who reads code, and did not watch the work: everyday words, as you would tell them face to face.` +
+	` Never use the method's inner words — areas or their numbers, units, gates, the estate, admission, assurance, landing, agents' steps — nor test or function names, file paths, commands, error text or models; where a technical thing matters, say what it does for them instead.` +
 	` Write what you say and the labels in the language the person has written in in this conversation, in English if they have not written; write words in English, as they are handed to the agents.`
 
 // waysForm is how the model is asked to write a turn with ways on: its
@@ -420,6 +430,10 @@ func (t *Thread) keep(m Message) {
 type Stop struct {
 	N   int
 	Why string
+	// Made is what the task made so far, its change as a diff, where it
+	// made any; Spent, what it spent, in dollars.
+	Made  string
+	Spent float64
 }
 
 // StopOf is the stop the record of the task in dir ends on, when it could
@@ -463,19 +477,29 @@ func (t *Thread) Explain(ctx context.Context, m llm.Model, stop Stop) error {
 	if t.About != nil {
 		about = t.About()
 	}
+	made := "nothing yet"
+	if strings.TrimSpace(stop.Made) != "" {
+		made = "\n\n" + stop.Made
+	}
 	brief := Message{Role: "person", Text: "The task has stopped and cannot go on by itself. Its record says:\n\n" + stop.Why +
-		"\n\nFirst find out what really happened: read what you need of the project and of the task's documents — the code, the tests the record names, what they check and why they fail — until you know the cause, not only the symptom." +
+		fmt.Sprintf("\n\nIt has spent $%.2f so far. What it has made, its change as a diff: %s", stop.Spent, made) +
+		"\n\nFirst find out what really happened: read the change above, and what you need of the project and of the task's documents, until you know the cause, not only the symptom." +
 		" Then answer. " + waysForm +
-		" What you say: your analysis for the person, in short clear sentences, as one paragraph or two: what the work was trying to do, what went wrong and why — the cause you found — and your conclusion: what has to change for it to succeed, and whose decision that is. End with a question asking which way to take." +
-		" The ways: those that fit this case, best first — each a concrete step with its reason in its label, as \"Make the new tests check only what the change promises, so they stop depending on how it is built inside\"; never a bare \"carry it on\" or \"redo it\"." +
-		" Act " + ActResume + " carries it on from where it stopped — offer it only where carrying on as it is could succeed;" +
-		" act " + ActFix + " carries it again from its plan and act " + ActRespec + " from its specification, each with words telling the agents exactly what is to change and why." +
+		" What you say is three short parts, each on its own line and begun with its name:" +
+		" \"Problem:\" one or two sentences on what is wrong, said as what it means for the person — as \"The change is written, but nothing has checked that it works.\";" +
+		" \"Cause:\" one or two sentences on why it happened;" +
+		" \"My advice:\" the way you would take and why, in one or two sentences, ending with a question asking which way they choose." +
+		" The ways: two to four real alternatives, the advised first, each leading somewhere different — never two that differ only in wording." +
+		" Each label says what happens if it is chosen, and what it costs or risks." +
+		" Act " + ActResume + " carries it on as it is — offer it only where that could succeed;" +
+		" act " + ActFix + " carries it again from its plan and act " + ActRespec + " from its specification, each with words telling the agents exactly what is to change and why;" +
+		" act " + ActClose + " closes it unfinished, with words saying why for its record — offer it where finishing is not worth it." +
 		plainly}
 	b := t.bounds()
 	answer, _, u, err := ask(ctx, m, b, about, t.Root, append(recent(history, b.Chat.HistoryRunes), brief), nil)
 	a := Message{At: time.Now(), Role: "model", Usage: u, Explains: stop.N, Form: spokenForm}
 	if err == nil {
-		said, ways, ok := spoken(answer, ActResume, ActFix, ActRespec)
+		said, ways, ok := spoken(answer, ActResume, ActFix, ActRespec, ActClose)
 		a.Text, a.Ways = said, ways
 		if !ok {
 			err = errors.New("the model did not answer as asked")
@@ -533,9 +557,12 @@ func (t *Thread) Brief(ctx context.Context, m llm.Model, q Question) error {
 	brief := Message{Role: "person", Text: "The task waits for the person's answer. It asks them:\n\n" + q.Text +
 		"\n\nFirst read what you need of the task's documents and of the project to know what the person is really deciding." +
 		" Then answer. " + waysForm +
-		" What you say: in short clear sentences, what the work has come to, what exactly they are asked to confirm and what it means if they do — anything you found that should make them doubt it — and the question to them. Say only what the documents and the code show." +
-		" The ways: act " + ActAccept + " confirms it; act " + ActRefuse + " sends it back, with words telling the agents what is wrong and why — offer each concrete reason you found as its own way, and one with empty words where only the person can say why." +
-		" Each label says the step and its reason in plain words." + plainly}
+		" What you say is three short parts, each on its own line and begun with its name:" +
+		" \"Question:\" what they are asked to decide and what it means if they agree, in one or two sentences;" +
+		" \"What I found:\" whatever in the documents or the code should make them doubt it, or that you found nothing, in one or two sentences;" +
+		" \"My advice:\" what you would answer and why, ending with the question to them." +
+		" The ways: act " + ActAccept + " confirms it; act " + ActRefuse + " sends it back, with words telling the agents what is wrong and why — each concrete reason you found its own way, and one with empty words where only the person can say why." +
+		" Each label says what happens if it is chosen." + plainly}
 	b := t.bounds()
 	answer, _, u, err := ask(ctx, m, b, about, t.Root, append(recent(history, b.Chat.HistoryRunes), brief), nil)
 	a := Message{At: time.Now(), Role: "model", Usage: u, Briefs: q.Key, Form: spokenForm}

@@ -157,6 +157,9 @@ type Chat struct {
 	Document     int `json:"document_runes,omitempty"`
 	Decisions    int `json:"decisions_runes,omitempty"`
 	Tasks        int `json:"tasks_runes,omitempty"`
+	// Made bounds what a stopped task's model is handed of what the
+	// task made: its change, as a diff.
+	Made int `json:"made_runes,omitempty"`
 	// Explain bounds how long an explanation of a task is waited for.
 	Explain Duration `json:"explain,omitzero"`
 }
@@ -178,6 +181,7 @@ func (c Chat) Filled() Chat {
 		Document:     or(c.Document, d.Document),
 		Decisions:    or(c.Decisions, d.Decisions),
 		Tasks:        or(c.Tasks, d.Tasks),
+		Made:         or(c.Made, d.Made),
 		Explain:      or(c.Explain, d.Explain),
 	}
 }

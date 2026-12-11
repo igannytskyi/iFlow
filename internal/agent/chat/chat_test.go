@@ -255,7 +255,7 @@ func TestATaskThatStoppedSaysWhyInItsConversation(t *testing.T) {
 	if err := service.Explain(context.Background(), speaking{&sent, stoppedSaid}, stop); err != nil {
 		t.Fatal(err)
 	}
-	if last := sent[len(sent)-1].Content; !strings.Contains(last, "the landing's tests failed") || !strings.Contains(last, "never name areas") || !strings.Contains(last, "find out what really happened") {
+	if last := sent[len(sent)-1].Content; !strings.Contains(last, "the landing's tests failed") || !strings.Contains(last, "Never use the method's inner words") || !strings.Contains(last, "find out what really happened") {
 		t.Errorf("the model was not handed why the task stopped, to say plainly:\n%s", last)
 	}
 	got := service.Messages()
@@ -308,6 +308,22 @@ func TestAQuestionIsPutPlainlyWithWaysToAnswer(t *testing.T) {
 	got := th.Messages()
 	if len(got) != 1 || got[0].Text != "It is written. Does it read right?" || len(got[0].Ways) != 2 || got[0].Ways[1] != (Way{Label: "No", Act: ActRefuse}) {
 		t.Errorf("kept %+v", got)
+	}
+}
+
+// The model reading a stop is handed what the task made and spent.
+func TestAStopsModelIsHandedWhatTheTaskMade(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	stoppedRecord(t, dir, "stopped in area 4: out of steps")
+	stop, _ := StopOf(dir)
+	stop.Made, stop.Spent = "+func Shout() {}", 1.25
+	var sent []llm.Message
+	if err := Open(filepath.Join(dir, File), nil).Explain(context.Background(), speaking{&sent, stoppedSaid}, stop); err != nil {
+		t.Fatal(err)
+	}
+	if last := sent[len(sent)-1].Content; !strings.Contains(last, "+func Shout() {}") || !strings.Contains(last, "$1.25") || !strings.Contains(last, "Problem:") {
+		t.Errorf("the model was handed:\n%s", last)
 	}
 }
 

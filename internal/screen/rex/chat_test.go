@@ -157,6 +157,15 @@ func TestAWayOnIsChosenByItsNumber(t *testing.T) {
 	}
 }
 
+// The parts of what the model says are begun with their names in bold.
+func TestThePartsOfAnAnalysisAreHeaded(t *testing.T) {
+	t.Parallel()
+	got := headed("Problem: it is not checked.\nCause: no time.\nMy advice: carry on.")
+	if !strings.Contains(got, paint(bold, "Problem:")+" it is not checked.") || !strings.Contains(got, paint(bold, "My advice:")) || plain(got) != "Problem: it is not checked.\nCause: no time.\nMy advice: carry on." {
+		t.Errorf("headed as %q", got)
+	}
+}
+
 // The chat asks the task's question, telling Rex once that the person is
 // needed, takes the command typed to answer it, telling Rex the need is
 // gone, and says how the run ended.

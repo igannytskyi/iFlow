@@ -4,8 +4,10 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/igannytskyi/iflow/internal/agent/chat"
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
@@ -42,5 +44,26 @@ func TestAStoppedTaskIsExplainedWhenItsConversationIsOpened(t *testing.T) {
 	got := state(r, s.talk.thread(r))
 	if len(got.Messages) != 1 || got.Messages[0].Role != "model" || got.Messages[0].Model != "answers" {
 		t.Fatalf("the conversation holds %+v, want the one explanation, by its model", got.Messages)
+	}
+}
+
+// A turn written unasked in an earlier form is not shown; what the person
+// and the model said when asked is.
+func TestATurnWrittenUnaskedInAnEarlierFormIsNotShown(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	kept := `{"role":"model","text":"old jargon","explains":2,"form":2}` + "\n" +
+		`{"role":"person","text":"why?"}` + "\n" +
+		`{"role":"model","text":"because"}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, chat.File), []byte(kept), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := state(protocol.ChatRef{Dir: dir}, chat.Open(filepath.Join(dir, chat.File), nil))
+	var texts []string
+	for _, m := range s.Messages {
+		texts = append(texts, m.Text)
+	}
+	if strings.Join(texts, "|") != "why?|because" {
+		t.Errorf("shown %v", texts)
 	}
 }
