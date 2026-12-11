@@ -117,21 +117,23 @@ func (t *talking) standing() standingAs {
 	name := filepath.Base(t.dir)
 	if s, ok := t.c.Run(t.run); t.run != "" && ok && !s.Finished {
 		if s.Question != "" {
-			return standingAs{"blocked", "question", name + ": " + firstLine(s.Question), -1}
+			return standingAs{"blocked", "question", name + ": " + waitingSaid, -1}
 		}
 		return standingAs{"clear", "", "", -1}
 	}
 	if t.stoppedWhy != "" {
-		return standingAs{"blocked", "question", name + ": stopped — " + firstLine(t.stoppedWhy), -1}
+		return standingAs{"blocked", "question", name + ": " + stoppedSaid, -1}
 	}
 	return standingAs{"clear", "", "", -1}
 }
 
-// firstLine is the first line of s.
-func firstLine(s string) string {
-	l, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
-	return l
-}
+// What Rex is told of an intent needing the person is short: Rex shows it
+// in place of the tab's name, and what is asked, or why it stopped, is read
+// in the chat.
+const (
+	waitingSaid = "waiting for an answer"
+	stoppedSaid = "stopped"
+)
 
 // read writes what moved: the run carrying the task, found where one began
 // elsewhere; the conversation's new turns; the question the run asks; how

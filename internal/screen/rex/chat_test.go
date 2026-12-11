@@ -154,7 +154,7 @@ func TestTheChatAsksTheTasksQuestionAndTakesTheAnswer(t *testing.T) {
 	go func() { _ = Chat(ctx, w, change, out, Lines(ctx, typed)) }()
 	until(t, out, "the task asks you")
 	until(t, out, "Accept the specification?")
-	blocked := programStatus(standingAs{"blocked", "question", "shout: Accept the specification?", -1})
+	blocked := programStatus(standingAs{"blocked", "question", "shout: " + waitingSaid, -1})
 	until(t, out, blocked)
 	_, _ = io.WriteString(typing, "/refuse\n")
 	until(t, out, "/refuse needs a question asked, and why")
