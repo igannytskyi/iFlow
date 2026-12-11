@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -94,19 +95,55 @@ type talking struct {
 	waiting     bool
 	mine        map[string]int
 	stopTold    bool
+	// stoppedWhy is why the task stopped, while it stands stopped; told,
+	// what Rex was last told of how the task stands.
+	stoppedWhy, told string
 }
 
-// look writes what moved: the run carrying the task, found where one began
+// look writes what moved, and tells Rex how the task stands where that
+// changed.
+func (t *talking) look(ctx context.Context) error {
+	err := t.read(ctx)
+	t.told = say(t.out, t.told, t.standing())
+	return err
+}
+
+// standing is how the task stands, as the Program Status Protocol names
+// it, for Rex to show on the tab and tell the person of: blocked where it
+// waits on the person — a question, or a stop to carry on or mend — once
+// for each, and nothing otherwise, as nothing else needs them. Only the
+// chat tells it, so that each is told once.
+func (t *talking) standing() standingAs {
+	name := filepath.Base(t.dir)
+	if s, ok := t.c.Run(t.run); t.run != "" && ok && !s.Finished {
+		if s.Question != "" {
+			return standingAs{"blocked", "question", name + ": " + firstLine(s.Question), -1}
+		}
+		return standingAs{"clear", "", "", -1}
+	}
+	if t.stoppedWhy != "" {
+		return standingAs{"blocked", "question", name + ": stopped — " + firstLine(t.stoppedWhy), -1}
+	}
+	return standingAs{"clear", "", "", -1}
+}
+
+// firstLine is the first line of s.
+func firstLine(s string) string {
+	l, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
+	return l
+}
+
+// read writes what moved: the run carrying the task, found where one began
 // elsewhere; the conversation's new turns; the question the run asks; how
 // it ended; and, once, why a stopped task stopped.
-func (t *talking) look(ctx context.Context) error {
+func (t *talking) read(ctx context.Context) error {
 	if run, err := carrying(ctx, t.c, t.dir); err != nil {
 		return err
 	} else if run != "" && run != t.run {
 		if err := t.c.Watch(ctx, run); err != nil {
 			return err
 		}
-		t.run, t.asked, t.stopTold = run, 0, false
+		t.run, t.asked, t.stopTold, t.stoppedWhy = run, 0, false, ""
 	}
 	if s, ok := t.c.Chat(t.ref); ok {
 		for _, m := range s.Messages[min(t.said, len(s.Messages)):] {
@@ -149,6 +186,7 @@ func (t *talking) look(ctx context.Context) error {
 	}
 	for _, x := range slices.Backward(doc.Record) {
 		if x.Stage == "stopped" {
+			t.stoppedWhy = x.Note
 			fmt.Fprintf(t.out, "\n%s\n%s\n%s\n", paint(red+bold, "the task stopped"), x.Note,
 				paint(dim, "/fix what to mend carries it again from its plan; /resume carries it on as it is"))
 			break

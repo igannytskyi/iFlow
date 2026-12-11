@@ -80,7 +80,8 @@
       "look": "2s",
       "read": "300ms",
       "renew": "5s",
-      "begins": "3m0s"
+      "begins": "3m0s",
+      "changes": "2s"
     }
   },
   "service": {

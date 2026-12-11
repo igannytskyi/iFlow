@@ -1,8 +1,9 @@
-# iflow rex on the server, as iflow's own: every project of the service a
-# Rex session, each task still open a tab of it, made as tasks begin.
+# iflow rex on the server, as iflow's own: the workbench, one Rex session
+# with a tab for each intent still open, laid out as intents begin and
+# land.
 # Started with iflow's Rex server, at boot, and again if it ends.
 [Unit]
-Description=iFlow's tasks in Rex
+Description=iFlow's intents in Rex
 After=rex.socket
 
 [Service]

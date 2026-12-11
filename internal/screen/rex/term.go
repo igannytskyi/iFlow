@@ -21,12 +21,22 @@ type Term struct {
 	heard <-chan click
 }
 
-// click is what the person did with the mouse in a pane: pressed on row
-// (from 0, the pane's top), or turned the wheel by wheel rows; -1 for a
-// row where neither.
+// click is what the person did in a pane: pressed on row and col (from 0,
+// the pane's top left), turned the wheel by wheel rows, or typed key; -1
+// for a row where none was pressed on.
 type click struct {
-	row, wheel int
+	row, col, wheel int
+	key             rune
 }
+
+// The keys a pane is told of, the arrows read as the keys that move the
+// same way.
+const (
+	keyUp    = 'k'
+	keyDown  = 'j'
+	keyEnter = '\r'
+	keyEsc   = 0x1b
+)
 
 // The mouse as the terminal reports it, in SGR's encoding: a press of its
 // first button, and the wheel's two turns.
@@ -149,45 +159,71 @@ func (t *Term) size() (int, int) {
 }
 
 // clicks reads what the terminal sent: the mouse's presses and wheel
-// turns in it, what is left of a report not yet whole, and whether Ctrl-C
-// was pressed. Everything else typed is passed over.
+// turns in it, the keys typed, what is left of a report not yet whole,
+// and whether Ctrl-C was pressed.
 func clicks(in []byte) (out []click, rest []byte, quit bool) {
 	s := string(in)
-	for {
-		i := strings.IndexAny(s, "\x1b\x03")
-		if i < 0 {
-			return out, nil, false
-		}
-		if s[i] == '\x03' {
+	for len(s) > 0 {
+		switch {
+		case s[0] == 0x03:
 			return out, nil, true
-		}
-		s = s[i:]
-		if !strings.HasPrefix("\x1b[<", s[:min(3, len(s))]) {
+		case s == "\x1b":
+			return append(out, click{row: -1, key: keyEsc}), nil, false
+		case strings.HasPrefix(s, "\x1b[A"), strings.HasPrefix(s, "\x1bOA"):
+			out, s = append(out, click{row: -1, key: keyUp}), s[3:]
+		case strings.HasPrefix(s, "\x1b[B"), strings.HasPrefix(s, "\x1bOB"):
+			out, s = append(out, click{row: -1, key: keyDown}), s[3:]
+		case strings.HasPrefix(s, "\x1b[<"):
+			end := strings.IndexAny(s, "Mm")
+			if end < 0 {
+				return out, []byte(s), false
+			}
+			report, released := s[3:end], s[end] == 'm'
+			s = s[end+1:]
+			if c, ok := mouse(report); ok && !released {
+				out = append(out, c)
+			}
+		case strings.HasPrefix("\x1b[<", s):
+			return out, []byte(s), false // a report not yet whole
+		case s[0] == 0x1b:
+			// Another sequence, passed over to its end.
 			s = s[1:]
-			continue
-		}
-		end := strings.IndexAny(s, "Mm")
-		if end < 0 {
-			return out, []byte(s), false
-		}
-		report, released := s[3:end], s[end] == 'm'
-		s = s[end+1:]
-		f := strings.Split(report, ";")
-		if len(f) != 3 || released {
-			continue
-		}
-		b, e1 := strconv.Atoi(f[0])
-		y, e2 := strconv.Atoi(f[2])
-		if e1 != nil || e2 != nil {
-			continue
-		}
-		switch b {
-		case pressed:
-			out = append(out, click{row: y - 1})
-		case wheelUp:
-			out = append(out, click{row: -1, wheel: -wheelRows})
-		case wheelDown:
-			out = append(out, click{row: -1, wheel: wheelRows})
+			if len(s) > 0 && (s[0] == '[' || s[0] == 'O') {
+				i := strings.IndexFunc(s[1:], func(r rune) bool { return r >= 0x40 && r <= 0x7e })
+				if i < 0 {
+					return out, nil, false
+				}
+				s = s[i+2:]
+			}
+		case s[0] == '\r' || (s[0] >= 0x20 && s[0] < 0x7f):
+			out, s = append(out, click{row: -1, key: rune(s[0])}), s[1:]
+		default:
+			s = s[1:]
 		}
 	}
+	return out, nil, false
+}
+
+// mouse is one SGR report of the mouse, its button and cell: a press of
+// the first button, or a turn of the wheel.
+func mouse(report string) (click, bool) {
+	f := strings.Split(report, ";")
+	if len(f) != 3 {
+		return click{}, false
+	}
+	b, e1 := strconv.Atoi(f[0])
+	x, e2 := strconv.Atoi(f[1])
+	y, e3 := strconv.Atoi(f[2])
+	if e1 != nil || e2 != nil || e3 != nil {
+		return click{}, false
+	}
+	switch b {
+	case pressed:
+		return click{row: y - 1, col: x - 1}, true
+	case wheelUp:
+		return click{row: -1, wheel: -wheelRows}, true
+	case wheelDown:
+		return click{row: -1, wheel: wheelRows}, true
+	}
+	return click{}, false
 }

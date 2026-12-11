@@ -34,14 +34,17 @@ done
 as_iflow_user 'rex server install'
 as_iflow_user 'rex server status | head -5'
 
-# lazygit, the git of a task's project in its own tab, iflow's from its
-# releases through mise, as iflow's other tools are.
+# lazygit, the git of an intent's worktree in its tab, and glow, which a
+# document floated over the tab is read in, from their releases through
+# mise, as iflow's other tools are.
 as_iflow_user 'mise use -g -y lazygit@latest >/dev/null && mise exec -- lazygit --version | head -1'
-# Its greeting is not shown: a tab opens on the project's git itself.
+as_iflow_user 'mise use -g -y aqua:charmbracelet/glow@latest >/dev/null && mise exec -- glow --version | head -1'
+# Its greeting is not shown: a tab opens on the worktree's git itself.
 on 'install -d -o iflow -g iflow /home/iflow/.config/lazygit && echo "disableStartupPopups: true" > /home/iflow/.config/lazygit/config.yml && chown iflow:iflow /home/iflow/.config/lazygit/config.yml'
 
-# What iflow adds to Rex — its actions on tasks, and its panes resumed — and iflow rex,
-# kept running beside Rex's server, showing every project's tasks.
+# What iflow adds to Rex — its actions on intents, and its panes resumed —
+# and iflow rex, kept running beside Rex's server, laying out the
+# workbench of every project's intents.
 on 'install -d -o iflow -g iflow /home/iflow/.config/rex /home/iflow/.config/systemd/user &&
 	cat > /home/iflow/.config/rex/init.lua && chown iflow:iflow /home/iflow/.config/rex/init.lua' <deploy/rex/init.lua
 on 'cat > /home/iflow/.config/systemd/user/iflow-rex.service && chown iflow:iflow /home/iflow/.config/systemd/user/iflow-rex.service' <deploy/rex/iflow-rex.service

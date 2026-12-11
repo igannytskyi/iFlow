@@ -60,6 +60,9 @@ func TestAnIntentsWorktreeIsItsOwnAndKeptWhileItHoldsWork(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(tr.Dir, "a.txt"), []byte("shouted\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if a, r, err := tr.Size(ctx); err != nil || a != 1 || r != 1 {
+		t.Errorf("the worktree adds %d and removes %d (%v), not 1 and 1", a, r, err)
+	}
 	if run(t, repo, "status", "--porcelain") != "" {
 		t.Error("the repository's own checkout changed")
 	}
@@ -67,7 +70,13 @@ func TestAnIntentsWorktreeIsItsOwnAndKeptWhileItHoldsWork(t *testing.T) {
 		t.Fatal("a worktree holding work was removed")
 	}
 	head := run(t, repo, "rev-parse", "HEAD")
-	if err := os.WriteFile(filepath.Join(tr.Dir, "new.txt"), nil, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(tr.Dir, "new.txt"), []byte("one\ntwo"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if a, _, _ := tr.Size(ctx); a != 3 {
+		t.Errorf("a new file of two lines beside one changed adds %d", a)
+	}
+	if err := os.WriteFile(filepath.Join(tr.Dir, "empty.txt"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := tr.Reset(ctx, head); err != nil {

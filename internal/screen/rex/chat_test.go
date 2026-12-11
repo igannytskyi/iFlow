@@ -134,8 +134,9 @@ func until(t *testing.T, out *written, want string) {
 	}
 }
 
-// The chat asks the task's question, takes the command typed to answer
-// it, and says how the run ended.
+// The chat asks the task's question, telling Rex once that the person is
+// needed, takes the command typed to answer it, telling Rex the need is
+// gone, and says how the run ended.
 func TestTheChatAsksTheTasksQuestionAndTakesTheAnswer(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -153,10 +154,16 @@ func TestTheChatAsksTheTasksQuestionAndTakesTheAnswer(t *testing.T) {
 	go func() { _ = Chat(ctx, w, change, out, Lines(ctx, typed)) }()
 	until(t, out, "the task asks you")
 	until(t, out, "Accept the specification?")
+	blocked := programStatus(standingAs{"blocked", "question", "shout: Accept the specification?", -1})
+	until(t, out, blocked)
 	_, _ = io.WriteString(typing, "/refuse\n")
 	until(t, out, "/refuse needs a question asked, and why")
 	_, _ = io.WriteString(typing, "/accept\n")
 	until(t, out, "— landed")
+	if n := strings.Count(out.String(), blocked); n != 1 {
+		t.Errorf("Rex was told %d times that the person is needed", n)
+	}
+	until(t, out, programStatus(standingAs{"clear", "", "", -1}))
 }
 
 // A command the chat does not know is said to be none, and not sent to

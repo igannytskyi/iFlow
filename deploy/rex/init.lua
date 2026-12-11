@@ -1,8 +1,9 @@
 -- Rex on the iFlow server: what iflow adds to Rex's own, as iflow's Rex
 -- reads it (~iflow/.config/rex/init.lua, put there by mise run server:rex).
--- Each task is a session of its own, opened by iflow rex, which runs
--- beside Rex's server; what is done to a task from the palette, on any
--- device, is done by iflow, as the task's chat would do it.
+-- Every intent still open is a tab of one session, iFlow, laid out by
+-- iflow rex, which runs beside Rex's server; what is done to an intent
+-- from the palette, on any device, is done by iflow, as its chat would do
+-- it.
 
 local iflow = "/home/iflow/iflow/bin/iflow"
 local projects = "/home/iflow/projects"
@@ -18,12 +19,12 @@ local function run(args)
   return r.stdout
 end
 
--- A new task: its project chosen from the service's, its words typed, the
--- task started in the service, and its session shown once it has one.
+-- A new intent: its project chosen from the service's, its words typed,
+-- the intent begun in the service, and its tab shown once it has one.
 rex.action{
   name        = "iflow_new_task",
-  title       = "iFlow: New Task",
-  description = "Start a task on one of the service's projects, and open it",
+  title       = "iFlow: New Intent",
+  description = "Begin an intent on one of the service's projects, and show its tab",
   category    = "iFlow",
   keywords    = "iflow task intent start new",
   run = function(ctx, args)
@@ -35,89 +36,105 @@ rex.action{
     if #items == 0 then error("the service has no project", 0) end
     local project = rex.ui.pick{ title = "Which project?", items = items }
     if project == nil then return end
-    local task = rex.ui.input{ title = "The task, in your words", placeholder = "what is to change", confirm = "Start" }
-    if task == nil or task == "" then return end
-    local opened = rex.json.decode(run({ "rex", "--start", project, task }))
-    rex.client.queue("session.select", { session_id = opened.session_id })
+    local words = rex.ui.input{ title = "The intent, in your words", placeholder = "what is to change", confirm = "Begin" }
+    if words == nil or words == "" then return end
+    local opened = rex.json.decode(run({ "rex", "--start", project, words }))
+    rex.client.queue("session.select", { session_id = opened.session_id, window_id = opened.window_id })
   end,
 }
 
--- act does act to the task of the session the action is run in.
-local function act(ctx, name, text)
-  if ctx.session_id == nil then error("run it in a task's session", 0) end
-  local args = { "rex", "--act", name, ctx.session_id }
+-- intent is the intent an action is done to, chosen from those still open
+-- — only those asking the person something, where asking — with what each
+-- asks; nil where the person chose none.
+local function intent(title, asking)
+  local items = {}
+  for line in run({ "rex", "--open" }):gmatch("[^\n]+") do
+    local i = rex.json.decode(line)
+    local asks = i.question ~= nil and i.question ~= ""
+    if asks or not asking then
+      items[#items + 1] = { id = i.dir, title = i.name, subtitle = asks and i.question or i.project, icon = "folder" }
+    end
+  end
+  if #items == 0 then error(asking and "no intent asks anything now" or "no intent is open", 0) end
+  return rex.ui.pick{ title = title, items = items }
+end
+
+-- act does act to the intent in dir.
+local function act(dir, name, text)
+  local args = { "rex", "--act", name, dir }
   if text ~= nil then args[#args + 1] = text end
   return run(args)
 end
 
--- The question the task asks, answered: accepted, or sent back with why.
+-- What an intent asks, answered: accepted, or sent back with why.
 rex.action{
   name        = "iflow_answer",
-  title       = "iFlow: Answer the Task",
-  description = "Accept what the task asks, or send it back with why",
+  title       = "iFlow: Answer an Intent",
+  description = "Accept what an intent asks, or send it back with why",
   category    = "iFlow",
   keywords    = "iflow answer accept refuse question",
   run = function(ctx, args)
-    local question = act(ctx, "question")
-    if question == "" then error("the task asks nothing now", 0) end
+    local dir = intent("Which intent?", true)
+    if dir == nil then return end
+    local question = act(dir, "question")
+    if question == "" then error("it asks nothing now", 0) end
     local answer = rex.ui.pick{ title = question, items = {
       { id = "accept", title = "Accept", icon = "star" },
       { id = "refuse", title = "Send it back, with why", icon = "person" },
     } }
     if answer == "accept" then
-      act(ctx, "accept")
+      act(dir, "accept")
     elseif answer == "refuse" then
       local why = rex.ui.input{ title = "Why it goes back", confirm = "Send back" }
-      if why ~= nil and why ~= "" then act(ctx, "refuse", why) end
+      if why ~= nil and why ~= "" then act(dir, "refuse", why) end
     end
   end,
 }
 
--- The task carried again from its plan, mending what the person says: when
--- a model failed it.
+-- An intent carried again from its plan, mending what the person says:
+-- when a model failed it.
 rex.action{
   name        = "iflow_fix",
-  title       = "iFlow: Fix the Task",
-  description = "Carry the task again from its plan, mending what you say",
+  title       = "iFlow: Fix an Intent",
+  description = "Carry an intent again from its plan, mending what you say",
   category    = "iFlow",
   keywords    = "iflow fix mend reopen plan",
   run = function(ctx, args)
+    local dir = intent("Which intent?", false)
+    if dir == nil then return end
     local what = rex.ui.input{ title = "What is to be mended", confirm = "Fix" }
-    if what ~= nil and what ~= "" then act(ctx, "fix", what) end
+    if what ~= nil and what ~= "" then act(dir, "fix", what) end
   end,
 }
 
 rex.action{
   name        = "iflow_resume",
-  title       = "iFlow: Resume the Task",
-  description = "Carry a stopped task on from where it stopped",
+  title       = "iFlow: Resume an Intent",
+  description = "Carry a stopped intent on from where it stopped",
   category    = "iFlow",
   keywords    = "iflow resume continue",
-  run = function(ctx, args) act(ctx, "resume") end,
+  run = function(ctx, args)
+    local dir = intent("Which intent?", false)
+    if dir ~= nil then act(dir, "resume") end
+  end,
 }
 
 rex.action{
   name        = "iflow_stop",
-  title       = "iFlow: Stop the Task",
-  description = "Stop the run carrying the task; Resume carries it on",
+  title       = "iFlow: Stop an Intent",
+  description = "Stop the run carrying an intent; Resume carries it on",
   category    = "iFlow",
   keywords    = "iflow stop halt",
-  run = function(ctx, args) act(ctx, "stop") end,
+  run = function(ctx, args)
+    local dir = intent("Which intent?", false)
+    if dir ~= nil then act(dir, "stop") end
+  end,
 }
 
--- After the server restarts, each pane of a task is iflow again, as it
--- was — an area's, a chat, a who's; a document or a costs floated over a tab
--- is not, as it was opened by a click — and a task's git is lazygit again.
+-- After the server restarts, each pane of an intent's tab is iflow again,
+-- as it was — the intents, the chat, the git, the progress; a document or
+-- a new intent floated over a tab is not, as it was opened by a click.
 rex.set("resume.trust.iflow", {
-  command = { iflow, "rex", "--pane", { "chat", "who" }, rex.match.under(projects) },
-  detect  = true,
-})
-rex.set("resume.trust.iflow_area", {
-  command = { iflow, "rex", "--pane", "area", rex.match.under(projects), { "1", "2", "3", "4", "5", "6" } },
-  detect  = true,
-})
-rex.set("resume.trust.lazygit", {
-  command = { "lazygit" },
-  dir     = projects,
+  command = { iflow, "rex", "--pane", { "intents", "chat", "changes", "progress" }, rex.match.under(projects) },
   detect  = true,
 })

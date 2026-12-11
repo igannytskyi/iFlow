@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -163,6 +164,50 @@ func (t Tree) Remove(ctx context.Context) error {
 		return fmt.Errorf("the worktree %s could not be removed: %w", t.Dir, err)
 	}
 	return nil
+}
+
+// Size is how many lines the worktree adds and removes against the commit
+// it stands on, a new file counted whole; a binary file counts none.
+func (t Tree) Size(ctx context.Context) (added, removed int, err error) {
+	stat, err := git(ctx, t.Dir, "diff", "--numstat", "HEAD")
+	if err != nil {
+		return 0, 0, err
+	}
+	for _, l := range strings.Split(stat, "\n") {
+		f := strings.Fields(l)
+		if len(f) < 3 {
+			continue
+		}
+		a, errA := strconv.Atoi(f[0])
+		r, errR := strconv.Atoi(f[1])
+		if errA == nil && errR == nil {
+			added, removed = added+a, removed+r
+		}
+	}
+	others, err := git(ctx, t.Dir, "ls-files", "--others", "--exclude-standard")
+	if err != nil {
+		return 0, 0, err
+	}
+	for _, rel := range strings.Split(others, "\n") {
+		if rel == "" {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(t.Dir, rel))
+		if err != nil || bytes.IndexByte(b, 0) >= 0 {
+			continue
+		}
+		added += bytes.Count(b, []byte("\n"))
+		if len(b) > 0 && b[len(b)-1] != '\n' {
+			added++
+		}
+	}
+	return added, removed, nil
+}
+
+// Exists says whether the worktree's folder is there.
+func (t Tree) Exists() bool {
+	st, err := os.Stat(t.Dir)
+	return err == nil && st.IsDir()
 }
 
 // locks are the repositories whose shared git is being written, by the

@@ -29,9 +29,10 @@ var documents = []doc{
 
 // Doc is the pane of one of a change's documents, its file in dir,
 // floated over a tab: drawn whole, for Rex's own scrollback and search to
-// read, and again as it is written again, looked at every so often; closed,
-// with the floating pane, by q, Esc, Enter or Ctrl-C.
-func Doc(ctx context.Context, h Here, dir, file string, every time.Duration, t Term) error {
+// read, and again as it is written again, looked at every so often; closed
+// by q, Esc, Enter or Ctrl-C, and the floating pane with it, as Rex closes
+// one whose program ended.
+func Doc(ctx context.Context, dir, file string, every time.Duration, t Term) error {
 	keys, err := t.keys(ctx)
 	if err != nil {
 		return err
@@ -48,8 +49,7 @@ func Doc(ctx context.Context, h Here, dir, file string, every time.Duration, t T
 		case <-tick.C:
 		case k, ok := <-keys:
 			if !ok || slices.Contains(closing, k) {
-				t.close()
-				return h.Sink(ctx)
+				return nil
 			}
 		}
 	}

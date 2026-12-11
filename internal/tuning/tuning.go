@@ -304,12 +304,15 @@ type Rex struct {
 	Read   Duration `json:"read,omitzero"`
 	Renew  Duration `json:"renew,omitzero"`
 	Begins Duration `json:"begins,omitzero"`
+	// Changes is how often the changes pane's git looks at the intent's
+	// worktree again: how soon what an agent writes is seen.
+	Changes Duration `json:"changes,omitzero"`
 }
 
 // Filled is r with every zero field its default.
 func (r Rex) Filled() Rex {
 	d := Default().Screen.Rex
-	return Rex{Look: or(r.Look, d.Look), Read: or(r.Read, d.Read), Renew: or(r.Renew, d.Renew), Begins: or(r.Begins, d.Begins)}
+	return Rex{Look: or(r.Look, d.Look), Read: or(r.Read, d.Read), Renew: or(r.Renew, d.Renew), Begins: or(r.Begins, d.Begins), Changes: or(r.Changes, d.Changes)}
 }
 
 // Filled is s with every zero field its default.

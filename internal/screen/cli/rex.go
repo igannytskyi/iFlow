@@ -8,7 +8,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -17,26 +16,28 @@ import (
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
-// Rex carries the service's tasks in Rex: iflow rex [project | change]
-// opens each task still open — carried now, or stopped — as a Rex session
-// of its own, every project's where none is named, and goes on opening
-// them as tasks begin and as their whos begin to work, until it is
-// stopped. It asks the service of this machine, whose folders its panes
-// read.
+// Rex carries the service's intents in Rex: iflow rex [project | change]
+// lays out the workbench — one session, a tab for each intent still open
+// — for every project's intents where none is named, and goes on laying
+// it out as intents begin, stop and land, until it is stopped. It asks
+// the service of this machine, whose folders its panes read.
 //
-// What Rex runs: --pane <kind> <change | console file> [what] is one pane
-// of a task — an area's, by its number; a document, by its file; an act's
-// words, by the act; --projects lists the service's projects, one JSON object a line;
-// --start <project> <task> starts a task and opens its session, saying
-// its id; --act <act> <session> [text] does to a session's task what its
-// chat would.
+// What Rex runs: --pane <kind> <change> [file] is one pane of an intent's
+// tab — its kind one of intents, chat, changes, progress, a document by
+// its file, new; --projects lists the service's projects, and --open the
+// intents still open, one JSON object a line; --start <project> <words>
+// begins an intent and makes its tab, saying where it is; --act <act>
+// <change> [text] does to an intent what its chat would.
 func (app *App) Rex(ctx context.Context, args []string) int {
-	const usage = "usage: iflow rex [project | change]\n       iflow rex --pane <kind> <change> [what] | --projects | --start <project> <task> | --act <act> <session> [text]"
+	const usage = "usage: iflow rex [project | change]\n       iflow rex --pane <kind> <change> [file] | --projects | --open | --start <project> <words> | --act <act> <change> [text]"
 	switch {
-	case (len(args) == 3 || len(args) == 4) && args[0] == "--pane":
-		return app.rexPane(ctx, args[1], args[2], strings.Join(args[3:], ""))
+	case len(args) >= 2 && len(args) <= 4 && args[0] == "--pane":
+		rest := append(slices.Clone(args[2:]), "", "")
+		return app.rexPane(ctx, args[1], rest[0], rest[1])
 	case len(args) == 1 && args[0] == "--projects":
 		return app.rexProjects(ctx)
+	case len(args) == 1 && args[0] == "--open":
+		return app.rexOpen(ctx)
 	case len(args) >= 3 && args[0] == "--start":
 		return app.rexStart(ctx, args[1], strings.Join(args[2:], " "))
 	case len(args) >= 3 && args[0] == "--act" && slices.Contains(rex.Acts, args[1]):
@@ -77,8 +78,8 @@ func (app *App) Rex(ctx context.Context, args []string) int {
 		}
 		return s, nil
 	}
-	err = r.Follow(ctx, iflow, lazygit(), shown, app.bounds().Screen.Filled().Looked.D(), func(change, tab string) {
-		fmt.Fprintf(app.Out, "  %s: %s is opened\n", change, tab)
+	err = r.Follow(ctx, iflow, shown, app.bounds().Screen.Filled().Looked.D(), func(tab string) {
+		fmt.Fprintf(app.Out, "  %s is opened\n", tab)
 	})
 	if err != nil {
 		return app.fatal(err)
@@ -96,7 +97,7 @@ func (app *App) rexes() (rex.CLI, string, error) {
 	return r, iflow, err
 }
 
-// lazygit is the lazygit program, where there is one: a task's git tab.
+// lazygit is the lazygit program, where there is one: an intent's git.
 func lazygit() string {
 	p, err := exec.LookPath("lazygit")
 	if err != nil {
@@ -126,11 +127,10 @@ func (app *App) here(ctx context.Context, moved chan string) (*service.Client, e
 	return c, nil
 }
 
-// rexPane is one pane of a task, of kind, showing the change in dir —
-// or, for a who, its console file — and what of it: an area's number, a
-// document's file, an act; until it is stopped, run again from a later
-// build of iflow as soon as one is put in its place.
-func (app *App) rexPane(ctx context.Context, kind, dir, what string) int {
+// rexPane is one pane of kind of the intent in dir — a document's, by
+// its file — until it is stopped; run again from a later build of iflow
+// as soon as one is put in its place.
+func (app *App) rexPane(ctx context.Context, kind, dir, file string) int {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	bounds := app.bounds().Screen.Filled().Rex
@@ -140,18 +140,21 @@ func (app *App) rexPane(ctx context.Context, kind, dir, what string) int {
 		return app.fatal(err)
 	}
 	h := rex.Here{CLI: r, Block: os.Getenv("REX_BLOCK"), Iflow: iflow}
-	if h.Block != "" && kind != rex.PaneWho {
+	if h.Block != "" && (kind == rex.PaneIntents || kind == rex.PaneNew) {
 		if h.Session, err = r.Holding(ctx, h.Block); err != nil {
 			return app.fatal(err)
 		}
 	}
 	t := rex.Term{In: os.Stdin, Out: app.Out}
-	if kind == rex.PaneWho {
-		err = rex.Who(ctx, dir, bounds.Read.D(), app.Out)
-	} else if kind == rex.PaneDoc {
-		err = rex.Doc(ctx, h, dir, what, bounds.Look.D(), t)
-	} else {
-		err = app.served(ctx, kind, dir, what, h, &t)
+	switch kind {
+	case rex.PaneDoc:
+		err = rex.Doc(ctx, dir, file, bounds.Look.D(), t)
+	case rex.PaneProgress:
+		err = rex.Progress(ctx, dir, bounds.Read.D(), &t)
+	case rex.PaneChanges:
+		err = rex.Changes(ctx, dir, lazygit(), bounds.Look.D(), bounds.Changes.D(), os.Stdin, os.Stdout)
+	default:
+		err = app.served(ctx, kind, dir, h, &t)
 	}
 	if err != nil {
 		return app.fatal(err)
@@ -163,18 +166,11 @@ func (app *App) rexPane(ctx context.Context, kind, dir, what string) int {
 // the service is, so that the pane, and its tab, outlive the service's
 // restarts; it ends when the pane does of itself — Ctrl-C, a floating
 // pane done.
-func (app *App) served(ctx context.Context, kind, dir, what string, h rex.Here, t *rex.Term) error {
-	look := app.bounds().Screen.Filled().Rex.Look.D()
+func (app *App) served(ctx context.Context, kind, dir string, h rex.Here, t *rex.Term) error {
+	bounds := app.bounds().Screen.Filled().Rex
 	var typed <-chan string
-	if kind == rex.PaneChat || kind == rex.PaneAsk {
+	if kind == rex.PaneChat || kind == rex.PaneNew {
 		typed = rex.Lines(ctx, os.Stdin)
-	}
-	n := 0
-	if kind == rex.PaneArea {
-		var err error
-		if n, err = strconv.Atoi(what); err != nil || n < 1 || n > 6 {
-			return fmt.Errorf("no area is %q", what)
-		}
 	}
 	away := false
 	for {
@@ -185,16 +181,14 @@ func (app *App) served(ctx context.Context, kind, dir, what string, h rex.Here, 
 				fmt.Fprintln(app.Out, "  the service is back")
 				away = false
 			}
-			w := rex.Watch{C: c, Moved: moved, Every: look}
+			w := rex.Watch{C: c, Moved: moved, Every: bounds.Look.D()}
 			switch kind {
-			case rex.PaneArea:
-				err = rex.Area(ctx, w, h, dir, n, t)
+			case rex.PaneIntents:
+				err = rex.Intents(ctx, w, h, dir, t)
 			case rex.PaneChat:
 				err = rex.Chat(ctx, w, dir, app.Out, typed)
-			case rex.PaneCosts:
-				err = rex.Costs(ctx, w, dir, app.Out)
-			case rex.PaneAsk:
-				err = rex.Ask(ctx, c, h, dir, what, app.Out, typed)
+			case rex.PaneNew:
+				err = rex.NewIntent(ctx, c, h, moved, bounds.Begins.D(), app.Out, typed)
 			default:
 				err = fmt.Errorf("no pane is a %s", kind)
 			}
@@ -216,7 +210,7 @@ func (app *App) served(ctx context.Context, kind, dir, what string, h rex.Here, 
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-time.After(look):
+		case <-time.After(bounds.Look.D()):
 		}
 	}
 }
@@ -245,10 +239,49 @@ func (app *App) rexProjects(ctx context.Context) int {
 	return OK
 }
 
-// rexStart starts task on project in the service and opens its session,
-// focused, once the task has its folder; it says the session's id, as
-// JSON, for Rex's action to show it.
-func (app *App) rexStart(ctx context.Context, project, task string) int {
+// rexOpen lists the intents still open, one JSON object a line, with
+// what each asks the person where it asks: what Rex's actions on an
+// intent offer to choose from.
+func (app *App) rexOpen(ctx context.Context) int {
+	c, err := app.here(ctx, nil)
+	if err != nil {
+		return app.fatal(err)
+	}
+	defer c.Close()
+	ps, err := c.Projects(ctx)
+	if err != nil {
+		return app.fatal(err)
+	}
+	runs, err := c.Runs(ctx)
+	if err != nil {
+		return app.fatal(err)
+	}
+	shown, _ := rex.Open(ps, "")
+	tabs := rex.TabsOf(shown)
+	enc := json.NewEncoder(app.Out)
+	for _, s := range shown {
+		asks := ""
+		for _, r := range runs {
+			if r.Dir == s.Dir && !r.Finished {
+				asks = r.Question
+			}
+		}
+		if err := enc.Encode(struct {
+			Dir      string `json:"dir"`
+			Name     string `json:"name"`
+			Project  string `json:"project"`
+			Question string `json:"question,omitempty"`
+		}{s.Dir, tabs[s.Dir], filepath.Base(s.Project), asks}); err != nil {
+			return app.fatal(err)
+		}
+	}
+	return OK
+}
+
+// rexStart begins an intent on project in the service and makes its tab,
+// once it has its folder; it says, as JSON, the workbench and the tab, for
+// Rex's action to show them where the person asked.
+func (app *App) rexStart(ctx context.Context, project, words string) int {
 	r, iflow, err := app.rexes()
 	if err != nil {
 		return app.fatal(err)
@@ -259,7 +292,7 @@ func (app *App) rexStart(ctx context.Context, project, task string) int {
 		return app.fatal(err)
 	}
 	defer c.Close()
-	run, err := c.Start(ctx, protocol.StartParams{Project: project, Statement: task})
+	run, err := c.Start(ctx, protocol.StartParams{Project: project, Statement: words})
 	if err != nil {
 		return app.fatal(err)
 	}
@@ -270,17 +303,26 @@ func (app *App) rexStart(ctx context.Context, project, task string) int {
 	defer cancel()
 	for {
 		if s, ok := c.Run(run); ok && s.Dir != "" {
-			session, _, err := r.Open(ctx, iflow, lazygit(), s.Dir, true)
+			ps, err := c.Projects(ctx)
+			if err != nil {
+				return app.fatal(err)
+			}
+			shown, _ := rex.Open(ps, "")
+			if _, _, err := r.Open(ctx, iflow, shown); err != nil {
+				return app.fatal(err)
+			}
+			session, tab, err := r.Tab(ctx, rex.TabsOf(shown)[s.Dir])
 			if err != nil {
 				return app.fatal(err)
 			}
 			return app.print(struct {
 				Session string `json:"session_id"`
-			}{session})
+				Window  string `json:"window_id"`
+			}{session, tab})
 		}
 		select {
 		case <-wait.Done():
-			return app.fatal(fmt.Errorf("the task was started, and has no folder yet: iflow rex opens it once it has"))
+			return app.fatal(fmt.Errorf("the intent was begun, and has no folder yet: its tab opens once it has"))
 		case <-moved:
 		}
 	}
@@ -294,16 +336,8 @@ func (app *App) print(v any) int {
 	return OK
 }
 
-// rexAct does act to the task of the Rex session given by its id.
-func (app *App) rexAct(ctx context.Context, act, session, text string) int {
-	r, _, err := app.rexes()
-	if err != nil {
-		return app.fatal(err)
-	}
-	label, err := r.Label(ctx, session)
-	if err != nil {
-		return app.fatal(err)
-	}
+// rexAct does act to the intent in dir.
+func (app *App) rexAct(ctx context.Context, act, dir, text string) int {
 	c, err := app.here(ctx, nil)
 	if err != nil {
 		return app.fatal(err)
@@ -313,11 +347,10 @@ func (app *App) rexAct(ctx context.Context, act, session, text string) int {
 	if err != nil {
 		return app.fatal(err)
 	}
-	ch, err := rex.Named(ps, label)
-	if err != nil {
+	if _, err := rex.Known(ps, dir); err != nil {
 		return app.fatal(err)
 	}
-	if err := rex.Act(ctx, c, ch.Dir, act, text, app.Out); err != nil {
+	if err := rex.Act(ctx, c, dir, act, text, app.Out); err != nil {
 		return app.fatal(err)
 	}
 	return OK

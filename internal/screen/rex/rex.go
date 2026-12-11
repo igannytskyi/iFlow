@@ -1,18 +1,17 @@
-// Package rex carries iFlow's tasks in Rex, the terminal of sessions, tabs
-// and panes, by Rex's own means. Each task is a session of its own,
-// labelled with its project and its name; each area of its path a tab of
-// it, labelled with the area, which marks it done as it is passed. A tab
-// holds the area's own pane — what the area made, each part of it opened
-// with a click, its question answered and its stop mended there — and
-// what works in the area beside it: the chat in the specification's, a
-// pane for each unit's agent in the execution's, the checks in the
-// assurance's, the project's git in the landing's. A document opens in a
-// pane floating over the tab. Every pane is iflow itself (iflow rex
-// --pane), telling Rex how it stands by the Program Status Protocol, so
-// that Rex shows on each tab, in its list of sessions and on the phone
-// what works, what waits for the person and what failed. It speaks to Rex
-// only through the rex program's API (rex api call), as the server
-// describes it; nothing of Rex is in the core.
+// Package rex carries iFlow's intents in Rex, the terminal of sessions,
+// tabs and panes, by Rex's own means. Every intent still open is a tab of
+// one session, iFlow, the tabs in the order the intents are listed in. A
+// tab is four panes: the intents of every project on the left, this one's
+// marked, its documents beneath it; the chat with the model about it,
+// where its questions are asked and answered; the git of its worktree,
+// where what its agents write is seen file by file as they write it; and
+// how its agents and checks go. A document opens in a pane floating over
+// the tab. A click on an intent shows its tab on the person's Rex. Every
+// pane but the git is iflow itself (iflow rex --pane); only the chat tells
+// Rex of the intent, by the Program Status Protocol, and only when the
+// person is needed. It speaks to Rex only through the rex program's API
+// (rex api call), as the server describes it; nothing of Rex is in the
+// core.
 package rex
 
 import (
@@ -25,17 +24,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/igannytskyi/iflow/internal/console"
-	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
-// terminal is the kind of block Rex makes a terminal of.
 const terminal = "com.superlogical.terminal.shell"
 
 // bundled is where Rex for Mac keeps its rex program, outside any PATH.
@@ -147,89 +142,53 @@ type (
 	}
 )
 
-// pane is a tiled block of a tab: its label and its share of the tab.
-type pane struct {
-	id, label     string
-	width, height float64
-}
-
-// panes is a tab's tiled blocks.
-func (w window) panes() []pane {
-	var out []pane
-	for _, l := range w.Layers {
-		if l.Kind != "tiled" {
-			continue
-		}
-		labels := map[string]string{}
-		for _, b := range l.Blocks {
-			labels[b.ID] = b.Label
-		}
-		var walk func(n node)
-		walk = func(n node) {
-			if n.Split != nil {
-				walk(n.Split.Before)
-				walk(n.Split.After)
-				return
-			}
-			if n.Block != "" {
-				out = append(out, pane{id: n.Block, label: labels[n.Block], width: n.Rect[2], height: n.Rect[3]})
-			}
-		}
-		walk(l.Layout)
+// More of the Rex server's methods called here.
+type (
+	closeWindow struct {
+		Session string `json:"session_id"`
+		Window  string `json:"window_id"`
 	}
-	return out
-}
-
-// wide is how much wider a tab is than tall, as a terminal's window
-// usually is: a pane as wide as it is tall, in shares, is split side by
-// side.
-const wide = 1.6
-
-// beside is where a new pane goes among ps: in the largest, side by side
-// where it is wider than tall on the screen, one over the other where not.
-func beside(ps []pane) (anchor, direction string) {
-	largest := slices.MaxFunc(ps, func(a, b pane) int { return cmp.Compare(a.width*a.height, b.width*b.height) })
-	if largest.width*wide >= largest.height {
-		return largest.id, "horizontal"
+	clientList struct {
+		Clients []struct {
+			ID   string `json:"client_id"`
+			Info struct {
+				Kind string `json:"kind"`
+			} `json:"info"`
+		} `json:"clients"`
 	}
-	return largest.id, "vertical"
-}
-
-// Areas are the areas of the path, by their number, as their tabs name
-// them.
-var Areas = [7]string{1: "spec", 2: "plan", 3: "admit", 4: "execute", 5: "assure", 6: "land"}
-
-// TabOf is the label of area n's tab, done or not: its number and its
-// name, and a mark where the area is passed.
-func TabOf(n int, done bool) string {
-	label := fmt.Sprintf("%d %s", n, Areas[n])
-	if done {
-		label += " ✓"
+	perform struct {
+		Client string `json:"client_id"`
+		Action string `json:"action"`
+		Args   any    `json:"args,omitempty"`
 	}
-	return label
-}
-
-// areaOfTab is the area a tab's label names, 0 where it names none.
-func areaOfTab(label string) int {
-	for n := 1; n <= 6; n++ {
-		if label == TabOf(n, false) || label == TabOf(n, true) {
-			return n
-		}
+	selected struct {
+		Session string `json:"session_id"`
+		Window  string `json:"window_id"`
 	}
-	return 0
-}
+)
+
+// Workbench is the label of the session every intent is a tab of.
+const Workbench = "iFlow"
 
 // The panes iflow is, by what each shows.
 const (
-	PaneArea  = "area"
-	PaneChat  = "chat"
-	PaneWho   = "who"
-	PaneDoc   = "doc"
-	PaneCosts = "costs"
-	PaneAsk   = "ask"
+	PaneIntents  = "intents"
+	PaneChat     = "chat"
+	PaneChanges  = "changes"
+	PaneProgress = "progress"
+	PaneDoc      = "doc"
+	PaneNew      = "new"
 )
 
-// pane is a block that is iflow showing kind of a task.
+// The labels of an intent's panes.
+const (
+	labelIntents  = "Intents"
+	labelChat     = "Chat"
+	labelChanges  = "Changes"
+	labelProgress = "Progress"
+)
+
+// paneOf is a block that is iflow showing kind of an intent.
 func paneOf(iflow, label, kind string, args ...string) layout {
 	return layout{Block: &block{Flavor: terminal, Label: label, Options: options{
 		Command: append([]string{iflow, "rex", "--pane", kind}, args...),
@@ -237,48 +196,42 @@ func paneOf(iflow, label, kind string, args ...string) layout {
 	}}}
 }
 
-// assurer is the who of the assurance's checks, as its console names it.
-const assurer = "5 assurance"
+// The shares of an intent's tab: the intents' list of the whole width, the
+// chat of what is left, and the git of the right column's height.
+const (
+	listShare    = 0.20
+	chatShare    = 0.375
+	changesShare = 0.62
+)
 
-// areaWho is a who that is an area, not a unit's agent.
-var areaWho = regexp.MustCompile(`^[1-6] `)
+// tabOf is the layout of the tab of the intent in dir: the intents on the
+// left, the chat beside them, and on the right its git over how it goes.
+func tabOf(iflow, dir string) layout {
+	side := func(direction string, ratio float64, before, after layout) layout {
+		return layout{Split: &split{Direction: direction, Ratio: ratio, Before: before, After: after}}
+	}
+	return side("horizontal", listShare, paneOf(iflow, labelIntents, PaneIntents, dir),
+		side("horizontal", chatShare, paneOf(iflow, labelChat, PaneChat, dir),
+			side("vertical", changesShare, paneOf(iflow, labelChanges, PaneChanges, dir),
+				paneOf(iflow, labelProgress, PaneProgress, dir))))
+}
 
-// tabs is the tabs of the task in dir, area by area, each with its layout:
-// the area's own pane, and beside it the chat in the specification's, the
-// checks in the assurance's, the project's git in the landing's where
-// lazygit is given.
-func tabs(iflow, lazygit, dir string) [7]layout {
-	var out [7]layout
-	area := func(n int) layout { return paneOf(iflow, Areas[n], PaneArea, dir, fmt.Sprint(n)) }
-	side := func(n int, ratio float64, other layout) layout {
-		return layout{Split: &split{Direction: "horizontal", Ratio: ratio, Before: area(n), After: other}}
+// TabsOf is the label of each intent's tab, by its folder: its name, or,
+// where two intents shown have the same, its project's name and its own.
+func TabsOf(shown []Shown) map[string]string {
+	named := map[string]int{}
+	for _, s := range shown {
+		named[filepath.Base(s.Dir)]++
 	}
-	for n := 1; n <= 6; n++ {
-		out[n] = area(n)
-	}
-	out[1] = side(1, 0.55, paneOf(iflow, PaneChat, PaneChat, dir))
-	out[5] = side(5, 0.4, paneOf(iflow, "checks", PaneWho, filepath.Join(dir, artifact.ConsoleDir, console.Name(assurer))))
-	if lazygit != "" {
-		out[6] = side(6, 0.4, layout{Block: &block{Flavor: terminal, Label: "git", Options: options{
-			Command: []string{lazygit}, Shell: "none", Cwd: projectOf(dir),
-		}}})
+	out := map[string]string{}
+	for _, s := range shown {
+		label := filepath.Base(s.Dir)
+		if named[label] > 1 {
+			label = filepath.Base(s.Project) + "/" + label
+		}
+		out[s.Dir] = label
 	}
 	return out
-}
-
-// SessionOf is the label of the session of the change in dir: its
-// project's name and its own.
-func SessionOf(dir string) string {
-	return filepath.Base(projectOf(dir)) + " · " + filepath.Base(dir)
-}
-
-// changeOfSession is the name of the change a session's label names.
-func changeOfSession(label string) string {
-	_, name, ok := strings.Cut(label, " · ")
-	if !ok {
-		return label
-	}
-	return name
 }
 
 // CLI is the rex program: call runs it with args and what it reads, and
@@ -346,27 +299,12 @@ func (c CLI) Session(ctx context.Context, label string) (string, error) {
 	return made.Session, nil
 }
 
-// Label is the label of the session id.
-func (c CLI) Label(ctx context.Context, id string) (string, error) {
-	var list sessions
-	if err := c.api(ctx, "session.list", struct{}{}, &list); err != nil {
-		return "", err
-	}
-	for _, s := range list.Sessions {
-		if s.ID == id {
-			return s.Label, nil
-		}
-	}
-	return "", fmt.Errorf("Rex has no session %s", id)
-}
-
-// Open opens the task of the change in dir: its session, made where there
-// is none, a tab for each area it does not hold yet — the first focused
-// where focus is asked, the others made behind it — and in the
-// execution's tab a pane for each unit's agent that works, beside the
-// largest there is. It gives the session and what it made.
-func (c CLI) Open(ctx context.Context, iflow, lazygit, dir string, focus bool) (string, []string, error) {
-	session, err := c.Session(ctx, SessionOf(dir))
+// Open lays out the workbench for the intents shown, in their order: a tab
+// for each that has none, made behind the one shown; the tab of each
+// intent no longer shown — landed, or closed — closed; the tabs put in
+// the order of the list. It gives the session and the tabs it made.
+func (c CLI) Open(ctx context.Context, iflow string, shown []Shown) (string, []string, error) {
+	session, err := c.Session(ctx, Workbench)
 	if err != nil {
 		return "", nil, err
 	}
@@ -374,82 +312,51 @@ func (c CLI) Open(ctx context.Context, iflow, lazygit, dir string, focus bool) (
 	if err != nil {
 		return session, nil, err
 	}
-	had := [7]bool{}
+	labels := TabsOf(shown)
+	wanted := map[string]bool{}
+	for _, l := range labels {
+		wanted[l] = true
+	}
+	had := map[string]bool{}
 	for _, w := range view.Windows {
-		had[areaOfTab(w.Label)] = true
+		had[w.Label] = true
+		if !wanted[w.Label] {
+			if err := c.api(ctx, "session.close_window", closeWindow{Session: session, Window: w.ID}, nil); err != nil {
+				return session, nil, err
+			}
+		}
 	}
-	layouts := tabs(iflow, lazygit, dir)
 	var made []string
-	for n := 1; n <= 6; n++ {
-		if had[n] {
+	for _, s := range shown {
+		if had[labels[s.Dir]] {
 			continue
 		}
-		if err := c.api(ctx, "session.new_window", newWindow{Session: session, Label: TabOf(n, false), Layout: layouts[n], Focus: focus && n == 1}, nil); err != nil {
+		if err := c.api(ctx, "session.new_window", newWindow{Session: session, Label: labels[s.Dir], Layout: tabOf(iflow, s.Dir)}, nil); err != nil {
 			return session, made, err
 		}
-		made = append(made, TabOf(n, false))
+		made = append(made, labels[s.Dir])
 	}
-	if len(made) > 0 {
-		if view, err = c.view(ctx, session); err != nil {
-			return session, made, err
-		}
-	}
-	if err := c.arrange(ctx, session); err != nil {
-		return session, made, err
-	}
-	i := slices.IndexFunc(view.Windows, func(w window) bool { return areaOfTab(w.Label) == 4 })
-	if i < 0 {
-		return session, made, nil
-	}
-	ps := view.Windows[i].panes()
-	box := filepath.Join(dir, artifact.ConsoleDir)
-	for _, who := range console.Whos(box) {
-		if areaWho.MatchString(who) || slices.ContainsFunc(ps, func(p pane) bool { return p.label == who }) {
-			continue
-		}
-		units := slices.DeleteFunc(slices.Clone(ps), func(p pane) bool { return p.label == Areas[4] })
-		anchor, direction, ratio := "", "vertical", 0.35 // the first under the area's own pane
-		if len(units) > 0 {
-			anchor, direction = beside(units)
-			ratio = 0.5
-		} else if j := slices.IndexFunc(ps, func(p pane) bool { return p.label == Areas[4] }); j >= 0 {
-			anchor = ps[j].id
-		}
-		if anchor == "" {
-			break
-		}
-		var added struct {
-			Blocks []string `json:"block_ids"`
-		}
-		if err := c.api(ctx, "session.new_split", newSplit{Session: session, Anchor: anchor, Direction: direction, Side: "after", Ratio: ratio,
-			Layout: paneOf(iflow, who, PaneWho, filepath.Join(box, console.Name(who)))}, &added); err != nil {
-			return session, made, err
-		}
-		made = append(made, who)
-		for _, id := range added.Blocks {
-			ps = append(ps, pane{id: id, label: who, width: 1, height: 1})
-		}
-		if view, err = c.view(ctx, session); err == nil {
-			ps = view.Windows[i].panes()
-		}
-	}
-	return session, made, nil
+	return session, made, c.arrange(ctx, session, shown)
 }
 
-// arrange puts the tabs of a task's areas back in the order of the path,
-// where Rex moved them — as it moves a tab it labels again to the end —
-// the others after them.
-func (c CLI) arrange(ctx context.Context, session string) error {
+// arrange puts the workbench's tabs in the order of the intents shown,
+// where they are not: Rex adds a tab, and moves one labelled again, to
+// the end.
+func (c CLI) arrange(ctx context.Context, session string, shown []Shown) error {
 	v, err := c.view(ctx, session)
 	if err != nil {
 		return err
 	}
-	order := func(w window) int { return cmp.Or(areaOfTab(w.Label), 7) }
-	if slices.IsSortedFunc(v.Windows, func(a, b window) int { return cmp.Compare(order(a), order(b)) }) {
+	labels := TabsOf(shown)
+	at := map[string]int{}
+	for i, s := range shown {
+		at[labels[s.Dir]] = i
+	}
+	order := func(a, b window) int { return cmp.Compare(at[a.Label], at[b.Label]) }
+	if slices.IsSortedFunc(v.Windows, order) {
 		return nil
 	}
-	sorted := slices.SortedStableFunc(slices.Values(v.Windows), func(a, b window) int { return cmp.Compare(order(a), order(b)) })
-	for _, w := range sorted {
+	for _, w := range slices.SortedStableFunc(slices.Values(v.Windows), order) {
 		if err := c.api(ctx, "session.move_window", moveWindow{Session: session, Window: w.ID}, nil); err != nil {
 			return err
 		}
@@ -462,6 +369,45 @@ func (c CLI) view(ctx context.Context, session string) (sessionView, error) {
 	var v sessionView
 	err := c.api(ctx, "session.view", sessionRef{Session: session}, &v)
 	return v, err
+}
+
+// Tab is the workbench's session and its tab labelled label.
+func (c CLI) Tab(ctx context.Context, label string) (session, tab string, err error) {
+	if session, err = c.Session(ctx, Workbench); err != nil {
+		return "", "", err
+	}
+	v, err := c.view(ctx, session)
+	if err != nil {
+		return "", "", err
+	}
+	i := slices.IndexFunc(v.Windows, func(w window) bool { return w.Label == label })
+	if i < 0 {
+		return "", "", fmt.Errorf("the workbench has no tab %s yet", label)
+	}
+	return session, v.Windows[i].ID, nil
+}
+
+// Show shows the tab labelled label of the workbench on every Rex app
+// attached: Rex keeps the tab each app shows apart, and the app, asked,
+// selects it. A pane cannot tell which app it was clicked in.
+func (c CLI) Show(ctx context.Context, label string) error {
+	session, tab, err := c.Tab(ctx, label)
+	if err != nil {
+		return err
+	}
+	var list clientList
+	if err := c.api(ctx, "client.list", struct{}{}, &list); err != nil {
+		return err
+	}
+	var errs []error
+	for _, cl := range list.Clients {
+		if cl.Info.Kind != "app" {
+			continue
+		}
+		errs = append(errs, c.api(ctx, "client.perform", perform{Client: cl.ID, Action: "session.select",
+			Args: selected{Session: session, Window: tab}}, nil))
+	}
+	return errors.Join(errs...)
 }
 
 // Here is the pane iflow runs in, as Rex tells its terminals: its session
@@ -519,23 +465,18 @@ func (h Here) tab(ctx context.Context) (window, layer, error) {
 	return window{}, layer{}, fmt.Errorf("Rex shows no pane %s", h.Block)
 }
 
+// The bounds of a pane floated over a tab: most of it, the tab's edges
+// left in sight.
+var floating = [4]float64{0.08, 0.06, 0.84, 0.88}
+
 // Float opens what over the pane's tab, in a pane floating over most of
-// it, focused.
+// it, focused. It closes with what runs in it.
 func (h Here) Float(ctx context.Context, what layout) error {
 	w, _, err := h.tab(ctx)
 	if err != nil {
 		return err
 	}
-	return h.api(ctx, "session.new_layer", newLayer{Session: h.Session, Window: w.ID, Bounds: [4]float64{0.06, 0.05, 0.88, 0.9}, Layout: what, Focus: true}, nil)
-}
-
-// Sink closes the floating layer the pane is in, and the pane with it.
-func (h Here) Sink(ctx context.Context) error {
-	_, l, err := h.tab(ctx)
-	if err != nil {
-		return err
-	}
-	return h.api(ctx, "session.close_layer", layerRef{Session: h.Session, Layer: l.ID}, nil)
+	return h.api(ctx, "session.new_layer", newLayer{Session: h.Session, Window: w.ID, Bounds: floating, Layout: what, Focus: true}, nil)
 }
 
 // Focus focuses the pane of the tab labelled label.
@@ -552,34 +493,32 @@ func (h Here) Focus(ctx context.Context, label string) error {
 	return fmt.Errorf("the tab has no pane %s", label)
 }
 
-// Label labels the pane's tab.
-func (h Here) Label(ctx context.Context, label string) error {
-	w, _, err := h.tab(ctx)
-	if err != nil || w.Label == label {
-		return err
+// pane is a tiled block of a tab: its id and its label.
+type pane struct{ id, label string }
+
+// panes is a tab's tiled blocks.
+func (w window) panes() []pane {
+	var out []pane
+	for _, l := range w.Layers {
+		if l.Kind != "tiled" {
+			continue
+		}
+		for _, b := range l.Blocks {
+			out = append(out, pane{b.ID, b.Label})
+		}
 	}
-	if err := h.api(ctx, "session.set_window_label", windowLabel{Session: h.Session, Window: w.ID, Label: label}, nil); err != nil {
-		return err
-	}
-	return h.arrange(ctx, h.Session)
+	return out
 }
 
-// Browse opens url where the person is: on the machine of the Rex app
-// they look through.
-func (h Here) Browse(ctx context.Context, url string) error {
-	_, err := h.call(ctx, []string{"open", url}, nil)
-	return err
-}
-
-// Shown is a change to show, and the project it is of.
+// Shown is an intent to show, and the project it is of.
 type Shown struct {
 	Project, Dir string
 }
 
-// Follow opens in Rex, until ctx ends, each task shown names — asked again
-// every so often, as runs begin and stop, and as a task's whos begin to
-// work. said is told each tab made.
-func (c CLI) Follow(ctx context.Context, iflow, lazygit string, shown func(context.Context) ([]Shown, error), every time.Duration, said func(change, tab string)) error {
+// Follow lays out the workbench, until ctx ends, for the intents shown
+// names — asked again every so often, as intents begin, stop and land.
+// said is told each tab made.
+func (c CLI) Follow(ctx context.Context, iflow string, shown func(context.Context) ([]Shown, error), every time.Duration, said func(tab string)) error {
 	tick := time.NewTicker(every)
 	defer tick.Stop()
 	for {
@@ -587,14 +526,12 @@ func (c CLI) Follow(ctx context.Context, iflow, lazygit string, shown func(conte
 		if err != nil {
 			return err
 		}
-		for _, s := range all {
-			_, made, err := c.Open(ctx, iflow, lazygit, s.Dir, false)
-			for _, t := range made {
-				said(filepath.Base(s.Dir), t)
-			}
-			if err != nil {
-				return err
-			}
+		_, made, err := c.Open(ctx, iflow, all)
+		for _, t := range made {
+			said(t)
+		}
+		if err != nil {
+			return err
 		}
 		select {
 		case <-ctx.Done():
@@ -604,10 +541,11 @@ func (c CLI) Follow(ctx context.Context, iflow, lazygit string, shown func(conte
 	}
 }
 
-// Open is the changes to show at where, as the service lists its projects:
-// where a change, that change; where a project, each of its changes still
-// open — carried now, or stopped and waiting to be carried on; where "",
-// those of every project. ok is false where where is neither.
+// Open is the intents to show at where, as the service lists its
+// projects, project by project: where a change, that change; where a
+// project, each of its intents still open — carried now, or stopped and
+// waiting to be carried on; where "", those of every project. ok is false
+// where where is neither.
 func Open(projects []protocol.Project, where string) (shown []Shown, ok bool) {
 	for _, p := range projects {
 		if slices.ContainsFunc(p.Changes, func(c protocol.Change) bool { return c.Dir == where }) {
@@ -628,24 +566,14 @@ func Open(projects []protocol.Project, where string) (shown []Shown, ok bool) {
 	return shown, ok || where == ""
 }
 
-// Named is the change of the projects a task's session, labelled label, is
-// the task of: the change of the project and the name it gives, or of the
-// name alone. Two changes it does not tell apart are said to be so.
-func Named(projects []protocol.Project, label string) (protocol.Change, error) {
-	name := changeOfSession(label)
-	var found []protocol.Change
+// Known is the change of the projects in dir, where it is one.
+func Known(projects []protocol.Project, dir string) (protocol.Change, error) {
 	for _, p := range projects {
 		for _, c := range p.Changes {
-			if SessionOf(c.Dir) == label || filepath.Base(c.Dir) == label {
-				found = append(found, c)
+			if c.Dir == dir {
+				return c, nil
 			}
 		}
 	}
-	switch len(found) {
-	case 0:
-		return protocol.Change{}, fmt.Errorf("no project of the service has a change %s", name)
-	case 1:
-		return found[0], nil
-	}
-	return protocol.Change{}, fmt.Errorf("%d projects have a change %s; name its folder", len(found), name)
+	return protocol.Change{}, fmt.Errorf("no project of the service has a change %s", dir)
 }
