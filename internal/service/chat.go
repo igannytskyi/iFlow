@@ -207,8 +207,9 @@ func (s *Service) explainStopped(r protocol.ChatRef) {
 }
 
 // made is stop with what the task in dir made, its change as a diff
-// within the chat's bound, and what it spent: what its model reads to
-// find out what happened.
+// within the chat's bound; what it spent, in all and by area, which the
+// ways' costs are estimated from; and what the checks it stopped on said:
+// what its model reads to find out what happened.
 func (s *Service) made(dir string, stop chat.Stop) chat.Stop {
 	if diffs, err := ChangeDiff(dir); err == nil {
 		var b strings.Builder
@@ -218,11 +219,33 @@ func (s *Service) made(dir string, stop chat.Stop) chat.Stop {
 		stop.Made = clipRunes(b.String(), s.talk.bounds().Filled().Chat.Made)
 	}
 	if costs, err := artifact.Costs(dir); err == nil {
+		by, runs := make([]float64, len(artifact.Stages)), make([]int, len(artifact.Stages))
 		for _, k := range costs {
 			stop.Spent += k.CostUSD
+			if k.Area > 0 && k.Area < len(by) {
+				by[k.Area] += k.CostUSD
+				runs[k.Area]++
+			}
 		}
+		var b strings.Builder
+		for n := 1; n < len(by); n++ {
+			if runs[n] > 0 {
+				fmt.Fprintf(&b, "%s: $%.2f over %d piece(s) of work\n", artifact.Stages[n].Name(), by[n], runs[n])
+			}
+		}
+		stop.Spending = b.String()
 	}
+	stop.Checks = clipTail(artifact.Checks(dir), s.talk.bounds().Filled().Chat.Made)
 	return stop
+}
+
+// clipTail is text cut to its last n runes, where what failed is said,
+// said to be cut where it is.
+func clipTail(text string, n int) string {
+	if r := []rune(text); len(r) > n {
+		return "(cut here) …\n" + string(r[len(r)-n:])
+	}
+	return text
 }
 
 // clipRunes is text cut to n runes, said to be cut where it is.

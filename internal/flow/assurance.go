@@ -83,6 +83,9 @@ func (r *Run) assure(ctx context.Context) error {
 		cmd := prof.Only(names)
 		run := runTests(ctx, ws, prof, names)
 		ok, out, took := len(run.failed(names)) == 0, run.Out, run.Took
+		if !ok {
+			r.failing(run.said())
+		}
 		ev := r.id("EV", i+1, 1)
 		r.cost(artifact.Cost{Area: 5, Unit: prep.id, What: ev + ": the change's tests", Actor: prof.Name}, llm.Usage{}, took)
 		passed[ev] = ok

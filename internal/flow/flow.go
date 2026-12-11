@@ -183,6 +183,7 @@ type Run struct {
 	scopeFault *sentBack            // the planner found the specification's scope too narrow
 	ahead      *planAhead           // the plan drafted while the person reads the specification
 	stopRun    context.CancelFunc   // ends what the run is doing, where it stands
+	checked    string               // what the last checks found failing said, kept with the stop
 	overspent  bool                 // the change spent its budget
 	// leftBy is, for a unit carried again, the files its tests left in the
 	// estate when its check ran them: the tests' to mend.
@@ -707,8 +708,15 @@ func (r *Run) stopped(area int, err error) {
 	_ = r.recordStop(area, fmt.Sprintf("stopped in area %d: %v; it can be resumed from where it stopped", area, err))
 }
 
-// recordStop records that the run stopped in area, with why.
+// recordStop records that the run stopped in area, with why, and keeps
+// beside the change what the checks it stopped on said, if it did.
 func (r *Run) recordStop(area int, note string) error {
+	r.mu.Lock()
+	checked := r.checked
+	r.mu.Unlock()
+	if err := artifact.KeepChecks(r.dir, checked); err != nil {
+		return err
+	}
 	return artifact.Record{Name: r.slug, Dir: r.dir}.Append(artifact.Crossing{At: today(), Stage: "stopped", Object: r.id("INT"), Note: note, Area: area})
 }
 

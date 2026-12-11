@@ -52,8 +52,9 @@ type Message struct {
 }
 
 // spokenForm is the form a turn written unasked is asked in now: what
-// happened found out and said plainly, with ways on of the case's own.
-const spokenForm = 4
+// happened found out and said plainly, with ways on of the case's own,
+// each with what it is likely to cost.
+const spokenForm = 5
 
 // Outdated says whether m was written unasked in an earlier form than
 // such turns are asked in now: it is not shown, and is written again.
@@ -62,13 +63,17 @@ func (m Message) Outdated() bool {
 }
 
 // Way is one way on offered to the person: what choosing it does, in
-// their words, and what is then done to the task — Act, one of Acts, with
-// Words where the act takes them; Words "" where the person is to say
-// them.
+// their words, what it is likely to cost, and what is then done to the
+// task — Act, one of Acts, with Words where the act takes them; Words ""
+// where the person is to say them.
 type Way struct {
 	Label string `json:"label"`
 	Act   string `json:"act"`
 	Words string `json:"words,omitempty"`
+	// Cost is what taking it is likely to cost, as the model estimates it
+	// from what the work has cost so far — "about $0.30", "nothing" — ""
+	// where it said none.
+	Cost string `json:"cost,omitempty"`
 }
 
 // The acts a way can do, as the screens' commands of the same names: carry
@@ -99,7 +104,8 @@ const plainly = ` Write for a person who decides, not one who reads code, and di
 // waysForm is how the model is asked to write a turn with ways on: its
 // words, then a line of three dashes, then a way to a line.
 const waysForm = "Write it as plain text, no markup: first what you say to the person; then a line holding only ---; then each way on its own line, as" +
-	" act | label | words — act one of the acts named, label what choosing it does and why in a few plain words, words what the agents are told, empty where none."
+	" act | label | cost | words — act one of the acts named, label what choosing it does and what it risks in a few plain words," +
+	" cost what taking it is likely to cost as \"about $0.30\", or \"nothing\", words what the agents are told, empty where none."
 
 // spoken is the model's answer read as what it says and the ways it
 // offers, those whose act is one of acts; ok false where it says nothing.
@@ -115,13 +121,16 @@ func spoken(answer string, acts ...string) (said string, ways []Way, ok bool) {
 	}
 	said = strings.TrimSpace(strings.Join(lines[:cut], "\n"))
 	for _, l := range lines[min(cut+1, len(lines)):] {
-		parts := strings.SplitN(strings.TrimLeft(strings.TrimSpace(l), "-*0123456789. "), "|", 3)
+		parts := strings.SplitN(strings.TrimLeft(strings.TrimSpace(l), "-*0123456789. "), "|", 4)
 		if len(parts) < 2 {
 			continue
 		}
 		w := Way{Act: strings.ToLower(strings.TrimSpace(parts[0])), Label: strings.TrimSpace(parts[1])}
-		if len(parts) == 3 {
+		switch len(parts) {
+		case 3: // written without its cost
 			w.Words = strings.TrimSpace(parts[2])
+		case 4:
+			w.Cost, w.Words = strings.TrimSpace(parts[2]), strings.TrimSpace(parts[3])
 		}
 		if w.Label != "" && slices.Contains(acts, w.Act) {
 			ways = append(ways, w)
@@ -431,9 +440,13 @@ type Stop struct {
 	N   int
 	Why string
 	// Made is what the task made so far, its change as a diff, where it
-	// made any; Spent, what it spent, in dollars.
-	Made  string
-	Spent float64
+	// made any; Spent, what it spent, in dollars, and Spending, what each
+	// part of the work spent, a line each; Checks, what the checks it
+	// stopped on said, where it stopped on checks.
+	Made     string
+	Spent    float64
+	Spending string
+	Checks   string
 }
 
 // StopOf is the stop the record of the task in dir ends on, when it could
@@ -481,16 +494,24 @@ func (t *Thread) Explain(ctx context.Context, m llm.Model, stop Stop) error {
 	if strings.TrimSpace(stop.Made) != "" {
 		made = "\n\n" + stop.Made
 	}
+	checks := ""
+	if strings.TrimSpace(stop.Checks) != "" {
+		checks = "\n\nWhat the checks it stopped on said:\n\n" + stop.Checks
+	}
+	spending := ""
+	if strings.TrimSpace(stop.Spending) != "" {
+		spending = ", by part of the work:\n" + stop.Spending
+	}
 	brief := Message{Role: "person", Text: "The task has stopped and cannot go on by itself. Its record says:\n\n" + stop.Why +
-		fmt.Sprintf("\n\nIt has spent $%.2f so far. What it has made, its change as a diff: %s", stop.Spent, made) +
-		"\n\nFirst find out what really happened: read the change above, and what you need of the project and of the task's documents, until you know the cause, not only the symptom." +
+		fmt.Sprintf("\n\nIt has spent $%.2f so far%s\n\nWhat it has made, its change as a diff: %s", stop.Spent, spending, made) + checks +
+		"\n\nFirst find out what really happened: read the change and what the checks said above, and what you need of the project and of the task's documents, until you know the cause, not only the symptom." +
 		" Then answer. " + waysForm +
 		" What you say is three short parts, each on its own line and begun with its name:" +
 		" \"Problem:\" one or two sentences on what is wrong, said as what it means for the person — as \"The change is written, but nothing has checked that it works.\";" +
 		" \"Cause:\" one or two sentences on why it happened;" +
 		" \"My advice:\" the way you would take and why, in one or two sentences, ending with a question asking which way they choose." +
 		" The ways: two to four real alternatives, the advised first, each leading somewhere different — never two that differ only in wording." +
-		" Each label says what happens if it is chosen, and what it costs or risks." +
+		" Each label says what happens if it is chosen and what it risks; its cost is estimated from what the parts of the work it carries again have cost so far." +
 		" Act " + ActResume + " carries it on as it is — offer it only where that could succeed;" +
 		" act " + ActFix + " carries it again from its plan and act " + ActRespec + " from its specification, each with words telling the agents exactly what is to change and why;" +
 		" act " + ActClose + " closes it unfinished, with words saying why for its record — offer it where finishing is not worth it." +

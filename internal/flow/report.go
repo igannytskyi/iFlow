@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/igannytskyi/iflow/internal/sandbox"
@@ -29,6 +30,27 @@ type testRun struct {
 	Cmd      []string                   // the command run, as it was run, where the runner reported
 	Raw      string                     // what it wrote, its report among it, where the runner reported
 	Why      string                     // why there is no report, where there is none
+}
+
+// said is what the run says for people: the command run, what the
+// runner wrote, and what the build said where the tests did not build.
+func (t testRun) said() string {
+	s := t.Out
+	if t.Unbuilt != "" && !strings.Contains(s, t.Unbuilt) {
+		s += "\n" + t.Unbuilt
+	}
+	if len(t.Cmd) > 0 {
+		s = "$ " + strings.Join(t.Cmd, " ") + "\n" + s
+	}
+	return s
+}
+
+// failing keeps what checks found failing said, for the stop it may come
+// to: the last such, the one a stop follows.
+func (r *Run) failing(said string) {
+	r.mu.Lock()
+	r.checked = said
+	r.mu.Unlock()
 }
 
 // runTests runs the tests named in dir as the estate's profile runs them,

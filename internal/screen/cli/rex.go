@@ -99,8 +99,14 @@ func (app *App) rexes() (rex.CLI, rex.Program, error) {
 }
 
 // lazygit is the lazygit program, where there is one: an intent's git.
-func lazygit() string {
-	p, err := exec.LookPath("lazygit")
+func lazygit() string { return found("lazygit") }
+
+// less is where less is, "" where it is not on the PATH.
+func less() string { return found("less") }
+
+// found is where the program named is on the PATH, "" where it is not.
+func found(name string) string {
+	p, err := exec.LookPath(name)
 	if err != nil {
 		return ""
 	}
@@ -153,7 +159,7 @@ func (app *App) rexPane(ctx context.Context, kind, dir, file string) int {
 	case rex.PaneProgress:
 		err = rex.Progress(ctx, dir, bounds.Read.D(), &t)
 	case rex.PaneChanges:
-		err = rex.Changes(ctx, dir, lazygit(), bounds.Look.D(), bounds.Changes.D(), os.Stdin, os.Stdout)
+		err = rex.Changes(ctx, dir, lazygit(), less(), bounds.Look.D(), bounds.Changes.D(), os.Stdin, os.Stdout)
 	default:
 		err = app.served(ctx, kind, dir, h, &t)
 	}

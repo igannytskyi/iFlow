@@ -50,7 +50,7 @@ func (c speaking) Chat(_ context.Context, msgs []llm.Message, _ []llm.Tool) (llm
 // stoppedSaid is how a model answers a stop as it is asked to.
 const stoppedSaid = "The last check broke.\n\nWhich way on?\n---\n" +
 	"resume | Carry it on |\n" +
-	"2. fix | Redo the plan so the check is kept | keep the check\n" +
+	"2. fix | Redo the plan so the check is kept | about $0.40 | keep the check\n" +
 	"delete | Throw it all away |\n" +
 	"not a way at all"
 
@@ -259,7 +259,7 @@ func TestATaskThatStoppedSaysWhyInItsConversation(t *testing.T) {
 		t.Errorf("the model was not handed why the task stopped, to say plainly:\n%s", last)
 	}
 	got := service.Messages()
-	want := []Way{{Label: "Carry it on", Act: ActResume}, {Label: "Redo the plan so the check is kept", Act: ActFix, Words: "keep the check"}}
+	want := []Way{{Label: "Carry it on", Act: ActResume}, {Label: "Redo the plan so the check is kept", Act: ActFix, Words: "keep the check", Cost: "about $0.40"}}
 	if len(got) != 1 || got[0].Role != "model" || got[0].Text != "The last check broke.\n\nWhich way on?" || got[0].Explains != 2 || !slices.Equal(got[0].Ways, want) {
 		t.Fatalf("kept %+v, want the explanation alone, with the ways that can be done", got)
 	}
@@ -311,18 +311,22 @@ func TestAQuestionIsPutPlainlyWithWaysToAnswer(t *testing.T) {
 	}
 }
 
-// The model reading a stop is handed what the task made and spent.
+// The model reading a stop is handed what the task made, what it spent in
+// all and by part, and what the checks it stopped on said, and is asked
+// what each way costs.
 func TestAStopsModelIsHandedWhatTheTaskMade(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	stoppedRecord(t, dir, "stopped in area 4: out of steps")
 	stop, _ := StopOf(dir)
 	stop.Made, stop.Spent = "+func Shout() {}", 1.25
+	stop.Spending, stop.Checks = "execution: $1.00 over 2 piece(s) of work\n", "--- FAIL: TestShout (0.00s)"
 	var sent []llm.Message
 	if err := Open(filepath.Join(dir, File), nil).Explain(context.Background(), speaking{&sent, stoppedSaid}, stop); err != nil {
 		t.Fatal(err)
 	}
-	if last := sent[len(sent)-1].Content; !strings.Contains(last, "+func Shout() {}") || !strings.Contains(last, "$1.25") || !strings.Contains(last, "Problem:") {
+	if last := sent[len(sent)-1].Content; !strings.Contains(last, "+func Shout() {}") || !strings.Contains(last, "$1.25") || !strings.Contains(last, "Problem:") ||
+		!strings.Contains(last, "execution: $1.00") || !strings.Contains(last, "--- FAIL: TestShout") || !strings.Contains(last, "act | label | cost | words") {
 		t.Errorf("the model was handed:\n%s", last)
 	}
 }

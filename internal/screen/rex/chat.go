@@ -307,7 +307,11 @@ func headed(text string) string {
 // offer writes the ways on, numbered, and holds them to be chosen.
 func (t *talking) offer(ways []protocol.Way) {
 	for i, w := range ways {
-		fmt.Fprintf(t.out, "  %s %s\n", paint(blue+bold, strconv.Itoa(i+1)), w.Label)
+		cost := ""
+		if w.Cost != "" {
+			cost = " " + paint(yellow, "· "+w.Cost)
+		}
+		fmt.Fprintf(t.out, "  %s %s%s\n", paint(blue+bold, strconv.Itoa(i+1)), w.Label, cost)
 	}
 	fmt.Fprintln(t.out, paint(dim, "  type a number, or write to me"))
 	t.ways, t.wording = ways, nil

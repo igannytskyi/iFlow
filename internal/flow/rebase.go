@@ -115,6 +115,7 @@ func (r *Run) holds(ctx context.Context, prof profile, merged map[string][]byte)
 	if passed {
 		return ""
 	}
+	r.failing(out)
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	return strings.Join(lines[max(0, len(lines)-12):], "\n")
 }

@@ -556,3 +556,24 @@ func TestARunStoppedByItsKeeperSaysItIsKept(t *testing.T) {
 		t.Errorf("stopped with %v", err)
 	}
 }
+
+// A run that stops on failing checks keeps what they said beside the
+// change; a stop on anything else leaves none of an earlier one.
+func TestAStopOnChecksKeepsWhatTheySaid(t *testing.T) {
+	t.Parallel()
+	r := &Run{dir: t.TempDir(), slug: "x"}
+	r.failing("$ go test ./...\n--- FAIL: TestShout")
+	if err := r.recordStop(4, "stopped in area 4: its tests still fail"); err != nil {
+		t.Fatal(err)
+	}
+	if got := artifact.Checks(r.dir); got != "$ go test ./...\n--- FAIL: TestShout" {
+		t.Fatalf("kept %q", got)
+	}
+	again := &Run{dir: r.dir, slug: "x"}
+	if err := again.recordStop(2, "stopped in area 2: the planner failed"); err != nil {
+		t.Fatal(err)
+	}
+	if got := artifact.Checks(r.dir); got != "" {
+		t.Errorf("a stop on no checks kept %q", got)
+	}
+}

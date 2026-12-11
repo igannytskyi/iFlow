@@ -387,6 +387,7 @@ func (r *Run) byAgent(ctx context.Context, i int, ws string, on []onto, scope []
 		if len(names) > 0 {
 			run := runTests(ctx, ws, prof, names)
 			if failed := run.failed(names); len(failed) > 0 && run.Reported {
+				r.failing(run.said())
 				res.Summary = "its agent spent its steps and the change's tests " + strings.Join(failed, ", ") + " in " +
 					strings.Join(r.ledgerFiles(failed), ", ") + " still fail: " + failedSaid(run, failed, 6)
 			}

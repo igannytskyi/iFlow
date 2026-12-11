@@ -9,6 +9,7 @@ import (
 
 	"github.com/igannytskyi/iflow/internal/agent/chat"
 	"github.com/igannytskyi/iflow/internal/agent/llm"
+	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 )
 
@@ -65,5 +66,27 @@ func TestATurnWrittenUnaskedInAnEarlierFormIsNotShown(t *testing.T) {
 	}
 	if strings.Join(texts, "|") != "why?|because" {
 		t.Errorf("shown %v", texts)
+	}
+}
+
+// A stop's model is handed what each part of the work spent and what the
+// checks it stopped on said, as the change keeps them.
+func TestAStopIsReadWithItsSpendingByPartAndItsChecks(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	for _, c := range []artifact.Cost{{Area: 4, What: "execution of WU-1", CostUSD: 0.25}, {Area: 4, What: "execution of WU-2", CostUSD: 0.5}, {Area: 2, What: "plan", CostUSD: 0.125}} {
+		if err := artifact.AppendCost(dir, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := artifact.KeepChecks(dir, "$ go test ./...\n--- FAIL: TestShout"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	s := New(ctx, Config{Maker: fakeMaker{}})
+	got := s.made(dir, chat.Stop{N: 2})
+	if got.Spent != 0.875 || got.Spending != "plan: $0.12 over 1 piece(s) of work\nexecution: $0.75 over 2 piece(s) of work\n" || got.Checks != "$ go test ./...\n--- FAIL: TestShout" {
+		t.Errorf("read as %+v", got)
 	}
 }

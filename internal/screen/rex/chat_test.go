@@ -134,14 +134,15 @@ func until(t *testing.T, out *written, want string) {
 	}
 }
 
-// A way on offered is chosen by its number; one that takes the person's
-// words asks for them first, and is done with them.
+// A way on is offered with its cost, where it has one, and chosen by its
+// number; one that takes the person's words asks for them first, and is
+// done with them.
 func TestAWayOnIsChosenByItsNumber(t *testing.T) {
 	t.Parallel()
 	out := &bytes.Buffer{}
 	tk := &talking{out: out, mine: map[string]int{}}
-	tk.offer([]protocol.Way{{Label: "Yes", Act: "accept"}, {Label: "Send it back", Act: "refuse"}})
-	if !strings.Contains(plain(out.String()), "  2 Send it back") {
+	tk.offer([]protocol.Way{{Label: "Yes", Act: "accept", Cost: "nothing"}, {Label: "Send it back", Act: "refuse"}})
+	if !strings.Contains(plain(out.String()), "  1 Yes · nothing\n") || !strings.Contains(plain(out.String()), "  2 Send it back\n") {
 		t.Fatalf("the ways were offered as %q", plain(out.String()))
 	}
 	tk.command(context.Background(), "2")

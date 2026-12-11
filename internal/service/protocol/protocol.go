@@ -610,12 +610,14 @@ type ChatMessage struct {
 
 // Way is one way on offered to the person: what choosing it does, in
 // their words, and the act it does to the task — resume, fix, respec,
-// accept or refuse — with words where the act takes them, "" where the
-// person is to say them.
+// accept, refuse or close — with words where the act takes them, "" where
+// the person is to say them; Cost, what taking it is likely to cost, ""
+// where none was said.
 type Way struct {
 	Label string `json:"label"`
 	Act   string `json:"act"`
 	Words string `json:"words,omitempty"`
+	Cost  string `json:"cost,omitempty"`
 }
 
 // Source is a page of the web an answer cites.
