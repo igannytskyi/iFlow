@@ -178,6 +178,7 @@ const (
 	PaneChat     = "chat"
 	PaneChanges  = "changes"
 	PaneProgress = "progress"
+	PanePhases   = "phases"
 	PaneDoc      = "doc"
 	PaneNew      = "new"
 )
@@ -188,6 +189,7 @@ const (
 	labelChat     = "Chat"
 	labelChanges  = "Changes"
 	labelProgress = "Progress"
+	labelPhases   = "Phases"
 )
 
 // Program is the iflow program Rex's panes run, and the PATH they find
@@ -208,21 +210,26 @@ func paneOf(iflow Program, label, kind string, args ...string) layout {
 	return iflow.run(label, append([]string{iflow.Bin, "rex", "--pane", kind}, args...)...)
 }
 
-// The shares of an intent's tab: the intents' list of the whole width, the
-// chat of what is left, and the git of the right column's height.
+// The shares of an intent's tab: the left column of the whole width, the
+// intents' list of its height, over how the intent's areas stand and what
+// it spent; the chat of what is left; and the git of the right column's
+// height.
 const (
 	listShare    = 0.20
+	intentsShare = 0.5
 	chatShare    = 0.375
 	changesShare = 0.62
 )
 
 // tabOf is the layout of the tab of the intent in dir: the intents on the
-// left, the chat beside them, and on the right its git over how it goes.
+// left over its areas and costs, the chat beside them, and on the right
+// its git over how it goes.
 func tabOf(iflow Program, dir string) layout {
 	side := func(direction string, ratio float64, before, after layout) layout {
 		return layout{Split: &split{Direction: direction, Ratio: ratio, Before: before, After: after}}
 	}
-	return side("horizontal", listShare, paneOf(iflow, labelIntents, PaneIntents, dir),
+	return side("horizontal", listShare,
+		side("vertical", intentsShare, paneOf(iflow, labelIntents, PaneIntents, dir), paneOf(iflow, labelPhases, PanePhases, dir)),
 		side("horizontal", chatShare, paneOf(iflow, labelChat, PaneChat, dir),
 			side("vertical", changesShare, paneOf(iflow, labelChanges, PaneChanges, dir),
 				paneOf(iflow, labelProgress, PaneProgress, dir))))

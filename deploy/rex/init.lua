@@ -132,9 +132,9 @@ rex.action{
 }
 
 -- After the server restarts, each pane of an intent's tab is iflow again,
--- as it was — the intents, the chat, the git, the progress; a document or
+-- as it was — the intents, the phases, the chat, the git, the progress; a document or
 -- a new intent floated over a tab is not, as it was opened by a click.
 rex.set("resume.trust.iflow", {
-  command = { iflow, "rex", "--pane", { "intents", "chat", "changes", "progress" }, rex.match.under(projects) },
+  command = { iflow, "rex", "--pane", { "intents", "phases", "chat", "changes", "progress" }, rex.match.under(projects) },
   detect  = true,
 })

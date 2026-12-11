@@ -186,11 +186,11 @@ func TestEveryOpenIntentIsATabOfTheWorkbench(t *testing.T) {
 	if tab.Focus {
 		t.Error("a tab was made in front of the one shown")
 	}
-	if got := leaves(tab.Layout); !slices.Equal(got, []string{labelIntents, labelChat, labelChanges, labelProgress}) {
+	if got := leaves(tab.Layout); !slices.Equal(got, []string{labelIntents, labelPhases, labelChat, labelChanges, labelProgress}) {
 		t.Errorf("the tab holds %v", got)
 	}
 	l := tab.Layout.Split
-	if l.Ratio != listShare || l.After.Split.Ratio != chatShare || l.After.Split.After.Split.Ratio != changesShare ||
+	if l.Ratio != listShare || l.Before.Split.Ratio != intentsShare || l.Before.Split.Direction != "vertical" || l.After.Split.Ratio != chatShare || l.After.Split.After.Split.Ratio != changesShare ||
 		l.Direction != "horizontal" || l.After.Split.After.Split.Direction != "vertical" {
 		t.Errorf("the tab is laid out %+v", l)
 	}

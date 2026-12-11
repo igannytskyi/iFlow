@@ -188,6 +188,8 @@ func (app *App) served(ctx context.Context, kind, dir string, h rex.Here, t *rex
 				err = rex.Intents(ctx, w, h, dir, t)
 			case rex.PaneChat:
 				err = rex.Chat(ctx, w, dir, app.Out, typed)
+			case rex.PanePhases:
+				err = rex.Phases(ctx, w, dir, t)
 			case rex.PaneNew:
 				err = rex.NewIntent(ctx, c, h, moved, bounds.Begins.D(), app.Out, typed)
 			default:
