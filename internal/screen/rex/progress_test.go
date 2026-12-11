@@ -92,6 +92,9 @@ func TestProgressShowsWhyAnIntentStopped(t *testing.T) {
 	if drawn := p.draw(80, 10); !strings.Contains(drawn, "TestX failed") || !strings.Contains(drawn, "TestY did not run") {
 		t.Errorf("why it stopped is drawn %q", drawn)
 	}
+	if drawn := p.draw(12, 10); !strings.Contains(drawn, "stopped in a") || !strings.Contains(drawn, "rea 4: TestX") {
+		t.Errorf("why it stopped is not wrapped to the pane: %q", drawn)
+	}
 	on := stop + `{"n":4,"at":"2026-12-11","stage":"resumed","object":"INT-1"}` + "\n"
 	if err := os.WriteFile(record, []byte(on), 0o644); err != nil {
 		t.Fatal(err)

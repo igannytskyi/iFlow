@@ -158,6 +158,9 @@ func (p *progress) draw(width, height int) string {
 		col += n
 	}
 	lines := p.heard[p.shown()].lines
+	if p.shown() == whyStopped {
+		lines = wrapped(lines, width) // read whole: it is the detail itself
+	}
 	rows := max(1, height-1)
 	p.back = max(0, min(p.back, len(lines)-rows))
 	end := len(lines) - p.back
@@ -170,6 +173,20 @@ func (p *progress) draw(width, height int) string {
 		b.WriteString("\r\n" + coloured(clipKept(l, width)))
 	}
 	return b.String()
+}
+
+// wrapped is lines broken to width runes each.
+func wrapped(lines []string, width int) []string {
+	var out []string
+	for _, l := range lines {
+		r := []rune(l)
+		for width > 0 && len(r) > width {
+			out = append(out, string(r[:width]))
+			r = r[width:]
+		}
+		out = append(out, string(r))
+	}
+	return out
 }
 
 // clipKept is l cut to n runes, its spacing kept.
