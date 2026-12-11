@@ -52,8 +52,9 @@ const (
 	magenta = "\x1b[35m"
 	cyan    = "\x1b[36m"
 	// picked is the soft background of what is picked: a row of a list,
-	// a who shown.
-	picked = "\x1b[48;5;254m"
+	// a who shown. It is a colour of its own, not one of the palette's,
+	// which a terminal's theme may turn dark.
+	picked = "\x1b[48;2;222;233;252m"
 )
 
 // paint is s in the colour given.
