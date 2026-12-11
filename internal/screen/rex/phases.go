@@ -14,7 +14,8 @@ import (
 
 // Phases is the pane of how an intent's areas stand and what it spent: a
 // row for each area, its mark and the tokens and money spent in it; the
-// whole; and what each model spent. It is read again as the run carrying
+// whole; what each model spent; and, while it stands stopped, why, as its
+// record says. It is read again as the run carrying
 // the intent moves, and every look where none does.
 func Phases(ctx context.Context, w Watch, dir string, t *Term) error {
 	s := &screen{out: t.Out}
@@ -32,13 +33,52 @@ func Phases(ctx context.Context, w Watch, dir string, t *Term) error {
 		}
 		if doc, err := w.C.Change(ctx, dir); err == nil {
 			st, live := w.C.Run(run)
-			width, _ := t.size()
-			s.show(phasesDrawn(standings(doc.Change, st, live && run != ""), doc.Costs, width))
+			width, height := t.size()
+			drawn := phasesDrawn(standings(doc.Change, st, live && run != ""), doc.Costs, width)
+			if why := stoppedFor(doc); why != "" {
+				drawn += "\n\n" + whyDrawn(why, width, height-strings.Count(drawn, "\n")-3)
+			}
+			s.show(drawn)
 		}
 		if !w.next(ctx) {
 			return nil
 		}
 	}
+}
+
+// stoppedFor is why the intent stopped, as its record says, while it
+// stands stopped; "" where it does not.
+func stoppedFor(doc protocol.ChangeDoc) string {
+	if doc.Change.State != protocol.Stopped {
+		return ""
+	}
+	for _, x := range slices.Backward(doc.Record) {
+		if x.Stage == "stopped" {
+			return x.Note
+		}
+	}
+	return ""
+}
+
+// whyDrawn is why the intent stopped, as the record has it — the detail
+// the chat leaves out — wrapped to width, in at most rows rows.
+func whyDrawn(why string, width, rows int) string {
+	out := []string{paint(red+bold, "why it stopped")}
+	for _, l := range strings.Split(why, "\n") {
+		r := []rune(l)
+		for len(r) > width && width > 0 {
+			out = append(out, string(r[:width]))
+			r = r[width:]
+		}
+		out = append(out, string(r))
+	}
+	if rows > 0 && len(out) > rows {
+		out = append(out[:rows-1], "…")
+	}
+	for i := 1; i < len(out); i++ {
+		out[i] = paint(dim, out[i])
+	}
+	return strings.Join(out, "\n")
 }
 
 // standings is how each area of the intent stands: as the run carrying it

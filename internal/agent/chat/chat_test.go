@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -30,6 +31,27 @@ func (c chatting) Chat(_ context.Context, msgs []llm.Message, _ []llm.Tool) (llm
 	*c.sent = msgs
 	return llm.Message{Content: "turned"}, llm.Usage{}, nil
 }
+
+// speaking is a model that answers every turn with answer.
+type speaking struct {
+	sent   *[]llm.Message
+	answer string
+}
+
+func (c speaking) Name() string { return "speaking" }
+func (c speaking) Ask(context.Context, string, string) (string, llm.Usage, error) {
+	panic("a model that chats is asked in turns")
+}
+func (c speaking) Chat(_ context.Context, msgs []llm.Message, _ []llm.Tool) (llm.Message, llm.Usage, error) {
+	*c.sent = msgs
+	return llm.Message{Content: c.answer}, llm.Usage{}, nil
+}
+
+// stoppedSaid is how a model answers a stop as it is asked to.
+const stoppedSaid = `{"said": "The last check broke. Which way on?", "ways": [` +
+	`{"label": "Carry it on", "act": "resume"}, ` +
+	`{"label": "Redo the plan so the check is kept", "act": "fix", "words": "keep the check"}, ` +
+	`{"label": "Throw it all away", "act": "delete"}]}`
 
 func askAndWait(t *testing.T, th *Thread, m llm.Model, text string) {
 	t.Helper()
@@ -229,15 +251,16 @@ func TestATaskThatStoppedSaysWhyInItsConversation(t *testing.T) {
 	var sent []llm.Message
 	screen := Open(path, nil)
 	service := Open(path, nil)
-	if err := service.Explain(context.Background(), chatting{&sent}, stop); err != nil {
+	if err := service.Explain(context.Background(), speaking{&sent, "Here it is: " + stoppedSaid}, stop); err != nil {
 		t.Fatal(err)
 	}
-	if last := sent[len(sent)-1].Content; !strings.Contains(last, "the landing's tests failed") || !strings.Contains(last, "two short sentences at most") {
-		t.Errorf("the model was not handed why the task stopped:\n%s", last)
+	if last := sent[len(sent)-1].Content; !strings.Contains(last, "the landing's tests failed") || !strings.Contains(last, "never name areas") {
+		t.Errorf("the model was not handed why the task stopped, to say plainly:\n%s", last)
 	}
 	got := service.Messages()
-	if len(got) != 1 || got[0].Role != "model" || got[0].Text != "turned" || got[0].Explains != 2 {
-		t.Fatalf("kept %+v, want the explanation alone", got)
+	want := []Way{{Label: "Carry it on", Act: ActResume}, {Label: "Redo the plan so the check is kept", Act: ActFix, Words: "keep the check"}}
+	if len(got) != 1 || got[0].Role != "model" || got[0].Text != "The last check broke. Which way on?" || got[0].Explains != 2 || !slices.Equal(got[0].Ways, want) {
+		t.Fatalf("kept %+v, want the explanation alone, with the ways that can be done", got)
 	}
 	screen.Reread()
 	if !screen.Explained(2) {
@@ -251,6 +274,39 @@ func TestATaskThatStoppedSaysWhyInItsConversation(t *testing.T) {
 	screen.Reread()
 	if n := len(screen.Messages()); n != 3 {
 		t.Errorf("the screen holds %d turns after its own question, want 3", n)
+	}
+}
+
+// A model that does not answer as asked leaves the person a plain word
+// and the ways on that are always there, not its answer nor the record's.
+func TestAStopTheModelCannotSayLeavesThePlainWaysOn(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	stoppedRecord(t, dir, "stopped in area 6: TestX failed")
+	stop, _ := StopOf(dir)
+	th := Open(filepath.Join(dir, File), nil)
+	var sent []llm.Message
+	if err := th.Explain(context.Background(), speaking{&sent, "The tests failed, sorry."}, stop); err != nil {
+		t.Fatal(err)
+	}
+	got := th.Messages()
+	if len(got) != 1 || strings.Contains(got[0].Text, "TestX") || len(got[0].Ways) == 0 || got[0].Ways[0].Act != ActResume {
+		t.Errorf("kept %+v", got)
+	}
+}
+
+// What a task asks is put plainly, with ways to answer it.
+func TestAQuestionIsPutPlainlyWithWaysToAnswer(t *testing.T) {
+	t.Parallel()
+	th := Open(filepath.Join(t.TempDir(), File), nil)
+	var sent []llm.Message
+	said := `{"said": "It is written. Does it read right?", "ways": [{"label": "Yes", "act": "accept"}, {"label": "No", "act": "refuse"}, {"label": "Carry on", "act": "resume"}]}`
+	if err := th.Brief(context.Background(), speaking{&sent, said}, Question{Key: "1 q", Text: "Accept the specification?"}); err != nil {
+		t.Fatal(err)
+	}
+	got := th.Messages()
+	if len(got) != 1 || got[0].Text != "It is written. Does it read right?" || len(got[0].Ways) != 2 || got[0].Ways[1] != (Way{Label: "No", Act: ActRefuse}) {
+		t.Errorf("kept %+v", got)
 	}
 }
 

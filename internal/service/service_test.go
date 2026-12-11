@@ -432,7 +432,9 @@ func TestOnlyAnOlderServiceIsReplaced(t *testing.T) {
 // A task that failed says why in its conversation before it is shown
 // ended; one stopped by a person, or that landed, says nothing unasked.
 func TestAFailedTaskSaysWhyInItsConversation(t *testing.T) {
-	s := New(context.Background(), Config{Maker: fakeMaker{}, Person: "a test", Model: func() llm.Model { return saying("the tests failed; carry it on") }})
+	s := New(context.Background(), Config{Maker: fakeMaker{}, Person: "a test", Model: func() llm.Model {
+		return saying(`{"said": "the tests failed; carry it on", "ways": [{"label": "Carry it on", "act": "resume"}]}`)
+	}})
 	kept := func(dir string) []chat.Message {
 		return chat.Open(filepath.Join(dir, chat.File), nil).Messages()
 	}
@@ -442,7 +444,7 @@ func TestAFailedTaskSaysWhyInItsConversation(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.explain(flow.View{Repo: filepath.Dir(failed), Dir: failed}, errors.New("landing: the tests failed"), false)
-	if got := kept(failed); len(got) != 1 || got[0].Text != "the tests failed; carry it on" {
+	if got := kept(failed); len(got) != 1 || got[0].Text != "the tests failed; carry it on" || len(got[0].Ways) != 1 {
 		t.Errorf("a failed task's conversation holds %+v", got)
 	}
 	stopped := t.TempDir()
@@ -576,7 +578,7 @@ func TestWhatToConfirmIsSaidInTheTasksConversation(t *testing.T) {
 	t.Cleanup(cancel)
 	dir := t.TempDir()
 	s := New(ctx, Config{Maker: fakeMaker{}, Person: "a test", Model: func() llm.Model {
-		return saying("Open greet.go: Shout must upper-case the greeting. Accept if it does.")
+		return saying(`{"said": "Open greet.go: Shout must upper-case the greeting. Accept if it does.", "ways": [{"label": "Yes", "act": "accept"}]}`)
 	}})
 	ref, err := s.start(filepath.Dir(dir), false, func(changed func()) (Run, error) {
 		return &fakeRun{v: flow.View{Repo: filepath.Dir(dir), Dir: dir}, answer: make(chan bool), changed: changed}, nil

@@ -603,6 +603,19 @@ type ChatMessage struct {
 	Err     bool      `json:"err,omitempty"`
 	// Sources are the pages of the web the answer cites.
 	Sources []Source `json:"sources,omitempty"`
+	// Ways are what the person can do now, offered with the turn: the
+	// first the one the model would take.
+	Ways []Way `json:"ways,omitempty"`
+}
+
+// Way is one way on offered to the person: what choosing it does, in
+// their words, and the act it does to the task — resume, fix, respec,
+// accept or refuse — with words where the act takes them, "" where the
+// person is to say them.
+type Way struct {
+	Label string `json:"label"`
+	Act   string `json:"act"`
+	Words string `json:"words,omitempty"`
 }
 
 // Source is a page of the web an answer cites.

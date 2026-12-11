@@ -43,6 +43,63 @@ type Message struct {
 	// Briefs is the question of the task's that this turn says, unasked,
 	// what the person is to answer to: Question.Key.
 	Briefs string `json:"briefs,omitempty"`
+	// Ways are what the person can do now, offered with an explanation
+	// or a brief, the one the model would take first.
+	Ways []Way `json:"ways,omitempty"`
+}
+
+// Way is one way on offered to the person: what choosing it does, in
+// their words, and what is then done to the task — Act, one of Acts, with
+// Words where the act takes them; Words "" where the person is to say
+// them.
+type Way struct {
+	Label string `json:"label"`
+	Act   string `json:"act"`
+	Words string `json:"words,omitempty"`
+}
+
+// The acts a way can do, as the screens' commands of the same names: carry
+// a stopped task on; carry it again from its plan or its specification,
+// with words on what is to change; accept what it asks; send that back,
+// with why.
+const (
+	ActResume = "resume"
+	ActFix    = "fix"
+	ActRespec = "respec"
+	ActAccept = "accept"
+	ActRefuse = "refuse"
+)
+
+// Wordy says whether act takes words: what is to change, or why.
+func Wordy(act string) bool { return act == ActFix || act == ActRespec || act == ActRefuse }
+
+// plainly is how a turn the model writes unasked is to be written: as a
+// person tells a colleague, with none of the method's inner words, the
+// detail left to the screens' other panes.
+const plainly = ` Write for a person who did not watch the work: plain words, as you would tell a colleague; never name areas or their numbers, units, gates, the estate, admission, assurance, landing, test or function names, file paths, commands, error text or models — the screen shows that detail elsewhere.` +
+	` Write the label and said in the language the person has written in in this conversation, in English if they have not written; write words in English, as they are handed to the agents.`
+
+// spoken is the model's answer read as what it says and the ways it
+// offers, those whose act is one of acts; ok false where the answer is
+// not that.
+func spoken(answer string, acts ...string) (said string, ways []Way, ok bool) {
+	start, end := strings.Index(answer, "{"), strings.LastIndex(answer, "}")
+	if start < 0 || end < start {
+		return "", nil, false
+	}
+	var got struct {
+		Said string `json:"said"`
+		Ways []Way  `json:"ways"`
+	}
+	if json.Unmarshal([]byte(answer[start:end+1]), &got) != nil || strings.TrimSpace(got.Said) == "" {
+		return "", nil, false
+	}
+	for _, w := range got.Ways {
+		if strings.TrimSpace(w.Label) != "" && slices.Contains(acts, w.Act) {
+			ways = append(ways, Way{Label: strings.TrimSpace(w.Label), Act: w.Act, Words: strings.TrimSpace(w.Words)})
+		}
+	}
+	return strings.TrimSpace(got.Said), ways, true
 }
 
 // Thread is one conversation. Its methods may be called from any goroutine.
@@ -340,10 +397,6 @@ func (t *Thread) keep(m Message) {
 	}
 }
 
-// stoppedWays is what a person can do with a task that could not go on, in
-// the words the screens give them.
-const stoppedWays = `carry it on from where it stopped (the task's play button); carry it again from its specification or from its plan, with words on what is to change (in Costs, under what it leaves you); start a new intent for it; settle an escalation with a decision, when there is nothing to change and something to decide; or close the task`
-
 // Stop is how a task's record ends when the task could not go on: the
 // crossing, and why it stopped.
 type Stop struct {
@@ -393,18 +446,25 @@ func (t *Thread) Explain(ctx context.Context, m llm.Model, stop Stop) error {
 		about = t.About()
 	}
 	brief := Message{Role: "person", Text: "The task has stopped and cannot go on by itself. Its record says:\n\n" + stop.Why +
-		"\n\nWrite to the person, unasked, in plain words a person reads at a glance, with no markup, no tool calls and no file contents:" +
-		" two short sentences at most — what went wrong, in terms of the work and not of the machinery, and the one way you would take among theirs: " + stoppedWays + "." +
-		" Nothing else." +
-		" Write in the language the person has written in in this conversation, in English if they have not written."}
+		"\n\nAnswer with one JSON object and nothing else, no tool calls:" +
+		` {"said": "...", "ways": [{"label": "...", "act": "...", "words": "..."}]}.` +
+		" said: at most three short sentences — what went wrong in the work, what that means for the person, and a question asking them which way to go on." +
+		" ways: two to four ways on, the one you would take first, each something that can be done at once: act " + ActResume + " carries it on from where it stopped;" +
+		" act " + ActFix + " carries it again from its plan and act " + ActRespec + " from its specification, each with words saying to the agents exactly what is to change." +
+		" label: what choosing the way does, in a few plain words." + plainly}
 	b := t.bounds()
 	answer, _, u, err := ask(ctx, m, b, about, "", append(recent(history, b.Chat.HistoryRunes), brief), nil)
-	a := Message{At: time.Now(), Role: "model", Text: strings.TrimSpace(answer), Usage: u, Explains: stop.N}
-	if err == nil && a.Text == "" {
-		err = errors.New("the model gave no answer")
+	a := Message{At: time.Now(), Role: "model", Usage: u, Explains: stop.N}
+	if err == nil {
+		said, ways, ok := spoken(answer, ActResume, ActFix, ActRespec)
+		a.Text, a.Ways = said, ways
+		if !ok {
+			err = errors.New("the model did not answer as asked")
+		}
 	}
 	if err != nil {
-		a.Text, a.Err = "The task stopped: "+stop.Why+"\n\nIt could not be explained: "+err.Error(), true
+		a.Text, a.Err = "It stopped, and why could not be put into words. What happened is in the Phases pane.", true
+		a.Ways = []Way{{Label: "Carry it on from where it stopped", Act: ActResume}, {Label: "Redo it from its plan — you say what to change", Act: ActFix}}
 	}
 	t.mu.Lock()
 	t.msgs = append(t.msgs, a)
@@ -453,19 +513,24 @@ func (t *Thread) Brief(ctx context.Context, m llm.Model, q Question) error {
 		about = t.About()
 	}
 	brief := Message{Role: "person", Text: "The task waits for the person's answer. It asks them:\n\n" + q.Text +
-		"\n\nWrite to the person, unasked, in plain words a person reads at a glance, with no markup, no tool calls and no file contents:" +
-		" two short sentences at most — what exactly they are to confirm, and where to look (a file, a command, a screen) to see it holds." +
-		" Nothing else: no summary of the change beyond what the confirming needs, no list, no advice on how to answer." +
-		" Say only what the task's documents say." +
-		" Write in the language the person has written in in this conversation, in English if they have not written."}
+		"\n\nAnswer with one JSON object and nothing else, no tool calls:" +
+		` {"said": "...", "ways": [{"label": "...", "act": "...", "words": "..."}]}.` +
+		" said: at most three short sentences — what the work has come to, what exactly they are asked to confirm, and the question to them. Say only what the task's documents say." +
+		" ways: two or three: act " + ActAccept + " confirms it; act " + ActRefuse + " sends it back, with words saying to the agents why — leave words empty where only the person can say why." +
+		" label: what choosing the way does, in a few plain words." + plainly}
 	b := t.bounds()
 	answer, _, u, err := ask(ctx, m, b, about, "", append(recent(history, b.Chat.HistoryRunes), brief), nil)
-	a := Message{At: time.Now(), Role: "model", Text: strings.TrimSpace(answer), Usage: u, Briefs: q.Key}
-	if err == nil && a.Text == "" {
-		err = errors.New("the model gave no answer")
+	a := Message{At: time.Now(), Role: "model", Usage: u, Briefs: q.Key}
+	if err == nil {
+		said, ways, ok := spoken(answer, ActAccept, ActRefuse)
+		a.Text, a.Ways = said, ways
+		if !ok {
+			err = errors.New("the model did not answer as asked")
+		}
 	}
 	if err != nil {
-		a.Text, a.Err = "The task waits for your answer:\n\n"+q.Text+"\n\nWhat to confirm could not be summed up: "+err.Error(), true
+		a.Text, a.Err = "It waits for your answer: "+q.Text, true
+		a.Ways = []Way{{Label: "Yes, go on", Act: ActAccept}, {Label: "No — you say why", Act: ActRefuse}}
 	}
 	t.mu.Lock()
 	t.msgs = append(t.msgs, a)

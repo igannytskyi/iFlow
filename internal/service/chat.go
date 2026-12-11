@@ -62,6 +62,9 @@ func state(r protocol.ChatRef, th *chat.Thread) protocol.ChatState {
 		Messages: []protocol.ChatMessage{}}
 	for _, m := range th.Messages() {
 		msg := protocol.ChatMessage{At: m.At, Role: m.Role, Text: m.Text, Model: m.Usage.Model, CostUSD: m.Usage.CostUSD, Err: m.Err}
+		for _, w := range m.Ways {
+			msg.Ways = append(msg.Ways, protocol.Way(w))
+		}
 		for _, c := range m.Sources {
 			msg.Sources = append(msg.Sources, protocol.Source{URL: c.URL, Title: c.Title})
 		}

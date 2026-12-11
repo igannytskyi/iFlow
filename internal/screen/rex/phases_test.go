@@ -66,3 +66,16 @@ func TestThePhasesShowWhatEachAreaAndModelSpent(t *testing.T) {
 		t.Error("an intent that spent nothing does not say so")
 	}
 }
+
+// Why an intent stopped is shown whole, wrapped to the pane, and cut to
+// the rows it is given.
+func TestWhyAnIntentStoppedIsWrappedToThePane(t *testing.T) {
+	t.Parallel()
+	got := strings.Split(plain(whyDrawn("abcdefghij\nkl", 4, 0)), "\n")
+	if want := []string{"why it stopped", "abcd", "efgh", "ij", "kl"}; strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("drawn %q", got)
+	}
+	if got := strings.Split(plain(whyDrawn("abcdefghij\nkl", 4, 3)), "\n"); len(got) != 3 || got[2] != "…" {
+		t.Errorf("cut to three rows, drawn %q", got)
+	}
+}

@@ -134,6 +134,29 @@ func until(t *testing.T, out *written, want string) {
 	}
 }
 
+// A way on offered is chosen by its number; one that takes the person's
+// words asks for them first, and is done with them.
+func TestAWayOnIsChosenByItsNumber(t *testing.T) {
+	t.Parallel()
+	out := &bytes.Buffer{}
+	tk := &talking{out: out, mine: map[string]int{}}
+	tk.offer([]protocol.Way{{Label: "Yes", Act: "accept"}, {Label: "Send it back", Act: "refuse"}})
+	if !strings.Contains(plain(out.String()), "  2 Send it back") {
+		t.Fatalf("the ways were offered as %q", plain(out.String()))
+	}
+	tk.command(context.Background(), "2")
+	if !strings.Contains(out.String(), "In a line, why?") || len(tk.mine) != 0 {
+		t.Fatalf("a way that takes words did not ask for them: %q", out.String())
+	}
+	tk.command(context.Background(), "too loud")
+	if !strings.Contains(out.String(), "— Send it back") || !strings.Contains(out.String(), "/refuse needs a question asked") || len(tk.mine) != 0 {
+		t.Errorf("the way was not done with the words: %q", out.String())
+	}
+	if tk.ways != nil || tk.wording != nil {
+		t.Error("the ways stand once one is taken")
+	}
+}
+
 // The chat asks the task's question, telling Rex once that the person is
 // needed, takes the command typed to answer it, telling Rex the need is
 // gone, and says how the run ended.
@@ -152,8 +175,7 @@ func TestTheChatAsksTheTasksQuestionAndTakesTheAnswer(t *testing.T) {
 	typed, typing := io.Pipe()
 	out := &written{}
 	go func() { _ = Chat(ctx, w, change, out, Lines(ctx, typed)) }()
-	until(t, out, "the task asks you")
-	until(t, out, "Accept the specification?")
+	until(t, out, "It waits for your answer.")
 	blocked := programStatus(standingAs{"blocked", "question", "shout: " + waitingSaid, -1})
 	until(t, out, blocked)
 	_, _ = io.WriteString(typing, "/refuse\n")

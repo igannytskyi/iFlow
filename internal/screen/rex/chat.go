@@ -8,6 +8,7 @@ import (
 	"io"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -42,6 +43,9 @@ const chatHelp = `words of your own go to the model, which knows the task
 /stop              stop the run carrying it
 /help              this`
 
+// chatIntro is what the chat says when it begins.
+const chatIntro = "Write to me about this intent. When something needs you, I say what and offer ways on: type the way's number. /help lists the rest."
+
 // Chat is the pane the person works on a task from: the conversation with
 // the model about the task, the questions the task asks and how its runs
 // end, and what the person types — words to the model, or a command to the
@@ -56,7 +60,7 @@ func Chat(ctx context.Context, w Watch, dir string, out io.Writer, typed <-chan 
 	}
 	t := &talking{c: w.C, dir: dir, ref: ref, out: out, mine: map[string]int{}}
 	if doc, err := w.C.Change(ctx, dir); err == nil {
-		fmt.Fprintf(out, "%s\n%s\n\n", paint(bold, clip(cmp.Or(doc.Change.Statement, doc.Change.Name), 400)), paint(dim, chatHelp))
+		fmt.Fprintf(out, "%s\n%s\n\n", paint(bold, clip(cmp.Or(doc.Change.Statement, doc.Change.Name), 400)), paint(dim, chatIntro))
 	}
 	for {
 		if err := t.look(ctx); err != nil {
@@ -98,6 +102,11 @@ type talking struct {
 	// stoppedWhy is why the task stopped, while it stands stopped; told,
 	// what Rex was last told of how the task stands.
 	stoppedWhy, told string
+	// ways are the ways on offered last, chosen by their number, while
+	// they stand; wording, the one chosen that waits for the person's
+	// words.
+	ways    []protocol.Way
+	wording *protocol.Way
 }
 
 // look writes what moved, and tells Rex how the task stands where that
@@ -145,7 +154,7 @@ func (t *talking) read(ctx context.Context) error {
 		if err := t.c.Watch(ctx, run); err != nil {
 			return err
 		}
-		t.run, t.asked, t.stopTold, t.stoppedWhy = run, 0, false, ""
+		t.run, t.asked, t.stopTold, t.stoppedWhy, t.ways, t.wording = run, 0, false, "", nil, nil
 	}
 	if s, ok := t.c.Chat(t.ref); ok {
 		for _, m := range s.Messages[min(t.said, len(s.Messages)):] {
@@ -154,10 +163,11 @@ func (t *talking) read(ctx context.Context) error {
 				t.mine[m.Text]--
 			case m.Role == "person":
 				fmt.Fprintf(t.out, "%s %s\n", paint(cyan+bold, "you ›"), m.Text)
-			case m.Err:
-				fmt.Fprintf(t.out, "%s %s\n", paint(red+bold, "model ✗"), m.Text)
 			default:
-				fmt.Fprintf(t.out, "%s %s\n%s\n", paint(magenta+bold, "model ›"), strings.TrimSpace(m.Text), paint(dim, fmt.Sprintf("  %s, $%.4f", m.Model, m.CostUSD)))
+				fmt.Fprintf(t.out, "%s %s\n", paint(magenta+bold, "iFlow ›"), strings.TrimSpace(m.Text))
+				if len(m.Ways) > 0 {
+					t.offer(m.Ways)
+				}
 			}
 		}
 		t.said = len(s.Messages)
@@ -168,11 +178,13 @@ func (t *talking) read(ctx context.Context) error {
 	}
 	if s, ok := t.c.Run(t.run); t.run != "" && ok {
 		if s.Question != "" && s.Asked != t.asked {
-			fmt.Fprintf(t.out, "\n%s\n%s\n%s\n", paint(magenta+bold, "the task asks you"), s.Question, paint(dim, "/accept, or /refuse and why"))
+			// What is asked is put by the model, plainly, with ways to
+			// answer; until it is, the person is told it waits.
+			fmt.Fprintf(t.out, "\n%s\n", paint(magenta, "It waits for your answer."))
 			t.asked = s.Asked
 		}
 		if s.Finished && t.ended != t.run {
-			fmt.Fprintf(t.out, "\n%s\n", outcome(s.Outcome, s.Error))
+			fmt.Fprintf(t.out, "\n%s\n", outcome(s.Outcome))
 			t.ended = t.run
 		}
 		if !s.Finished {
@@ -188,9 +200,12 @@ func (t *talking) read(ctx context.Context) error {
 	}
 	for _, x := range slices.Backward(doc.Record) {
 		if x.Stage == "stopped" {
+			// Why is read in the Phases pane; here, what can be done.
 			t.stoppedWhy = x.Note
-			fmt.Fprintf(t.out, "\n%s\n%s\n%s\n", paint(red+bold, "the task stopped"), x.Note,
-				paint(dim, "/fix what to mend carries it again from its plan; /resume carries it on as it is"))
+			if len(t.ways) == 0 {
+				fmt.Fprintf(t.out, "\n%s %s\n", paint(magenta+bold, "iFlow ›"), "It stopped and cannot go on by itself. What happened is in the Phases pane. Which way on?")
+				t.offer(stoppedWays)
+			}
 			break
 		}
 	}
@@ -202,6 +217,16 @@ func (t *talking) read(ctx context.Context) error {
 // the model.
 func (t *talking) command(ctx context.Context, line string) {
 	if line == "" {
+		return
+	}
+	if t.wording != nil {
+		w := *t.wording
+		t.wording, w.Words = nil, line
+		t.take(ctx, w)
+		return
+	}
+	if n, err := strconv.Atoi(line); err == nil && n >= 1 && n <= len(t.ways) {
+		t.take(ctx, t.ways[n-1])
 		return
 	}
 	verb, rest, _ := strings.Cut(line, " ")
@@ -255,6 +280,41 @@ func (t *talking) command(ctx context.Context, line string) {
 	}
 }
 
+// stoppedWays are the ways on from a stop always there, offered where
+// the model offered none.
+var stoppedWays = []protocol.Way{
+	{Label: "Carry it on from where it stopped", Act: "resume"},
+	{Label: "Redo it from its plan — you say what to change", Act: "fix"},
+	{Label: "Redo it from its specification — you say what to change", Act: "respec"},
+}
+
+// offer writes the ways on, numbered, and holds them to be chosen.
+func (t *talking) offer(ways []protocol.Way) {
+	for i, w := range ways {
+		fmt.Fprintf(t.out, "  %s %s\n", paint(blue+bold, strconv.Itoa(i+1)), w.Label)
+	}
+	fmt.Fprintln(t.out, paint(dim, "  type a number, or write to me"))
+	t.ways, t.wording = ways, nil
+}
+
+// take does the way chosen: asks first for the words it takes, where the
+// person is to say them.
+func (t *talking) take(ctx context.Context, w protocol.Way) {
+	wordy := w.Act == "fix" || w.Act == "respec" || w.Act == "refuse"
+	if wordy && w.Words == "" {
+		ask := "In a line, what is to change?"
+		if w.Act == "refuse" {
+			ask = "In a line, why?"
+		}
+		fmt.Fprintln(t.out, paint(magenta, ask))
+		t.wording = &w
+		return
+	}
+	fmt.Fprintln(t.out, paint(dim, "  — "+w.Label))
+	t.ways = nil
+	t.command(ctx, strings.TrimSpace("/"+w.Act+" "+w.Words))
+}
+
 // begun takes the run a command began as the task's, and says so.
 func (t *talking) begun(_ string, err error) error {
 	if err != nil {
@@ -266,12 +326,12 @@ func (t *talking) begun(_ string, err error) error {
 }
 
 // outcome is how a run ended, in its colour.
-func outcome(o protocol.Outcome, why string) string {
+func outcome(o protocol.Outcome) string {
 	switch o {
 	case protocol.EndLanded, protocol.EndHolds:
 		return paint(green+bold, "— "+string(o))
 	case protocol.EndStopped:
-		return paint(yellow+bold, "— stopped: /resume carries it on, /fix what to mend")
+		return paint(yellow+bold, "— stopped")
 	}
-	return paint(red+bold, "— "+cmp.Or(why, string(o)))
+	return paint(red+bold, "— it could not go on")
 }
