@@ -48,10 +48,11 @@ func (c speaking) Chat(_ context.Context, msgs []llm.Message, _ []llm.Tool) (llm
 }
 
 // stoppedSaid is how a model answers a stop as it is asked to.
-const stoppedSaid = `{"said": "The last check broke. Which way on?", "ways": [` +
-	`{"label": "Carry it on", "act": "resume"}, ` +
-	`{"label": "Redo the plan so the check is kept", "act": "fix", "words": "keep the check"}, ` +
-	`{"label": "Throw it all away", "act": "delete"}]}`
+const stoppedSaid = "The last check broke.\n\nWhich way on?\n---\n" +
+	"resume | Carry it on |\n" +
+	"2. fix | Redo the plan so the check is kept | keep the check\n" +
+	"delete | Throw it all away |\n" +
+	"not a way at all"
 
 func askAndWait(t *testing.T, th *Thread, m llm.Model, text string) {
 	t.Helper()
@@ -251,7 +252,7 @@ func TestATaskThatStoppedSaysWhyInItsConversation(t *testing.T) {
 	var sent []llm.Message
 	screen := Open(path, nil)
 	service := Open(path, nil)
-	if err := service.Explain(context.Background(), speaking{&sent, "Here it is: " + stoppedSaid}, stop); err != nil {
+	if err := service.Explain(context.Background(), speaking{&sent, stoppedSaid}, stop); err != nil {
 		t.Fatal(err)
 	}
 	if last := sent[len(sent)-1].Content; !strings.Contains(last, "the landing's tests failed") || !strings.Contains(last, "never name areas") || !strings.Contains(last, "find out what really happened") {
@@ -259,7 +260,7 @@ func TestATaskThatStoppedSaysWhyInItsConversation(t *testing.T) {
 	}
 	got := service.Messages()
 	want := []Way{{Label: "Carry it on", Act: ActResume}, {Label: "Redo the plan so the check is kept", Act: ActFix, Words: "keep the check"}}
-	if len(got) != 1 || got[0].Role != "model" || got[0].Text != "The last check broke. Which way on?" || got[0].Explains != 2 || !slices.Equal(got[0].Ways, want) {
+	if len(got) != 1 || got[0].Role != "model" || got[0].Text != "The last check broke.\n\nWhich way on?" || got[0].Explains != 2 || !slices.Equal(got[0].Ways, want) {
 		t.Fatalf("kept %+v, want the explanation alone, with the ways that can be done", got)
 	}
 	screen.Reread()
@@ -277,9 +278,9 @@ func TestATaskThatStoppedSaysWhyInItsConversation(t *testing.T) {
 	}
 }
 
-// A model that does not answer as asked leaves the person a plain word,
-// not its answer nor the record's, and no ways on it did not find.
-func TestAStopTheModelCannotSayIsSaidPlainlyWithNoWaysMadeUp(t *testing.T) {
+// A model that writes no ways leaves its words said whole, and no ways
+// it did not offer.
+func TestAStopSaidWithoutWaysIsSaidWhole(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	stoppedRecord(t, dir, "stopped in area 6: TestX failed")
@@ -290,7 +291,7 @@ func TestAStopTheModelCannotSayIsSaidPlainlyWithNoWaysMadeUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := th.Messages()
-	if len(got) != 1 || strings.Contains(got[0].Text, "TestX") || len(got[0].Ways) != 0 {
+	if len(got) != 1 || got[0].Text != "The tests failed, sorry." || got[0].Err || len(got[0].Ways) != 0 {
 		t.Errorf("kept %+v", got)
 	}
 }
@@ -300,7 +301,7 @@ func TestAQuestionIsPutPlainlyWithWaysToAnswer(t *testing.T) {
 	t.Parallel()
 	th := Open(filepath.Join(t.TempDir(), File), nil)
 	var sent []llm.Message
-	said := `{"said": "It is written. Does it read right?", "ways": [{"label": "Yes", "act": "accept"}, {"label": "No", "act": "refuse"}, {"label": "Carry on", "act": "resume"}]}`
+	said := "It is written. Does it read right?\n---\naccept | Yes |\nrefuse | No |\nresume | Carry on |"
 	if err := th.Brief(context.Background(), speaking{&sent, said}, Question{Key: "1 q", Text: "Accept the specification?"}); err != nil {
 		t.Fatal(err)
 	}
@@ -317,7 +318,7 @@ func TestAStopExplainedInAnEarlierFormIsExplainedAgain(t *testing.T) {
 	stoppedRecord(t, dir, "stopped in area 6: the tests failed")
 	stop, _ := StopOf(dir)
 	path := filepath.Join(dir, File)
-	if err := os.WriteFile(path, []byte(`{"role":"model","text":"old words","explains":2}`+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(`{"role":"model","text":"old words","explains":2,"form":2}`+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	th := Open(path, nil)

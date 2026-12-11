@@ -53,7 +53,7 @@ type Message struct {
 
 // spokenForm is the form a turn written unasked is asked in now: what
 // happened found out and said plainly, with ways on of the case's own.
-const spokenForm = 2
+const spokenForm = 3
 
 // Way is one way on offered to the person: what choosing it does, in
 // their words, and what is then done to the task — Act, one of Acts, with
@@ -84,29 +84,40 @@ func Wordy(act string) bool { return act == ActFix || act == ActRespec || act ==
 // person tells a colleague, with none of the method's inner words, the
 // detail left to the screens' other panes.
 const plainly = ` Write for a person who did not watch the work: plain words, as you would tell a colleague; never name areas or their numbers, units, gates, the estate, admission, assurance, landing, test or function names, file paths, commands, error text or models — say what they mean instead.` +
-	` Write the label and said in the language the person has written in in this conversation, in English if they have not written; write words in English, as they are handed to the agents.`
+	` Write what you say and the labels in the language the person has written in in this conversation, in English if they have not written; write words in English, as they are handed to the agents.`
+
+// waysForm is how the model is asked to write a turn with ways on: its
+// words, then a line of three dashes, then a way to a line.
+const waysForm = "Write it as plain text, no markup: first what you say to the person; then a line holding only ---; then each way on its own line, as" +
+	" act | label | words — act one of the acts named, label what choosing it does and why in a few plain words, words what the agents are told, empty where none."
 
 // spoken is the model's answer read as what it says and the ways it
-// offers, those whose act is one of acts; ok false where the answer is
-// not that.
+// offers, those whose act is one of acts; ok false where it says nothing.
+// An answer without the line of dashes is all said, with no ways.
 func spoken(answer string, acts ...string) (said string, ways []Way, ok bool) {
-	start, end := strings.Index(answer, "{"), strings.LastIndex(answer, "}")
-	if start < 0 || end < start {
-		return "", nil, false
-	}
-	var got struct {
-		Said string `json:"said"`
-		Ways []Way  `json:"ways"`
-	}
-	if json.Unmarshal([]byte(answer[start:end+1]), &got) != nil || strings.TrimSpace(got.Said) == "" {
-		return "", nil, false
-	}
-	for _, w := range got.Ways {
-		if strings.TrimSpace(w.Label) != "" && slices.Contains(acts, w.Act) {
-			ways = append(ways, Way{Label: strings.TrimSpace(w.Label), Act: w.Act, Words: strings.TrimSpace(w.Words)})
+	lines := strings.Split(strings.TrimSpace(answer), "\n")
+	cut := len(lines)
+	for i := len(lines) - 1; i >= 0; i-- {
+		if strings.TrimSpace(lines[i]) == "---" {
+			cut = i
+			break
 		}
 	}
-	return strings.TrimSpace(got.Said), ways, true
+	said = strings.TrimSpace(strings.Join(lines[:cut], "\n"))
+	for _, l := range lines[min(cut+1, len(lines)):] {
+		parts := strings.SplitN(strings.TrimLeft(strings.TrimSpace(l), "-*0123456789. "), "|", 3)
+		if len(parts) < 2 {
+			continue
+		}
+		w := Way{Act: strings.ToLower(strings.TrimSpace(parts[0])), Label: strings.TrimSpace(parts[1])}
+		if len(parts) == 3 {
+			w.Words = strings.TrimSpace(parts[2])
+		}
+		if w.Label != "" && slices.Contains(acts, w.Act) {
+			ways = append(ways, w)
+		}
+	}
+	return said, ways, said != ""
 }
 
 // Thread is one conversation. Its methods may be called from any goroutine.
@@ -454,10 +465,9 @@ func (t *Thread) Explain(ctx context.Context, m llm.Model, stop Stop) error {
 	}
 	brief := Message{Role: "person", Text: "The task has stopped and cannot go on by itself. Its record says:\n\n" + stop.Why +
 		"\n\nFirst find out what really happened: read what you need of the project and of the task's documents — the code, the tests the record names, what they check and why they fail — until you know the cause, not only the symptom." +
-		" Then answer with one JSON object and nothing else:" +
-		` {"said": "...", "ways": [{"label": "...", "act": "...", "words": "..."}]}.` +
-		" said: your analysis for the person, in short clear sentences, as one paragraph or two: what the work was trying to do, what went wrong and why — the cause you found — and your conclusion: what has to change for it to succeed, and whose decision that is. End with a question asking which way to take." +
-		" ways: the ways on that fit this case, best first — each a concrete step with its reason in its label, as \"Make the new tests check only what the change promises, so they stop depending on how it is built inside\"; never a bare \"carry it on\" or \"redo it\"." +
+		" Then answer. " + waysForm +
+		" What you say: your analysis for the person, in short clear sentences, as one paragraph or two: what the work was trying to do, what went wrong and why — the cause you found — and your conclusion: what has to change for it to succeed, and whose decision that is. End with a question asking which way to take." +
+		" The ways: those that fit this case, best first — each a concrete step with its reason in its label, as \"Make the new tests check only what the change promises, so they stop depending on how it is built inside\"; never a bare \"carry it on\" or \"redo it\"." +
 		" Act " + ActResume + " carries it on from where it stopped — offer it only where carrying on as it is could succeed;" +
 		" act " + ActFix + " carries it again from its plan and act " + ActRespec + " from its specification, each with words telling the agents exactly what is to change and why." +
 		plainly}
@@ -522,10 +532,9 @@ func (t *Thread) Brief(ctx context.Context, m llm.Model, q Question) error {
 	}
 	brief := Message{Role: "person", Text: "The task waits for the person's answer. It asks them:\n\n" + q.Text +
 		"\n\nFirst read what you need of the task's documents and of the project to know what the person is really deciding." +
-		" Then answer with one JSON object and nothing else:" +
-		` {"said": "...", "ways": [{"label": "...", "act": "...", "words": "..."}]}.` +
-		" said: in short clear sentences, what the work has come to, what exactly they are asked to confirm and what it means if they do — anything you found that should make them doubt it — and the question to them. Say only what the documents and the code show." +
-		" ways: act " + ActAccept + " confirms it; act " + ActRefuse + " sends it back, with words telling the agents what is wrong and why — offer each concrete reason you found as its own way, and one with empty words where only the person can say why." +
+		" Then answer. " + waysForm +
+		" What you say: in short clear sentences, what the work has come to, what exactly they are asked to confirm and what it means if they do — anything you found that should make them doubt it — and the question to them. Say only what the documents and the code show." +
+		" The ways: act " + ActAccept + " confirms it; act " + ActRefuse + " sends it back, with words telling the agents what is wrong and why — offer each concrete reason you found as its own way, and one with empty words where only the person can say why." +
 		" Each label says the step and its reason in plain words." + plainly}
 	b := t.bounds()
 	answer, _, u, err := ask(ctx, m, b, about, t.Root, append(recent(history, b.Chat.HistoryRunes), brief), nil)

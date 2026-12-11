@@ -433,7 +433,7 @@ func TestOnlyAnOlderServiceIsReplaced(t *testing.T) {
 // ended; one stopped by a person, or that landed, says nothing unasked.
 func TestAFailedTaskSaysWhyInItsConversation(t *testing.T) {
 	s := New(context.Background(), Config{Maker: fakeMaker{}, Person: "a test", Model: func() llm.Model {
-		return saying(`{"said": "the tests failed; carry it on", "ways": [{"label": "Carry it on", "act": "resume"}]}`)
+		return saying("the tests failed; carry it on\n---\nresume | Carry it on |")
 	}})
 	kept := func(dir string) []chat.Message {
 		return chat.Open(filepath.Join(dir, chat.File), nil).Messages()
@@ -578,7 +578,7 @@ func TestWhatToConfirmIsSaidInTheTasksConversation(t *testing.T) {
 	t.Cleanup(cancel)
 	dir := t.TempDir()
 	s := New(ctx, Config{Maker: fakeMaker{}, Person: "a test", Model: func() llm.Model {
-		return saying(`{"said": "Open greet.go: Shout must upper-case the greeting. Accept if it does.", "ways": [{"label": "Yes", "act": "accept"}]}`)
+		return saying("Open greet.go: Shout must upper-case the greeting. Accept if it does.\n---\naccept | Yes |")
 	}})
 	ref, err := s.start(filepath.Dir(dir), false, func(changed func()) (Run, error) {
 		return &fakeRun{v: flow.View{Repo: filepath.Dir(dir), Dir: dir}, answer: make(chan bool), changed: changed}, nil
