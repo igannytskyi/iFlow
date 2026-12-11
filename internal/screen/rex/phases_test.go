@@ -24,6 +24,16 @@ func TestAnIntentsAreasStandAsItsFolderSaysWhereNoRunCarriesIt(t *testing.T) {
 	}
 }
 
+// A count of tokens takes at most five cells, so the columns stand.
+func TestACountOfTokensTakesAtMostFiveCells(t *testing.T) {
+	t.Parallel()
+	for n, want := range map[int]string{950: "950", 12_400: "12.4k", 561_400: "561k", 1_700_000: "1.7M", 11_300_000: "11M"} {
+		if got := tokens(n); got != want {
+			t.Errorf("%d is %q, not %q", n, got, want)
+		}
+	}
+}
+
 // Each area shows its tokens and money, the whole sums them, and each
 // model what it spent, the dearest first; no row is wider than the pane.
 func TestThePhasesShowWhatEachAreaAndModelSpent(t *testing.T) {
@@ -33,6 +43,7 @@ func TestThePhasesShowWhatEachAreaAndModelSpent(t *testing.T) {
 		{Area: 1, Model: "openrouter/deepseek/flash", Input: 1000, CacheRead: 500, Output: 200, CostUSD: 0.001},
 		{Area: 2, Model: "openrouter/deepseek/flash", Input: 10_000, Output: 2_000, CostUSD: 0.004},
 		{Area: 2, Model: "anthropic/opus", Input: 20_000, Output: 1_000, CostUSD: 0.05},
+		{Area: 5, Actor: "go test", What: "the suite"},
 	}
 	drawn := plain(phasesDrawn(areas, costs, 40))
 	for _, want := range []string{"✓ intent", "1.5k", "$0.001", "● admission", "· execution", "31.5k", "$0.055"} {
@@ -42,6 +53,9 @@ func TestThePhasesShowWhatEachAreaAndModelSpent(t *testing.T) {
 	}
 	if opus, flash := strings.Index(drawn, "opus"), strings.Index(drawn, "flash"); opus < 0 || flash < 0 || opus > flash {
 		t.Errorf("the models are not dearest first:\n%s", drawn)
+	}
+	if strings.Contains(drawn, "go test") {
+		t.Errorf("a tool's work is shown as a model's:\n%s", drawn)
 	}
 	for _, r := range strings.Split(plain(phasesDrawn(areas, costs, 12)), "\n") {
 		if n := len([]rune(r)); n > 12 {

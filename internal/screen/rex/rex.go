@@ -215,7 +215,7 @@ func paneOf(iflow Program, label, kind string, args ...string) layout {
 // it spent; the chat of what is left; and the git of the right column's
 // height.
 const (
-	listShare    = 0.20
+	listShare    = 0.22
 	intentsShare = 0.5
 	chatShare    = 0.375
 	changesShare = 0.62

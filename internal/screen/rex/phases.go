@@ -85,11 +85,13 @@ func phasesDrawn(areas [7]protocol.Status, costs []protocol.Cost, width int) str
 		if k.Area >= 1 && k.Area <= 6 {
 			byArea[k.Area].add(k)
 		}
-		m := cmp.Or(k.Model, k.Actor)
-		if models[m] == nil {
-			models[m] = &tally{}
+		if k.Model == "" {
+			continue // a tool's work, as a test run: no model spent it
 		}
-		models[m].add(k)
+		if models[k.Model] == nil {
+			models[k.Model] = &tally{}
+		}
+		models[k.Model].add(k)
 	}
 	var rows []string
 	line := func(s string) { rows = append(rows, s) }
@@ -168,11 +170,16 @@ func mark(s protocol.Status) string {
 	return paint(dim, "·")
 }
 
-// tokens is a count of tokens, short: 950, 12.4k, 1.2M.
+// tokens is a count of tokens in at most five cells: 950, 12.4k, 562k,
+// 1.7M, 11M.
 func tokens(n int) string {
 	switch {
+	case n >= 10_000_000:
+		return fmt.Sprintf("%.0fM", float64(n)/1e6)
 	case n >= 1_000_000:
 		return fmt.Sprintf("%.1fM", float64(n)/1e6)
+	case n >= 100_000:
+		return fmt.Sprintf("%.0fk", float64(n)/1e3)
 	case n >= 1_000:
 		return fmt.Sprintf("%.1fk", float64(n)/1e3)
 	}
