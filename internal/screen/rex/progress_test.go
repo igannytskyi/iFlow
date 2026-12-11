@@ -73,3 +73,31 @@ func TestProgressShowsTheLatestWhoUntilOneIsChosen(t *testing.T) {
 		t.Errorf("G leaves the pane %d rows back", p.back)
 	}
 }
+
+// An intent that stopped shows why, as its record has it, first among the
+// whos and shown at once; once it goes on, that is gone.
+func TestProgressShowsWhyAnIntentStopped(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	record := filepath.Join(dir, "record.jsonl")
+	stop := `{"n":3,"at":"2026-12-11","stage":"stopped","object":"INT-1","note":"stopped in area 4: TestX failed\nTestY did not run"}` + "\n"
+	if err := os.WriteFile(record, []byte(stop), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p := &progress{dir: dir, box: filepath.Join(dir, "console"), heard: map[string]*heard{}}
+	p.look()
+	if p.shown() != whyStopped || len(p.whos) == 0 || p.whos[0] != whyStopped {
+		t.Fatalf("the pane shows %q of %v", p.shown(), p.whos)
+	}
+	if drawn := p.draw(80, 10); !strings.Contains(drawn, "TestX failed") || !strings.Contains(drawn, "TestY did not run") {
+		t.Errorf("why it stopped is drawn %q", drawn)
+	}
+	on := stop + `{"n":4,"at":"2026-12-11","stage":"resumed","object":"INT-1"}` + "\n"
+	if err := os.WriteFile(record, []byte(on), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p.look()
+	if slices.Contains(p.whos, whyStopped) {
+		t.Error("why it stopped is shown once it goes on")
+	}
+}

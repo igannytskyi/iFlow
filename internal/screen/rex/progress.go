@@ -26,7 +26,7 @@ func Progress(ctx context.Context, dir string, read time.Duration, t *Term) erro
 		return err
 	}
 	defer t.close()
-	p := &progress{box: filepath.Join(dir, artifact.ConsoleDir), heard: map[string]*heard{}}
+	p := &progress{dir: dir, box: filepath.Join(dir, artifact.ConsoleDir), heard: map[string]*heard{}}
 	s := &screen{out: t.Out}
 	tick := time.NewTicker(read)
 	defer tick.Stop()
@@ -57,7 +57,11 @@ type heard struct {
 
 // progress is the pane's hold on an intent's consoles.
 type progress struct {
-	box   string
+	dir string
+	box string
+	// stop is the crossing of the record the intent stopped on, shown
+	// as the who whyStopped; 0 while it does not stand stopped.
+	stop  int
 	whos  []string
 	heard map[string]*heard
 	// latest is the who that said something last; chosen, the one the
@@ -93,6 +97,27 @@ func (p *progress) look() {
 			}
 		}
 		p.latest = who
+	}
+	p.lookStop()
+}
+
+// whyStopped is the who that says why the intent stopped, as its record
+// has it: the detail the chat puts in plain words.
+const whyStopped = "why it stopped"
+
+// lookStop shows why the intent stopped, first among the whos, and the
+// one shown when it newly stopped, while it stands stopped.
+func (p *progress) lookStop() {
+	rec, err := artifact.ReadRecord(p.dir)
+	if err != nil || len(rec) == 0 || rec[len(rec)-1].Stage != "stopped" {
+		p.stop = 0
+		return
+	}
+	last := rec[len(rec)-1]
+	p.whos = append([]string{whyStopped}, p.whos...)
+	p.heard[whyStopped] = &heard{lines: strings.Split(strings.TrimSpace(last.Note), "\n")}
+	if p.stop != last.N {
+		p.stop, p.latest = last.N, whyStopped
 	}
 }
 

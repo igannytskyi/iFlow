@@ -200,11 +200,11 @@ func (t *talking) read(ctx context.Context) error {
 	}
 	for _, x := range slices.Backward(doc.Record) {
 		if x.Stage == "stopped" {
-			// Why is read in the Phases pane; here, what can be done.
+			// What happened, and the ways on, are the model's to find
+			// out and say; the record's words are read in Progress.
 			t.stoppedWhy = x.Note
 			if len(t.ways) == 0 {
-				fmt.Fprintf(t.out, "\n%s %s\n", paint(magenta+bold, "iFlow ›"), "It stopped and cannot go on by itself. What happened is in the Phases pane. Which way on?")
-				t.offer(stoppedWays)
+				fmt.Fprintf(t.out, "\n%s\n", paint(magenta, "It stopped. I am looking into what happened…"))
 			}
 			break
 		}
@@ -278,14 +278,6 @@ func (t *talking) command(ctx context.Context, line string) {
 	if err != nil {
 		fmt.Fprintf(t.out, "%s %v\n", paint(red, "not done:"), err)
 	}
-}
-
-// stoppedWays are the ways on from a stop always there, offered where
-// the model offered none.
-var stoppedWays = []protocol.Way{
-	{Label: "Carry it on from where it stopped", Act: "resume"},
-	{Label: "Redo it from its plan — you say what to change", Act: "fix"},
-	{Label: "Redo it from its specification — you say what to change", Act: "respec"},
 }
 
 // offer writes the ways on, numbered, and holds them to be chosen.

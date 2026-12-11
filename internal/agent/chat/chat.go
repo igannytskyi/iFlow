@@ -46,7 +46,14 @@ type Message struct {
 	// Ways are what the person can do now, offered with an explanation
 	// or a brief, the one the model would take first.
 	Ways []Way `json:"ways,omitempty"`
+	// Form is how the turn was asked for, where it was written unasked:
+	// one written before the form it is asked in now is written again.
+	Form int `json:"form,omitempty"`
 }
+
+// spokenForm is the form a turn written unasked is asked in now: what
+// happened found out and said plainly, with ways on of the case's own.
+const spokenForm = 2
 
 // Way is one way on offered to the person: what choosing it does, in
 // their words, and what is then done to the task — Act, one of Acts, with
@@ -76,7 +83,7 @@ func Wordy(act string) bool { return act == ActFix || act == ActRespec || act ==
 // plainly is how a turn the model writes unasked is to be written: as a
 // person tells a colleague, with none of the method's inner words, the
 // detail left to the screens' other panes.
-const plainly = ` Write for a person who did not watch the work: plain words, as you would tell a colleague; never name areas or their numbers, units, gates, the estate, admission, assurance, landing, test or function names, file paths, commands, error text or models — the screen shows that detail elsewhere.` +
+const plainly = ` Write for a person who did not watch the work: plain words, as you would tell a colleague; never name areas or their numbers, units, gates, the estate, admission, assurance, landing, test or function names, file paths, commands, error text or models — say what they mean instead.` +
 	` Write the label and said in the language the person has written in in this conversation, in English if they have not written; write words in English, as they are handed to the agents.`
 
 // spoken is the model's answer read as what it says and the ways it
@@ -422,7 +429,7 @@ func StopOf(dir string) (Stop, bool) {
 func (t *Thread) Explained(n int) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return slices.ContainsFunc(t.msgs, func(m Message) bool { return m.Explains == n })
+	return slices.ContainsFunc(t.msgs, func(m Message) bool { return m.Explains == n && m.Form >= spokenForm })
 }
 
 // Explain writes into the conversation, unasked, why the task could not go
@@ -434,7 +441,7 @@ func (t *Thread) Explain(ctx context.Context, m llm.Model, stop Stop) error {
 		t.mu.Unlock()
 		return ErrBusy
 	}
-	if slices.ContainsFunc(t.msgs, func(m Message) bool { return m.Explains == stop.N }) {
+	if slices.ContainsFunc(t.msgs, func(m Message) bool { return m.Explains == stop.N && m.Form >= spokenForm }) {
 		t.mu.Unlock()
 		return nil
 	}
@@ -446,15 +453,17 @@ func (t *Thread) Explain(ctx context.Context, m llm.Model, stop Stop) error {
 		about = t.About()
 	}
 	brief := Message{Role: "person", Text: "The task has stopped and cannot go on by itself. Its record says:\n\n" + stop.Why +
-		"\n\nAnswer with one JSON object and nothing else, no tool calls:" +
+		"\n\nFirst find out what really happened: read what you need of the project and of the task's documents — the code, the tests the record names, what they check and why they fail — until you know the cause, not only the symptom." +
+		" Then answer with one JSON object and nothing else:" +
 		` {"said": "...", "ways": [{"label": "...", "act": "...", "words": "..."}]}.` +
-		" said: at most three short sentences — what went wrong in the work, what that means for the person, and a question asking them which way to go on." +
-		" ways: two to four ways on, the one you would take first, each something that can be done at once: act " + ActResume + " carries it on from where it stopped;" +
-		" act " + ActFix + " carries it again from its plan and act " + ActRespec + " from its specification, each with words saying to the agents exactly what is to change." +
-		" label: what choosing the way does, in a few plain words." + plainly}
+		" said: your analysis for the person, in short clear sentences, as one paragraph or two: what the work was trying to do, what went wrong and why — the cause you found — and your conclusion: what has to change for it to succeed, and whose decision that is. End with a question asking which way to take." +
+		" ways: the ways on that fit this case, best first — each a concrete step with its reason in its label, as \"Make the new tests check only what the change promises, so they stop depending on how it is built inside\"; never a bare \"carry it on\" or \"redo it\"." +
+		" Act " + ActResume + " carries it on from where it stopped — offer it only where carrying on as it is could succeed;" +
+		" act " + ActFix + " carries it again from its plan and act " + ActRespec + " from its specification, each with words telling the agents exactly what is to change and why." +
+		plainly}
 	b := t.bounds()
-	answer, _, u, err := ask(ctx, m, b, about, "", append(recent(history, b.Chat.HistoryRunes), brief), nil)
-	a := Message{At: time.Now(), Role: "model", Usage: u, Explains: stop.N}
+	answer, _, u, err := ask(ctx, m, b, about, t.Root, append(recent(history, b.Chat.HistoryRunes), brief), nil)
+	a := Message{At: time.Now(), Role: "model", Usage: u, Explains: stop.N, Form: spokenForm}
 	if err == nil {
 		said, ways, ok := spoken(answer, ActResume, ActFix, ActRespec)
 		a.Text, a.Ways = said, ways
@@ -463,8 +472,7 @@ func (t *Thread) Explain(ctx context.Context, m llm.Model, stop Stop) error {
 		}
 	}
 	if err != nil {
-		a.Text, a.Err = "It stopped, and why could not be put into words. What happened is in the Phases pane.", true
-		a.Ways = []Way{{Label: "Carry it on from where it stopped", Act: ActResume}, {Label: "Redo it from its plan — you say what to change", Act: ActFix}}
+		a.Text, a.Err, a.Ways = "It stopped, and I could not work out why. Ask me about it, and I will look again; what the checks said is in the Progress pane.", true, nil
 	}
 	t.mu.Lock()
 	t.msgs = append(t.msgs, a)
@@ -486,7 +494,7 @@ type Question struct {
 func (t *Thread) Briefed(key string) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return slices.ContainsFunc(t.msgs, func(m Message) bool { return m.Briefs == key })
+	return slices.ContainsFunc(t.msgs, func(m Message) bool { return m.Briefs == key && m.Form >= spokenForm })
 }
 
 // Brief writes into the conversation, unasked, what the person is to
@@ -501,7 +509,7 @@ func (t *Thread) Brief(ctx context.Context, m llm.Model, q Question) error {
 		t.mu.Unlock()
 		return ErrBusy
 	}
-	if slices.ContainsFunc(t.msgs, func(m Message) bool { return m.Briefs == q.Key }) {
+	if slices.ContainsFunc(t.msgs, func(m Message) bool { return m.Briefs == q.Key && m.Form >= spokenForm }) {
 		t.mu.Unlock()
 		return nil
 	}
@@ -513,14 +521,15 @@ func (t *Thread) Brief(ctx context.Context, m llm.Model, q Question) error {
 		about = t.About()
 	}
 	brief := Message{Role: "person", Text: "The task waits for the person's answer. It asks them:\n\n" + q.Text +
-		"\n\nAnswer with one JSON object and nothing else, no tool calls:" +
+		"\n\nFirst read what you need of the task's documents and of the project to know what the person is really deciding." +
+		" Then answer with one JSON object and nothing else:" +
 		` {"said": "...", "ways": [{"label": "...", "act": "...", "words": "..."}]}.` +
-		" said: at most three short sentences — what the work has come to, what exactly they are asked to confirm, and the question to them. Say only what the task's documents say." +
-		" ways: two or three: act " + ActAccept + " confirms it; act " + ActRefuse + " sends it back, with words saying to the agents why — leave words empty where only the person can say why." +
-		" label: what choosing the way does, in a few plain words." + plainly}
+		" said: in short clear sentences, what the work has come to, what exactly they are asked to confirm and what it means if they do — anything you found that should make them doubt it — and the question to them. Say only what the documents and the code show." +
+		" ways: act " + ActAccept + " confirms it; act " + ActRefuse + " sends it back, with words telling the agents what is wrong and why — offer each concrete reason you found as its own way, and one with empty words where only the person can say why." +
+		" Each label says the step and its reason in plain words." + plainly}
 	b := t.bounds()
-	answer, _, u, err := ask(ctx, m, b, about, "", append(recent(history, b.Chat.HistoryRunes), brief), nil)
-	a := Message{At: time.Now(), Role: "model", Usage: u, Briefs: q.Key}
+	answer, _, u, err := ask(ctx, m, b, about, t.Root, append(recent(history, b.Chat.HistoryRunes), brief), nil)
+	a := Message{At: time.Now(), Role: "model", Usage: u, Briefs: q.Key, Form: spokenForm}
 	if err == nil {
 		said, ways, ok := spoken(answer, ActAccept, ActRefuse)
 		a.Text, a.Ways = said, ways
@@ -530,7 +539,7 @@ func (t *Thread) Brief(ctx context.Context, m llm.Model, q Question) error {
 	}
 	if err != nil {
 		a.Text, a.Err = "It waits for your answer: "+q.Text, true
-		a.Ways = []Way{{Label: "Yes, go on", Act: ActAccept}, {Label: "No — you say why", Act: ActRefuse}}
+		a.Ways = []Way{{Label: "Yes, confirm it", Act: ActAccept}, {Label: "No — you say why", Act: ActRefuse}}
 	}
 	t.mu.Lock()
 	t.msgs = append(t.msgs, a)

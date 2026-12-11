@@ -254,7 +254,7 @@ func TestATaskThatStoppedSaysWhyInItsConversation(t *testing.T) {
 	if err := service.Explain(context.Background(), speaking{&sent, "Here it is: " + stoppedSaid}, stop); err != nil {
 		t.Fatal(err)
 	}
-	if last := sent[len(sent)-1].Content; !strings.Contains(last, "the landing's tests failed") || !strings.Contains(last, "never name areas") {
+	if last := sent[len(sent)-1].Content; !strings.Contains(last, "the landing's tests failed") || !strings.Contains(last, "never name areas") || !strings.Contains(last, "find out what really happened") {
 		t.Errorf("the model was not handed why the task stopped, to say plainly:\n%s", last)
 	}
 	got := service.Messages()
@@ -277,9 +277,9 @@ func TestATaskThatStoppedSaysWhyInItsConversation(t *testing.T) {
 	}
 }
 
-// A model that does not answer as asked leaves the person a plain word
-// and the ways on that are always there, not its answer nor the record's.
-func TestAStopTheModelCannotSayLeavesThePlainWaysOn(t *testing.T) {
+// A model that does not answer as asked leaves the person a plain word,
+// not its answer nor the record's, and no ways on it did not find.
+func TestAStopTheModelCannotSayIsSaidPlainlyWithNoWaysMadeUp(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	stoppedRecord(t, dir, "stopped in area 6: TestX failed")
@@ -290,7 +290,7 @@ func TestAStopTheModelCannotSayLeavesThePlainWaysOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := th.Messages()
-	if len(got) != 1 || strings.Contains(got[0].Text, "TestX") || len(got[0].Ways) == 0 || got[0].Ways[0].Act != ActResume {
+	if len(got) != 1 || strings.Contains(got[0].Text, "TestX") || len(got[0].Ways) != 0 {
 		t.Errorf("kept %+v", got)
 	}
 }
@@ -307,6 +307,29 @@ func TestAQuestionIsPutPlainlyWithWaysToAnswer(t *testing.T) {
 	got := th.Messages()
 	if len(got) != 1 || got[0].Text != "It is written. Does it read right?" || len(got[0].Ways) != 2 || got[0].Ways[1] != (Way{Label: "No", Act: ActRefuse}) {
 		t.Errorf("kept %+v", got)
+	}
+}
+
+// A stop explained in an earlier form is explained again, as asked now.
+func TestAStopExplainedInAnEarlierFormIsExplainedAgain(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	stoppedRecord(t, dir, "stopped in area 6: the tests failed")
+	stop, _ := StopOf(dir)
+	path := filepath.Join(dir, File)
+	if err := os.WriteFile(path, []byte(`{"role":"model","text":"old words","explains":2}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	th := Open(path, nil)
+	if th.Explained(2) {
+		t.Fatal("a stop explained in the old form counts as explained")
+	}
+	var sent []llm.Message
+	if err := th.Explain(context.Background(), speaking{&sent, stoppedSaid}, stop); err != nil || sent == nil {
+		t.Fatalf("it was not explained again (%v)", err)
+	}
+	if !th.Explained(2) {
+		t.Error("explained again, it does not count")
 	}
 }
 
