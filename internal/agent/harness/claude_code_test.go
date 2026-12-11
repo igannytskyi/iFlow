@@ -67,6 +67,11 @@ func streamRun(t *testing.T, lines ...string) (Result, []Event) {
 // plainUsage is one message's whole usage, as its events carry it.
 const plainUsage = `{"input_tokens":10,"cache_read_input_tokens":100,"cache_creation_input_tokens":5,"output_tokens":50}`
 
+// callOf is a tool call of id running command.
+func callOf(id, command string) string {
+	return `{"type":"tool_use","id":"` + id + `","name":"Bash","input":{"command":"` + command + `"}}`
+}
+
 // assistant is one assistant event carrying a message by its id and its
 // blocks, each with that message's whole usage.
 func assistant(id string, blocks ...string) string {
@@ -101,6 +106,28 @@ func TestEachToolCallOfAMessageIsOneStep(t *testing.T) {
 	)
 	if res.Steps != 2 {
 		t.Errorf("the message's tool calls counted %d steps, not one each", res.Steps)
+	}
+}
+
+// Two like tool calls of one message are two steps, each shown, told by
+// their own ids; an event carrying one again adds nothing.
+func TestTwoLikeToolCallsOfOneMessageAreTwoSteps(t *testing.T) {
+	t.Parallel()
+	res, events := streamRun(t,
+		assistant("msg_1", callOf("toolu_1", "ls")),
+		assistant("msg_1", callOf("toolu_1", "ls"), callOf("toolu_2", "ls")),
+	)
+	if res.Steps != 2 {
+		t.Errorf("two like calls counted %d steps", res.Steps)
+	}
+	called := 0
+	for _, e := range events {
+		if e.Kind == Called {
+			called++
+		}
+	}
+	if called != 2 {
+		t.Errorf("two like calls were shown %d times", called)
 	}
 }
 

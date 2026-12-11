@@ -135,6 +135,7 @@ func (c ClaudeCode) read(line []byte, res *Result, seen *carried, emit func(Even
 			Usage   messageUsage `json:"usage"`
 			Content []struct {
 				Type    string          `json:"type"`
+				ID      string          `json:"id"`
 				Text    string          `json:"text"`
 				Name    string          `json:"name"`
 				Input   json.RawMessage `json:"input"`
@@ -189,7 +190,13 @@ func (c ClaudeCode) read(line []byte, res *Result, seen *carried, emit func(Even
 				sig = "text\x00" + s
 				e = Event{At: now, Kind: Said, Detail: s}
 			case "tool_use":
-				sig = "tool\x00" + b.Name + "\x00" + string(b.Input)
+				// A call is told by its own id: two like calls of one
+				// message are two steps. Only a call without one is told
+				// by what it calls.
+				sig = "tool\x00" + b.ID
+				if b.ID == "" {
+					sig = "tool\x00\x00" + b.Name + "\x00" + string(b.Input)
+				}
 				e = Event{At: now, Kind: Called, Tool: b.Name, Detail: brief(b.Input, c.Bounds.Filled().CallRunes)}
 			default:
 				continue
