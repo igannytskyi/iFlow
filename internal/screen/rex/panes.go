@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -50,11 +51,23 @@ const (
 	blue    = "\x1b[34m"
 	magenta = "\x1b[35m"
 	cyan    = "\x1b[36m"
-	inverse = "\x1b[7m"
+	// picked is the soft background of what is picked: a row of a list,
+	// a who shown.
+	picked = "\x1b[48;5;254m"
 )
 
 // paint is s in the colour given.
 func paint(colour, s string) string { return colour + s + reset }
+
+// colours are the escapes a pane colours its text with.
+var colours = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+
+// highlit is text, its own colours kept, over the picked background,
+// filled out to width cells.
+func highlit(text string, width int) string {
+	shown := len([]rune(colours.ReplaceAllString(text, "")))
+	return picked + strings.ReplaceAll(text, reset, reset+picked) + strings.Repeat(" ", max(0, width-shown)) + reset
+}
 
 // screen redraws a pane whole, where what it shows has changed: the
 // screen cleared, the scrollback kept for what was before.

@@ -124,9 +124,9 @@ func (p *progress) draw(width, height int) string {
 		p.spans = append(p.spans, [3]int{col, col + n, i})
 		switch {
 		case who == p.shown() && p.chosen != "":
-			top.WriteString(paint(inverse+bold, name))
+			top.WriteString(paint(picked+bold, name))
 		case who == p.shown():
-			top.WriteString(paint(inverse, name))
+			top.WriteString(paint(picked, name))
 		default:
 			top.WriteString(paint(dim, name))
 		}

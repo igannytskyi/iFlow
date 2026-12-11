@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/igannytskyi/iflow/internal/service/protocol"
@@ -12,6 +13,16 @@ import (
 
 // plain is s without its colours.
 func plain(s string) string { return regexp.MustCompile("\x1b\\[[0-9;]*m").ReplaceAllString(s, "") }
+
+// A row picked is drawn over the soft background to the pane's edge, its
+// own colours kept, with no mark of its own.
+func TestARowPickedIsDrawnOverASoftBackground(t *testing.T) {
+	t.Parallel()
+	got := highlit(" "+paint(blue, "spec"), 10)
+	if !strings.HasPrefix(got, picked) || !strings.Contains(got, reset+picked) || plain(got) != " spec     " {
+		t.Errorf("the row picked is drawn %q", got)
+	}
+}
 
 // The intents still open are listed by project, each marked with how it
 // stands; this tab's has beneath it what it waits on, how much its

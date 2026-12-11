@@ -78,13 +78,13 @@ func standingOf(c protocol.Change, runs []protocol.RunSummary) (standing, string
 	return resting, ""
 }
 
-// intentRows is the list drawn, width cells wide less the cursor's
-// column, no row wrapping: a row to ask for a new
+// intentRows is the list drawn, width cells wide less the margin each
+// row is drawn after, no row wrapping: a row to ask for a new
 // intent, then each project's intents still open under its name, here's
 // marked; beneath it, what it waits on, how much its worktree changes,
 // and its documents, each opened with a click.
 func intentRows(projects []protocol.Project, runs []protocol.RunSummary, here string, size sized, width int) []row {
-	width-- // the cursor's column
+	width-- // the margin
 	out := []row{{paint(blue, clip("+ New intent", max(1, width))), target{made: true}}}
 	for _, p := range projects {
 		var open []protocol.Change
@@ -179,7 +179,7 @@ func Intents(ctx context.Context, w Watch, h Here, dir string, t *Term) error {
 					b.WriteString("\r\n")
 				}
 				if top+i == cursor {
-					b.WriteString(paint(inverse, "▸") + r.text)
+					b.WriteString(highlit(" "+r.text, width))
 				} else {
 					b.WriteString(" " + r.text)
 				}
