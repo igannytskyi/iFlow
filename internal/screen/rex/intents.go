@@ -259,6 +259,11 @@ func openRow(ctx context.Context, h Here, dir string, projects []protocol.Projec
 	}
 }
 
+// glowWidth is wider than any pane: glow wraps at the lesser of it and
+// the pane's width, so a document fills the pane it floats in, not the
+// 80 columns glow keeps by default.
+const glowWidth = "10000"
+
 // reader is the pane a document is read in, floated over the tab: glow,
 // which draws Markdown as it is meant and reads the file again as it is
 // written, where it is there; iflow's own drawing of it where not.
@@ -267,5 +272,5 @@ func reader(iflow Program, dir, file string) layout {
 	if err != nil {
 		return paneOf(iflow, file, PaneDoc, dir, file)
 	}
-	return iflow.run(file, glow, "--tui", filepath.Join(dir, file))
+	return iflow.run(file, glow, "--tui", "--width", glowWidth, filepath.Join(dir, file))
 }
