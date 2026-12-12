@@ -85,9 +85,9 @@ func (s Specification) Markdown() string {
 	}
 	var crit [][]string
 	for _, c := range s.Criteria {
-		crit = append(crit, []string{c.ID, c.Criterion, c.When, c.Then, string(c.Plan), string(c.Procedure), string(c.Evidence), c.Threshold})
+		crit = append(crit, []string{c.ID, c.Criterion, c.When, c.Then, string(c.Plan), string(c.Procedure), string(c.Evidence), c.Threshold, c.Through, c.Example, strings.Join(c.StandIns, "; ")})
 	}
-	b.WriteString("\n## Acceptance criteria\n\n" + table([]string{"Id", "Criterion", "When", "Then", "Plan", "Procedure", "Required evidence", "Threshold"}, crit))
+	b.WriteString("\n## Acceptance criteria\n\n" + table([]string{"Id", "Criterion", "When", "Then", "Plan", "Procedure", "Required evidence", "Threshold", "Through", "Example", "May stand in for"}, crit))
 	var term [][]string
 	for _, t := range s.Termination {
 		term = append(term, []string{t.Condition, t.Action})

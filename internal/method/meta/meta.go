@@ -10,6 +10,7 @@ package meta
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 )
 
 // The data model of a change: one type for each document a change keeps,
@@ -99,6 +100,26 @@ type Criterion struct {
 	Evidence  EvidenceKind `json:"required_evidence" doc:"what kind of evidence settles the criterion"`
 	Threshold string       `json:"threshold,omitempty" doc:"the bound a result must meet"`
 	New       bool         `json:"judged_by_new_tests,omitempty" doc:"whether tests written for this change, before its code, judge it"`
+	Through   string       `json:"through,omitempty" doc:"what a test calls to judge it: a command, a route or a function of the estate's public API, as its callers name it"`
+	Example   string       `json:"example,omitempty" doc:"one case of it, with its values: given what, then what"`
+	StandIns  []string     `json:"stand_ins,omitempty" doc:"what a test of it may stand in for: what its case needs that a test cannot have for real"`
+}
+
+// Said is the criterion as an agent or a reviewer is handed it: when it is
+// judged and what must then be true, and, where it says them, what a test
+// calls, a case of it, and what a test may stand in for.
+func (c Criterion) Said() string {
+	s := "when " + c.When + ", then " + c.Then
+	if c.Through != "" {
+		s += "; judged through " + c.Through
+	}
+	if c.Example != "" {
+		s += "; for example: " + c.Example
+	}
+	if len(c.StandIns) > 0 {
+		s += "; a test may stand in for " + strings.Join(c.StandIns, ", ")
+	}
+	return s
 }
 
 // Termination is a condition on which work stops without acceptance.

@@ -126,6 +126,14 @@ const recordFrame = `How the record reads — the framework writes this part, an
 
 `
 
+// criteriaChecks is what a reviewer of either form holds each criterion
+// to: what makes it a test can be written for, and judged, without guessing.
+const criteriaChecks = `- Does each criterion judge one behaviour — one fact in "then", not a list? One that packs several is blocking: name how it splits.
+- Does each criterion a new test judges say what the test calls ("through") and give one case with its values ("example")? One without either is blocking.
+- Does a criterion need for real what a test cannot have — a remote service such as GitHub, the network, a model, a tool the test machine may lack, history the copy does not hold — and not list it in "stand_ins"? That is blocking: a test cannot reach it, and a stand-in for what is not listed is refused.
+- The criterion that nothing else in the estate moves is the framework's, added to every change: never ask for it, nor find it missing.
+`
+
 // specReviewSystem is how a short specification is reviewed — the design
 // is the plan's, and is never asked of it — and specReviewSystemFull how a
 // full one is.
@@ -140,7 +148,7 @@ Judge it as they will need it:
 - Is a criterion left to the person's reading ("procedure": "human") that a test could judge — a figure, a sum, a count, a value, what a command prints? That is blocking: what code computes is judged by tests; only how something looks or reads to a person is the person's.
 - Does it fit the estate as its names show, without inventing what is there or missing what must change?
 - Is anything contradictory, vague, or left to taste that should be decided?
-
+` + criteriaChecks + `
 ` + recordFrame + reviewForm
 	specReviewSystemFull = `You review a specification before anyone builds from it. You did not write it. The agents who will build it each see only their own part and never talk to anyone, so the document must stand alone.
 
@@ -152,7 +160,7 @@ Judge it as they will need it:
 - Is a criterion left to the person's reading ("procedure": "human") that a test could judge — a figure, a sum, a count, a value, what a command prints? That is blocking: what code computes is judged by tests; only how something looks or reads to a person is the person's.
 - Does it fit the estate as its names show, without inventing what is there or missing what must change?
 - Is anything contradictory, vague, or left to taste that should be decided?
-
+` + criteriaChecks + `
 ` + recordFrame + reviewForm
 )
 

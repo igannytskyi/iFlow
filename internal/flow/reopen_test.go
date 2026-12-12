@@ -374,8 +374,8 @@ func TestTheTestsWrittenFirstAreInferred(t *testing.T) {
 // refused again, is carried again from admission all the same.
 func TestARefusedChangeResumedIsMended(t *testing.T) {
 	t.Parallel()
-	human := strings.Replace(spec, `{"criterion":"Nothing else moves"`, `{"criterion":"The greeting reads well","when":"a person reads a shouted greeting","then":"it reads as a greeting, not as an error","plan":"not-required","threshold":"the person's word","judged_by_new_tests":false,"procedure":"human"},
- {"criterion":"Nothing else moves"`, 1)
+	human := strings.Replace(spec, `{"criterion":"Nothing else in the estate moves."`, `{"criterion":"The greeting reads well","when":"a person reads a shouted greeting","then":"it reads as a greeting, not as an error","plan":"not-required","threshold":"the person's word","judged_by_new_tests":false,"procedure":"human"},
+ {"criterion":"Nothing else in the estate moves."`, 1)
 	files := map[string]string{
 		"shout_test.go": "package greet\n\nimport \"testing\"\n\nfunc TestShout(t *testing.T) {\n\tif Shout(\"a\") != \"HELLO, A\" {\n\t\tt.Fatal()\n\t}\n}\n",
 		"greet.go":      "package greet\n\nimport \"strings\"\n\nfunc Greet(n string) string { return \"Hello, \" + n }\n\nfunc Shout(n string) string { return strings.ToUpper(Greet(n)) }\n",

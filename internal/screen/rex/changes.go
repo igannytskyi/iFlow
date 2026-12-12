@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/service"
 	"github.com/igannytskyi/iflow/internal/worktree"
 )
@@ -31,7 +32,7 @@ func Changes(ctx context.Context, dir, lazygit, less string, every, refresh time
 		return err
 	}
 	t := worktree.Of(root, projectOf(dir), filepath.Base(dir))
-	told := false
+	told, said := false, ""
 	for {
 		if t.Exists() && lazygit == "" {
 			if !told {
@@ -48,9 +49,9 @@ func Changes(ctx context.Context, dir, lazygit, less string, every, refresh time
 			if err := page(ctx, d, less, every, func() bool { return t.Exists() || kept(dir) != d }, in, out); err != nil {
 				return err
 			}
-		} else if !told {
-			fmt.Fprint(out, "\x1b[H\x1b[2J"+paint(dim, "nothing is written yet: what the intent's agents write shows here, file by file, as they write it\n"))
-			told = true
+		} else if why := empty(dir); !told || why != said {
+			fmt.Fprint(out, "\x1b[H\x1b[2J"+paint(dim, why+"\n"))
+			told, said = true, why
 		}
 		select {
 		case <-ctx.Done():
@@ -58,6 +59,24 @@ func Changes(ctx context.Context, dir, lazygit, less string, every, refresh time
 		case <-time.After(every):
 		}
 	}
+}
+
+// empty is why the intent in dir shows no change: where it stands, as
+// its folder says.
+func empty(dir string) string {
+	if _, err := os.Stat(filepath.Join(dir, string(artifact.Landing)+".json")); err == nil {
+		return "it landed: its change is in the project, and its worktree is gone"
+	}
+	if rec, err := artifact.ReadRecord(dir); err == nil && len(rec) > 0 {
+		switch rec[len(rec)-1].Stage {
+		case "stopped", "closed":
+			return "it stopped, and nothing it wrote is kept: carried again, it writes in a worktree of its own, and what it writes shows here"
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, string(artifact.Execution)+".json")); err != nil {
+		return "no code is written yet: the requirements and the plan come first; once its execution begins, what its agents write shows here, file by file, as they write it"
+	}
+	return "nothing is written yet: what the intent's agents write shows here, file by file, as they write it"
 }
 
 // kept is the change of the intent in dir as its folder keeps it, a diff

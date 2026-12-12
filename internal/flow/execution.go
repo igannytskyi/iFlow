@@ -452,7 +452,7 @@ func (r *Run) goal(u unit) string {
 	for i, c := range r.spec.Criteria {
 		id := r.id("CR", i+1)
 		if slices.Contains(u.criteria, id) {
-			crit = append(crit, fmt.Sprintf("- %s: when %s, then %s (%s)", id, c.When, c.Then, c.Criterion))
+			crit = append(crit, fmt.Sprintf("- %s: %s (%s)", id, c.Said(), c.Criterion))
 		}
 	}
 	brief := "## What to do: " + u.title + "\n\n" + u.brief + "\n\n## The criteria this unit serves\n\n" + strings.Join(crit, "\n")

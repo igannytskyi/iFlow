@@ -31,6 +31,35 @@ type draftCriterion struct {
 	// Procedure is who decides it: "machine", by tests, or "human", the
 	// person reading the finished change.
 	Procedure string `json:"procedure"`
+	// Through is what a test calls to judge it, Example one case of it
+	// with its values, and StandIns what a test of it may stand in for.
+	Through  string   `json:"through,omitempty"`
+	Example  string   `json:"example,omitempty"`
+	StandIns []string `json:"stand_ins,omitempty"`
+}
+
+// Said is the criterion as an agent or a reviewer is handed it.
+func (c draftCriterion) Said() string {
+	return meta.Criterion{When: c.When, Then: c.Then, Through: c.Through, Example: c.Example, StandIns: c.StandIns}.Said()
+}
+
+// suiteCriterion is the criterion every change is judged by and no author
+// writes: the framework adds it, last, decided by the estate's own tests.
+var suiteCriterion = draftCriterion{Criterion: "Nothing else in the estate moves.", When: "the change is made",
+	Then: "every test the estate had before still passes", Plan: "not-required", Threshold: "the existing suite passes unchanged", Procedure: "machine"}
+
+// maxCriteria is how many criteria an author writes at most: more is a
+// change too large to judge well, specified in parts.
+const maxCriteria = 5
+
+// judged is every criterion the change is judged by: the author's, then
+// the framework's that nothing else moves, where it is not there already.
+func (d draft) judged() []draftCriterion {
+	out := slices.Clone(d.Criteria)
+	if !slices.ContainsFunc(out, func(c draftCriterion) bool { return c.Criterion == suiteCriterion.Criterion }) {
+		out = append(out, suiteCriterion)
+	}
+	return out
 }
 
 // draft is what area 1 asks a model to write, before it is checked.
@@ -110,10 +139,13 @@ Leave every other key of "document" out. A task said in a sentence is a short sp
 
 `
 	intentRules = `Rules you must follow:
-- A criterion is in the vocabulary of the intent, never of the implementation: "when these conditions hold, then this observable fact holds". It never names a file, function or line.
-- Each criterion is decided the cheapest way that truly decides it, and judges the behaviour where a person meets it — through the estate's own entry point (its HTTP server, its command, its public API) — so that what is built is reachable, not only a part working alone. Where tests through an entry point the estate already has can observe it, "procedure": "machine". Where what must hold is how something looks or reads to a person — a colour, a layout, a wording — and no test the estate has, or that one unit could write against what exists, observes it, "procedure": "human": the person affirms it on the finished change, and no test is written for it. Never ask for test machinery the estate does not have. Mark "plan": "required" for a criterion about new or changed behaviour, "not-required" for "nothing else moves".
+- A criterion is in the vocabulary of the intent, never of the implementation: "when these conditions hold, then this observable fact holds". It never names a file or a line, nor a function but in "through".
+- A criterion judges one behaviour: "then" states one observable fact, not a list of them. Two facts are two criteria. Write at most five criteria; a task that needs more is specified in its first part, and the rest goes to "later".
+- A criterion a test judges says what the test calls, and a case of it: "through" names the entry point — the command, the route, or the function of the estate's public API — as its callers name it; "example" is one case with its values, as "given the name Ada, Shout returns HELLO, ADA". A criterion that cannot give a case with values is not yet a criterion: make it concrete.
+- "stand_ins" lists what a test of the criterion may stand in for: what its case needs that a test cannot have for real — a remote service such as GitHub, the network, a model, a tool the test machine may lack, history the copy does not hold. Never write a criterion that needs such a thing for real. What is not listed, a test reaches for real, as the program does.
+- Each criterion is decided the cheapest way that truly decides it, and judges the behaviour where a person meets it — through the estate's own entry point (its HTTP server, its command, its public API) — so that what is built is reachable, not only a part working alone. Where tests through an entry point the estate already has can observe it, "procedure": "machine". Where what must hold is how something looks or reads to a person — a colour, a layout, a wording — and no test the estate has, or that one unit could write against what exists, observes it, "procedure": "human": the person affirms it on the finished change, and no test is written for it. Never ask for test machinery the estate does not have. Mark "plan": "required" for a criterion about new or changed behaviour, "not-required" for one the existing tests already judge.
 - Every functional requirement, and every edge case that says what happens, is judged by at least one criterion; one that nothing judges is given a criterion or left out. A criterion's threshold holds in every case the edge cases name: where an edge case limits what is shown or done, the criterion says so.
-- Always include a last criterion that nothing else in the estate moves: the whole existing suite stands as it did. It is always "procedure": "machine", decided by the existing tests.
+- Never write a criterion that nothing else in the estate moves, or that the existing suite passes: the framework adds it to every change, last, and judges it by the estate's own tests.
 - "class" is one of C1P (behaviour-preserving, proved), C1T (behaviour-preserving, tested), C2 (defect repair), C3 (a stated contract), C4 (observed effect), C5 (judgement).
 - "scope" lists the files the change may create or edit, by path. It never includes tests, nor the scripts that run them. Keep it to what the task needs.
 - "new_tests" lists test files that will be written to judge the change — new files, never in scope, placed where the language expects tests for the scope (in Go, beside the code in the same package directory). Criteria they judge have "judged_by_new_tests": true.
@@ -123,11 +155,11 @@ Leave every other key of "document" out. A task said in a sentence is a short sp
 - "existing_tests" lists the estate's existing test files that judge that nothing else moves.
 - Say what the change is to do and how it is judged; how the code does it is the plan's and the agents', who read the code. Name an existing function, type or file only where the task itself names it, or where the change cannot be stated without it.
 - "scope" is what the change may touch, as narrow as is true and as wide as the work may need: a whole package's folder ("internal/ui/") where the change belongs to that package and its files are not known one by one, a file where it is. An agent that finds it must touch something outside the scope sends the specification back.
-- "route" is "short" for a small change — of class C1P, C1T, C2 or C5, never C3 or C4, every criterion decided by the person or by the existing tests (a change to code has at least one criterion its existing tests judge), no new test file, at most three files in "scope", each named — so that one agent carries it whole from a plan derived from this specification; otherwise "full". A change to what a person reads — a document, a wording — whose criteria the person affirms is the short route's.
+- "route" is "short" for a small change — of class C1P, C1T, C2 or C5, never C3 or C4, every criterion decided by the person or by the existing tests (the framework's criterion that nothing else moves judges a change to code by its existing tests), no new test file, at most three files in "scope", each named — so that one agent carries it whole from a plan derived from this specification; otherwise "full". A change to what a person reads — a document, a wording — whose criteria the person affirms is the short route's.
 - "slug" is a few lowercase words joined by hyphens.
 
 "asked" is the task exactly as the person wrote it, with only its spelling, punctuation and grammar mended: the same words in the same order and the same language — nothing reworded, added, dropped or explained. It is the intent the person reads as theirs.
-The JSON object has exactly these keys: slug, name, statement, asked, class, route, prose, document (the keys above), later, criteria (criterion, when, then, plan, threshold, judged_by_new_tests, procedure), scope, new_tests, existing_tests, termination (condition, action: stop or escalate).`
+The JSON object has exactly these keys: slug, name, statement, asked, class, route, prose, document (the keys above), later, criteria (criterion, when, then, plan, threshold, judged_by_new_tests, procedure, through, example, stand_ins), scope, new_tests, existing_tests, termination (condition, action: stop or escalate).`
 )
 
 // intentSystem is the author's instructions in the short form, and
@@ -464,6 +496,7 @@ func (r *Run) drafted(ctx context.Context, prompt, feedback string, from *draft)
 		if err != nil {
 			return d, r.fail(1, "the model could not be asked: %v", err)
 		}
+		d.Criteria = d.judged() // the framework's criterion that nothing else moves, last
 		base = &d
 		whole := d.json() // the draft as it now stands, mends laid over it
 		breaks := d.problems()
@@ -582,7 +615,15 @@ func (d draft) problems() []string {
 		out = append(out, "it has no slug or no statement")
 	}
 	if len(d.Criteria) == 0 {
-		out = append(out, "it has no criteria: \"criteria\" lists each as {criterion, when, then, plan, threshold, judged_by_new_tests, procedure}, and the tests and the person judge those alone")
+		out = append(out, "it has no criteria: \"criteria\" lists each as {criterion, when, then, plan, threshold, judged_by_new_tests, procedure, through, example, stand_ins}, and the tests and the person judge those alone")
+	}
+	if n := len(slices.DeleteFunc(slices.Clone(d.Criteria), func(c draftCriterion) bool { return c.Criterion == suiteCriterion.Criterion })); n > maxCriteria {
+		out = append(out, fmt.Sprintf("it has %d criteria, more than %d: specify the change's first part, judged by %d at most, and list the rest in \"later\"", n, maxCriteria, maxCriteria))
+	}
+	for i, c := range d.Criteria {
+		if c.New && c.Procedure != "human" && (strings.TrimSpace(c.Through) == "" || strings.TrimSpace(c.Example) == "") {
+			out = append(out, fmt.Sprintf("criterion %d (%s) is judged by new tests and does not say what they call (\"through\") or a case of it with its values (\"example\")", i+1, c.Criterion))
+		}
 	}
 	if len(d.Scope) == 0 {
 		out = append(out, "it names no scope")
@@ -599,7 +640,7 @@ func (d draft) problems() []string {
 	short := d.Route == string(meta.ShortRoute)
 	if short {
 		s := meta.Specification{Route: meta.ShortRoute, Class: meta.Class(d.Class), NewTests: d.NewTests, Scope: meta.Scope{Included: d.Scope}}
-		for i, c := range d.Criteria {
+		for i, c := range d.judged() {
 			s.Criteria = append(s.Criteria, meta.Criterion{ID: fmt.Sprintf("criterion %d", i+1), New: c.New})
 		}
 		for _, b := range meta.ShortBreaches(s) {
@@ -609,7 +650,7 @@ func (d draft) problems() []string {
 	// Code whose behaviour no test judges is on no route: what code does is
 	// judged by tests — the estate's on the short route, new ones on the
 	// full — and only how it looks or reads is the person's.
-	if code := sourceFiles(d.Scope); len(code) > 0 && !slices.ContainsFunc(d.Criteria, func(c draftCriterion) bool { return c.Procedure != "human" }) {
+	if code := sourceFiles(d.Scope); len(code) > 0 && !slices.ContainsFunc(d.judged(), func(c draftCriterion) bool { return c.Procedure != "human" }) {
 		out = append(out, "it changes code ("+strings.Join(code, ", ")+") and no criterion is judged by a test — every one is left to the person: what code does is judged by tests, the estate's on the short route, new ones on the full; only how something looks or reads is the person's")
 	}
 	for _, group := range []struct {
@@ -676,7 +717,7 @@ func (r *Run) writeIntent(d draft) error {
 		NewTests: d.NewTests, SuiteTests: d.SuiteTests,
 	}
 	var byNew, bySuite, byPerson []string
-	for i, c := range d.Criteria {
+	for i, c := range d.judged() {
 		id := r.id("CR", i+1)
 		plan := meta.NotRequired
 		if c.Plan == "required" {
@@ -687,7 +728,8 @@ func (r *Run) writeIntent(d draft) error {
 			proc, evidence = meta.Human, meta.HumanAffirmation
 		}
 		spec.Criteria = append(spec.Criteria, meta.Criterion{ID: id, Criterion: c.Criterion, When: c.When,
-			Then: c.Then, Plan: plan, Procedure: proc, Evidence: evidence, Threshold: c.Threshold, New: c.New && proc == meta.Machine})
+			Then: c.Then, Plan: plan, Procedure: proc, Evidence: evidence, Threshold: c.Threshold, New: c.New && proc == meta.Machine,
+			Through: c.Through, Example: c.Example, StandIns: c.StandIns})
 		switch {
 		case proc == meta.Human:
 			byPerson = append(byPerson, id)
@@ -731,8 +773,8 @@ func (r *Run) writeIntent(d draft) error {
 	// record of it: what is wanted and how, for a person to read and the
 	// agents to build from; the specification's tables are what judge it.
 	var crit []string
-	for i, c := range d.Criteria {
-		crit = append(crit, fmt.Sprintf("%s %s — when %s, then %s", r.id("CR", i+1), c.Criterion, c.When, c.Then))
+	for i, c := range d.judged() {
+		crit = append(crit, fmt.Sprintf("%s %s — %s", r.id("CR", i+1), c.Criterion, c.Said()))
 	}
 	parts := append(d.Document.parts(), artifact.Part{Title: "Acceptance criteria", Points: crit},
 		artifact.Part{Title: "Termination", Points: terms(d)},

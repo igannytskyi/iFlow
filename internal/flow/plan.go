@@ -431,7 +431,7 @@ func (r *Run) derivedChange(lines int) drafting {
 	d := r.spec
 	var crit []string
 	for i, c := range d.Criteria {
-		crit = append(crit, fmt.Sprintf("%s %s — when %s, then %s", r.id("CR", i+1), c.Criterion, c.When, c.Then))
+		crit = append(crit, fmt.Sprintf("%s %s — %s", r.id("CR", i+1), c.Criterion, c.Said()))
 	}
 	tasks := points(d.Document.Requirements)
 	if len(tasks) == 0 {
@@ -465,7 +465,7 @@ func (r *Run) derived() drafting {
 	d := r.spec
 	var crit []string
 	for i, c := range d.Criteria {
-		crit = append(crit, fmt.Sprintf("%s %s — when %s, then %s", r.id("CR", i+1), c.Criterion, c.When, c.Then))
+		crit = append(crit, fmt.Sprintf("%s %s — %s", r.id("CR", i+1), c.Criterion, c.Said()))
 	}
 	tasks := points(d.Document.Requirements)
 	if len(tasks) == 0 {

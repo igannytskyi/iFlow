@@ -56,6 +56,10 @@
             "description": "one line, in the vocabulary of the intent, never of the implementation",
             "type": "string"
           },
+          "example": {
+            "description": "one case of it, with its values: given what, then what",
+            "type": "string"
+          },
           "id": {
             "description": "CR-\u003cnnn\u003e-\u003cnn\u003e",
             "pattern": "^CR-\\d{3}-\\d{2}$",
@@ -91,12 +95,23 @@
             ],
             "type": "string"
           },
+          "stand_ins": {
+            "description": "what a test of it may stand in for: what its case needs that a test cannot have for real",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "then": {
             "description": "what must be true",
             "type": "string"
           },
           "threshold": {
             "description": "the bound a result must meet",
+            "type": "string"
+          },
+          "through": {
+            "description": "what a test calls to judge it: a command, a route or a function of the estate's public API, as its callers name it",
             "type": "string"
           },
           "when": {

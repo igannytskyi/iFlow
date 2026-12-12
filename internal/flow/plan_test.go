@@ -92,7 +92,7 @@ func TestASmallChangeTakesTheShortRoute(t *testing.T) {
 "document":{"summary":"Greet carries a comment saying what it does.","flows":["A reader of greet.go reads what Greet does."],"requirements":["FR-1 Greet has a comment saying it greets a name."]},
 "criteria":[
  {"criterion":"Greet says what it does","when":"a person reads the greeting code","then":"a comment above Greet says it greets a name","plan":"required","threshold":"the person affirms it","judged_by_new_tests":false,"procedure":"human"},
- {"criterion":"Nothing else moves","when":"the whole suite is run","then":"it stands as before","plan":"not-required","threshold":"identical","judged_by_new_tests":false,"procedure":"machine"}],
+ {"criterion":"Nothing else in the estate moves.","when":"the whole suite is run","then":"it stands as before","plan":"not-required","threshold":"identical","judged_by_new_tests":false,"procedure":"machine"}],
 "scope":["greet.go"],"new_tests":[],"existing_tests":["greet_test.go"],
 "termination":[{"condition":"it needs more than a comment","action":"stop"}]}`
 	var prompts []string

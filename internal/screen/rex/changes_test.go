@@ -60,3 +60,26 @@ func TestAChangeShownWithoutLessIsWrittenUntilItMoves(t *testing.T) {
 		t.Errorf("wrote %q, looked %d time(s)", b, calls)
 	}
 }
+
+// A change that shows nothing says why, as its folder stands: no code yet
+// before its execution, nothing kept once it stopped, gone once it landed.
+func TestAChangeThatShowsNothingSaysWhy(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	write := func(name, text string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, step := range []struct{ file, text, want string }{
+		{"record.jsonl", `{"n":1,"stage":"intent","object":"INT-1","note":"x"}` + "\n", "no code is written yet"},
+		{"04-execution.json", "{}", "nothing is written yet"},
+		{"record.jsonl", `{"n":2,"stage":"stopped","object":"INT-1","note":"x"}` + "\n", "it stopped, and nothing it wrote is kept"},
+		{"06-landing.json", "{}", "it landed"},
+	} {
+		write(step.file, step.text)
+		if got := empty(dir); !strings.HasPrefix(got, step.want) {
+			t.Errorf("after %s, said %q, want %q", step.file, got, step.want)
+		}
+	}
+}

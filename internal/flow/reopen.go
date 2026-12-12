@@ -94,7 +94,8 @@ func draftOf(in *meta.Intent, s *meta.Specification, repo string) draft {
 	}
 	for _, c := range s.Criteria {
 		c.New = c.New || byNew[c.ID]
-		d.Criteria = append(d.Criteria, draftCriterion{c.Criterion, c.When, c.Then, string(c.Plan), c.Threshold, c.New, string(c.Procedure)})
+		d.Criteria = append(d.Criteria, draftCriterion{Criterion: c.Criterion, When: c.When, Then: c.Then, Plan: string(c.Plan), Threshold: c.Threshold, New: c.New,
+			Procedure: string(c.Procedure), Through: c.Through, Example: c.Example, StandIns: c.StandIns})
 	}
 	for _, t := range s.Termination {
 		d.Termination = append(d.Termination, struct {

@@ -86,7 +86,7 @@ func Describe(ctx context.Context, cfg Config, repo, dir string) error {
 	var crit []string
 	if c.Meta.Specification != nil {
 		for _, cr := range c.Meta.Specification.Criteria {
-			crit = append(crit, fmt.Sprintf("%s %s — when %s, then %s", cr.ID, cr.Criterion, cr.When, cr.Then))
+			crit = append(crit, fmt.Sprintf("%s %s — %s", cr.ID, cr.Criterion, cr.Said()))
 		}
 	}
 	parts := append(answer.Document.parts(), artifact.Part{Title: "Acceptance criteria", Points: crit})

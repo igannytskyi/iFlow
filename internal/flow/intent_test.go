@@ -76,7 +76,7 @@ func TestARequirementIsNumberedOnce(t *testing.T) {
 // names a test in its file, or says something of it, sends the draft back.
 func TestScopeAndTestsArePaths(t *testing.T) {
 	t.Parallel()
-	ok := draft{Slug: "s", Statement: "s", Criteria: []draftCriterion{{New: true}}, Class: "C3", Scope: []string{"greeting.py", "web/a.spec.ts"}, NewTests: []string{"test_greeting.py"}}
+	ok := draft{Slug: "s", Statement: "s", Criteria: []draftCriterion{{New: true, Through: "greet", Example: "given Ada, greet says Hello, Ada"}}, Class: "C3", Scope: []string{"greeting.py", "web/a.spec.ts"}, NewTests: []string{"test_greeting.py"}}
 	ok.Document.Summary, ok.Document.Flows, ok.Document.Requirements, ok.Document.Interfaces, ok.Document.Components = "s", []string{"f"}, []string{"r"}, []string{"i"}, []string{"c"}
 	if why := ok.problem(); why != "" {
 		t.Fatalf("a draft of paths was sent back: %s", why)
@@ -331,5 +331,35 @@ func TestTheAuthorIsToldEveryRequirementIsJudged(t *testing.T) {
 		if !strings.Contains(s, "Every functional requirement, and every edge case that says what happens, is judged by at least one criterion") {
 			t.Error("a form's author is not told every requirement is judged")
 		}
+	}
+}
+
+// A criterion new tests judge says what they call and a case of it; an
+// author writes five at most; and the framework, not the author, adds the
+// criterion that nothing else moves, once, last.
+func TestACriterionIsOneConcreteCaseAndTheSuiteIsTheFrameworks(t *testing.T) {
+	t.Parallel()
+	d := draft{Slug: "s", Statement: "s", Class: "C3", Scope: []string{"greet.go"}, NewTests: []string{"greet_test.go"}}
+	d.Document.Summary, d.Document.Flows, d.Document.Requirements = "s", []string{"f"}, []string{"r"}
+	d.Criteria = []draftCriterion{{Criterion: "shouts", Plan: "required", New: true}}
+	if why := d.problem(); !strings.Contains(why, `"through"`) {
+		t.Errorf("a criterion with no entry and no case passed: %q", why)
+	}
+	d.Criteria[0].Through, d.Criteria[0].Example = "Shout", "given Ada, Shout returns HELLO, ADA"
+	if why := d.problem(); why != "" {
+		t.Fatalf("a concrete criterion was sent back: %s", why)
+	}
+	for range maxCriteria {
+		d.Criteria = append(d.Criteria, d.Criteria[0])
+	}
+	if why := d.problem(); !strings.Contains(why, "more than 5") {
+		t.Errorf("six criteria passed: %q", why)
+	}
+	judged := draft{Criteria: []draftCriterion{{Criterion: "shouts"}}}.judged()
+	if len(judged) != 2 || judged[1].Criterion != suiteCriterion.Criterion {
+		t.Errorf("judged by %+v, want the author's and the framework's last", judged)
+	}
+	if again := (draft{Criteria: judged}).judged(); len(again) != 2 {
+		t.Errorf("the framework's criterion was added twice: %+v", again)
 	}
 }

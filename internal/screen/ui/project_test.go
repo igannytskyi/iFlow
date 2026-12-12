@@ -217,8 +217,8 @@ func (cannedModel) Ask(_ context.Context, system, _ string) (string, llm.Usage, 
 	}
 	return `{"slug":"shout","name":"shout","statement":"The greeting can be shouted.","class":"C3","prose":"A shouted greeting is in capitals.",
 "document":{"summary":"A greeting can be shouted: the same words, in capitals.","context":"Greetings are only spoken today.","goals":["a greeting can be shouted"],"non_goals":["whispering"],"users":["a caller of the package"],"user_stories":["As a caller, I want to shout a greeting, so that it stands out."],"flows":["A caller shouts a name and gets the greeting in capitals."],"requirements":["Shout returns the greeting of the name in capitals."],"architecture":["Shout wraps Greet."],"interfaces":["func Shout(n string) string"],"components":["greet.go holds Shout beside Greet."],"alternatives":["a flag on Greet — rejected: it changes Greet's signature"],"rollout":["ships with the package; nothing to migrate"],"success_metrics":["callers use Shout"],"edge_cases":["an empty name shouts HELLO, "],"risks":["none"],"test_strategy":["shout_test.go calls Shout"]},
-"criteria":[{"criterion":"A shouted greeting is in capitals","when":"a greeting is shouted","then":"every letter is a capital","plan":"required","threshold":"exact text","judged_by_new_tests":true},
-{"criterion":"Nothing else moves","when":"the whole suite is run","then":"it stands as before","plan":"not-required","threshold":"identical","judged_by_new_tests":false}],
+"criteria":[{"criterion":"A shouted greeting is in capitals","when":"a greeting is shouted","then":"every letter is a capital","plan":"required","threshold":"exact text","judged_by_new_tests":true,"through":"Shout","example":"given the name a, Shout returns HELLO, A"},
+{"criterion":"Nothing else in the estate moves.","when":"the whole suite is run","then":"it stands as before","plan":"not-required","threshold":"identical","judged_by_new_tests":false}],
 "scope":["greet.go"],"new_tests":["shout_test.go"],"existing_tests":["greet_test.go"],"termination":[{"condition":"shouting needs a dependency","action":"stop"}]}`, use, nil
 }
 
