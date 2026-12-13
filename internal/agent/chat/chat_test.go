@@ -315,6 +315,35 @@ func TestAQuestionIsPutPlainlyWithWaysToAnswer(t *testing.T) {
 	}
 }
 
+// What was said unasked of an earlier question was true of documents since
+// written again: the model asked of the next is not handed it, to repeat
+// it, and is told to call wrong only what it finds wrong now. What the
+// person said stays.
+func TestAQuestionIsReadFromWhatStandsNowNotFromWhatWasSaidBefore(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), File)
+	kept := `{"role":"person","text":"merge by squash"}` + "\n" + `{"role":"model","text":"the sixth cannot pass","briefs":"1 q"}` + "\n" +
+		`{"role":"model","text":"it ran out of steps","explains":2}` + "\n"
+	if err := os.WriteFile(path, []byte(kept), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var sent []llm.Message
+	if err := Open(path, nil).Brief(context.Background(), speaking{&sent, "Right?\n---\naccept | Yes |\nrefuse | No |"}, Question{Key: "2 q", Text: "Accept?"}); err != nil {
+		t.Fatal(err)
+	}
+	var all strings.Builder
+	for _, m := range sent {
+		all.WriteString(m.Content + "\n")
+	}
+	got := all.String()
+	if strings.Contains(got, "the sixth cannot pass") || strings.Contains(got, "it ran out of steps") {
+		t.Errorf("the model was handed what was said of what stood before:\n%s", got)
+	}
+	if !strings.Contains(got, "merge by squash") || !strings.Contains(got, "as they stand now") {
+		t.Errorf("the model was not handed the person's words, or not told to read what stands now:\n%s", got)
+	}
+}
+
 // The model reading a stop is handed what the task made, what it spent in
 // all and by part, and what the checks it stopped on said, and is asked
 // what each way costs.

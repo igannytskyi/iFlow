@@ -370,7 +370,9 @@ func TestAClosedTaskKeepsWhatItWrote(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Read again, the project's estate is read again too, writing under it:
-	// the cleanup waits for that reading, not the first.
+	// the cleanup waits for that reading, not the first, which has ended
+	// before it begins and cannot be taken for it.
+	waitFor(t, "the first reading of the estate", func() bool { return p.estate.Load() != nil })
 	p.estate.Store(nil)
 	u.load(p)
 	for _, again := range p.order {

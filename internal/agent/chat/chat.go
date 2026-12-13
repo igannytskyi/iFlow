@@ -54,7 +54,7 @@ type Message struct {
 // spokenForm is the form a turn written unasked is asked in now: what
 // happened found out and said plainly, with ways on of the case's own,
 // each with what it is likely to cost.
-const spokenForm = 6
+const spokenForm = 7
 
 // Outdated says whether m was written unasked in an earlier form than
 // such turns are asked in now: it is not shown, and is written again.
@@ -392,6 +392,20 @@ func look(turn func([]llm.Message, []llm.Tool) (llm.Message, llm.Usage, error), 
 	}
 }
 
+// asStands is what keeps advice on what is true now: a document is
+// written again after what was said of it, and what stood in the way once
+// may be gone.
+const asStands = " The documents above and the project are as they stand now. The record, and what was said or asked for before, tell of earlier versions:" +
+	" what they call wrong may be settled since, so call a thing wrong only where you find it in the documents, the checks or the code as they are now, and never repeat it from them." +
+	" A review's findings that did not stop the work are advice, not something left to settle."
+
+// conversed is the conversation without what was said unasked of earlier
+// stops and questions: each was true of what stood then, and a model
+// handed it repeats it of what stands now.
+func conversed(h []Message) []Message {
+	return slices.DeleteFunc(slices.Clone(h), func(m Message) bool { return m.Explains != 0 || m.Briefs != "" })
+}
+
 // recent is the latest turns that fit within runes, the last always; the
 // oldest go first.
 func recent(h []Message, runes int) []Message {
@@ -504,7 +518,7 @@ func (t *Thread) Explain(ctx context.Context, m llm.Model, stop Stop) error {
 	}
 	brief := Message{Role: "person", Text: "The task has stopped and cannot go on by itself. Its record says:\n\n" + stop.Why +
 		fmt.Sprintf("\n\nIt has spent $%.2f so far%s\n\nWhat it has made, its change as a diff: %s", stop.Spent, spending, made) + checks +
-		"\n\nFirst find out what really happened: read the change and what the checks said above, and what you need of the project and of the task's documents, until you know the cause, not only the symptom." +
+		"\n\nFirst find out what really happened: read the change and what the checks said above, and what you need of the project and of the task's documents, until you know the cause, not only the symptom." + asStands +
 		" Then answer. " + waysForm +
 		" What you say is three short parts, each on its own line and begun with its name:" +
 		" \"Problem:\" one or two sentences on what is wrong, said as what it means for the person — as \"The change is written, but nothing has checked that it works.\";" +
@@ -517,7 +531,7 @@ func (t *Thread) Explain(ctx context.Context, m llm.Model, stop Stop) error {
 		" act " + ActClose + " closes it unfinished, with words saying why for its record — offer it where finishing is not worth it." +
 		plainly}
 	b := t.bounds()
-	answer, _, u, err := ask(ctx, m, b, about, t.Root, append(recent(history, b.Chat.HistoryRunes), brief), nil)
+	answer, _, u, err := ask(ctx, m, b, about, t.Root, append(recent(conversed(history), b.Chat.HistoryRunes), brief), nil)
 	a := Message{At: time.Now(), Role: "model", Usage: u, Explains: stop.N, Form: spokenForm}
 	if err == nil {
 		said, ways, ok := spoken(answer, ActResume, ActFix, ActRespec, ActClose)
@@ -586,7 +600,7 @@ func (t *Thread) Brief(ctx context.Context, m llm.Model, q Question) error {
 	}
 	brief := Message{Role: "person", Text: "The task waits for the person's answer. It asks them:\n\n" + q.Text +
 		fmt.Sprintf("\n\nIt has spent $%.2f so far%s", q.Spent, spending) +
-		"\n\nFirst read what you need of the task's documents and of the project to know what the person is really deciding." +
+		"\n\nFirst read what you need of the task's documents and of the project to know what the person is really deciding." + asStands +
 		" Then answer. " + waysForm +
 		" What you say is three short parts, each on its own line and begun with its name:" +
 		" \"Question:\" what they are asked to decide and what it means if they agree, in one or two sentences;" +
@@ -595,7 +609,7 @@ func (t *Thread) Brief(ctx context.Context, m llm.Model, q Question) error {
 		" The ways: act " + ActAccept + " confirms it; act " + ActRefuse + " sends it back, with words telling the agents what is wrong and why — each concrete reason you found its own way, and one with empty words where only the person can say why." +
 		" Each label says what happens if it is chosen; its cost is what the work it lets go on is likely to cost, estimated from what the parts of the work have cost so far — a way that lets the building go on is never free." + plainly}
 	b := t.bounds()
-	answer, _, u, err := ask(ctx, m, b, about, t.Root, append(recent(history, b.Chat.HistoryRunes), brief), nil)
+	answer, _, u, err := ask(ctx, m, b, about, t.Root, append(recent(conversed(history), b.Chat.HistoryRunes), brief), nil)
 	a := Message{At: time.Now(), Role: "model", Usage: u, Briefs: q.Key, Form: spokenForm}
 	if err == nil {
 		said, ways, ok := spoken(answer, ActAccept, ActRefuse)

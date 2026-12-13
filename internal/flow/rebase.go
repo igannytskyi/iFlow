@@ -12,7 +12,6 @@ import (
 
 	"github.com/igannytskyi/iflow/internal/agent/harness"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
-	"github.com/igannytskyi/iflow/internal/sandbox"
 )
 
 // rebased is what a landing enters where the estate moved under the change
@@ -95,7 +94,10 @@ func (r *Run) drift() (merged map[string][]byte, moved, conflicts []string) {
 }
 
 // holds runs the whole suite on the estate as it is now with every
-// candidate laid on it and the merged files over them, and says what failed.
+// candidate laid on it and the merged files over them, in a repository of
+// the estate's history as the estate is, and says what failed: each test by
+// its name where the runner reports them, the end of what it said where not.
+// A test of the estate's own that passes run again alone is named as such.
 func (r *Run) holds(ctx context.Context, prof profile, merged map[string][]byte) string {
 	var overlays []string
 	for _, u := range r.units {
@@ -111,12 +113,25 @@ func (r *Run) holds(ctx context.Context, prof profile, merged map[string][]byte)
 			return err.Error()
 		}
 	}
-	passed, out, _ := sandbox.Run(ctx, ws, sandbox.Resolve(ws, prof.Bounded(prof.Suite, r.cfg.Bounds.Agent.Filled().SuiteTime.D())))
-	if passed {
+	if err := harness.Versioned(ctx, r.repo, ws); err != nil {
+		return "the workspace could not be given the estate's history: " + err.Error()
+	}
+	whole := runSuite(ctx, ws, prof, r.cfg.Bounds.Agent.Filled().SuiteTime.D())
+	if whole.Passed {
 		return ""
 	}
-	r.failing(out)
-	lines := strings.Split(strings.TrimSpace(out), "\n")
+	r.failing(whole.said())
+	if flaky := r.flakyIn(ctx, ws, prof, whole); len(flaky) > 0 {
+		return "the estate's own " + strings.Join(flaky, ", ") + " failed in the whole suite and passed run again alone: it is the estate's to mend, not this change's"
+	}
+	if failed := whole.failing(); whole.Unbuilt == "" && len(failed) > 0 {
+		return strings.Join(failed, ", ")
+	}
+	said := whole.Unbuilt
+	if said == "" {
+		said = whole.Out
+	}
+	lines := strings.Split(strings.TrimSpace(said), "\n")
 	return strings.Join(lines[max(0, len(lines)-12):], "\n")
 }
 
