@@ -322,6 +322,14 @@ func (c *Change) StoppedIn() int {
 	return 0
 }
 
+// MovedOn is the day the change last moved, as its record says, "" where
+// it has none: what its files' times say too, but not of a copy or a
+// clone, whose files are all as old as it is.
+func (c *Change) MovedOn() string {
+	cr, _ := c.last()
+	return cr.At
+}
+
 // last is the record's last crossing that says how the change stands: a
 // migration or a settled escalation does not.
 func (c *Change) last() (Crossing, bool) {

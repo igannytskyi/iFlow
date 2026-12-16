@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -419,7 +420,8 @@ func current(v service.State, _ int) int {
 	return n
 }
 
-// newestFirst orders changes by when their folders last changed.
+// newestFirst orders changes by the day their records last moved, and
+// within a day by when their folders did.
 func newestFirst(f artifact.Files, cs []*workspace.Change) []*workspace.Change {
 	at := make(map[*workspace.Change]time.Time, len(cs))
 	for _, c := range cs {
@@ -428,7 +430,9 @@ func newestFirst(f artifact.Files, cs []*workspace.Change) []*workspace.Change {
 		}
 	}
 	out := slices.Clone(cs)
-	slices.SortStableFunc(out, func(a, b *workspace.Change) int { return at[b].Compare(at[a]) })
+	slices.SortStableFunc(out, func(a, b *workspace.Change) int {
+		return cmp.Or(cmp.Compare(b.Change.MovedOn(), a.Change.MovedOn()), at[b].Compare(at[a]))
+	})
 	return out
 }
 

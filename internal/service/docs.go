@@ -15,7 +15,7 @@ import (
 
 // document is a change as its folder holds it, for a screen to show.
 func document(dir string) (protocol.ChangeDoc, error) {
-	sum, ok := changeOf(dir)
+	sum, _, ok := changeOf(dir)
 	if !ok {
 		return protocol.ChangeDoc{}, &protocol.Error{Code: protocol.Refused, Message: dir + " is no change that can be read"}
 	}
