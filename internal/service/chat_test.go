@@ -3,7 +3,9 @@ package service
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -11,6 +13,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/agent/llm"
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
+	"github.com/igannytskyi/iflow/internal/worktree"
 )
 
 // answers says the same words to whatever it is asked.
@@ -85,8 +88,49 @@ func TestAStopIsReadWithItsSpendingByPartAndItsChecks(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	s := New(ctx, Config{Maker: fakeMaker{}})
-	got := s.made(dir, chat.Stop{N: 2})
+	got := s.made(protocol.ChatRef{Dir: dir}, chat.Stop{N: 2})
 	if got.Spent != 0.875 || got.Spending != "plan: $0.12 over 1 piece(s) of work\nexecution: $0.75 over 2 piece(s) of work\n" || got.Checks != "$ go test ./...\n--- FAIL: TestShout" {
 		t.Errorf("read as %+v", got)
+	}
+}
+
+// What a change's agents wrote is read where they wrote it, its worktree,
+// though no unit came to its end and kept a candidate; before its
+// execution, what a worktree holds is an earlier carrying's and is not.
+func TestAChangesConversationReadsTheWorktreeItIsWrittenIn(t *testing.T) {
+	t.Parallel()
+	project, root, ctx := t.TempDir(), t.TempDir(), context.Background()
+	git := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", append([]string{"-C", project, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git("init", "-q")
+	git("commit", "-q", "--allow-empty", "-m", "one")
+	dir := filepath.Join(project, "changes", "x")
+	w := worktree.Of(root, project, "x")
+	if err := w.Open(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(w.Dir, "shout.go"), []byte("package shout\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s := New(ctx, Config{Maker: fakeMaker{}, Worktrees: root})
+	r := protocol.ChatRef{Project: project, Dir: dir}
+	if g := s.talk.ground(r); g.Dir != project || g.Note != "" {
+		t.Errorf("before its execution the model reads %+v", g)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, artifact.CandidatesDir, "CA-1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if g := s.talk.ground(r); g.Dir != w.Dir || !slices.Contains(g.Beside, dir) || !slices.Contains(g.Beside, project) || !strings.Contains(g.Note, dir) {
+		t.Errorf("once it is written the model reads %+v", g)
+	}
+	if made := s.made(r, chat.Stop{}).Made; !strings.Contains(made, "+package shout") {
+		t.Errorf("the model is handed as made: %q", made)
 	}
 }

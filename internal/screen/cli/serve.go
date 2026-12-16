@@ -188,7 +188,7 @@ func (app *App) Serve(ctx context.Context) int {
 	}
 	svc := service.New(life, service.Config{Maker: service.FlowMaker{Config: config}, Gate: app.Gate, Estate: app.Estate.(*estate.Local), Person: person(),
 		Projects: home.Projects, Model: func() llm.Model { cfg, _ := app.flowConfigLogged(); return cfg.Model }, KeepFile: service.KeepFile(socket),
-		ProjectsDir: projectsDir(), GitHub: gh, Keep: home.Add, Forget: home.Forget})
+		ProjectsDir: projectsDir(), GitHub: gh, Worktrees: trees, Keep: home.Add, Forget: home.Forget})
 	stopped := make(chan struct{})
 	defer close(stopped)
 	go func() {

@@ -86,7 +86,64 @@ func (t Tree) Open(ctx context.Context) error {
 	if _, err := git(ctx, t.Repo, "worktree", "add", "--quiet", "-B", t.Branch, t.Dir, "HEAD"); err != nil {
 		return fmt.Errorf("the intent's worktree could not be made: %w", err)
 	}
+	return t.include(ctx)
+}
+
+// IncludeFile names, at the root of a repository and as .gitignore does,
+// the files it does not version that its worktrees need all the same: a
+// person's own settings, what its tests read. Only what is ignored is
+// taken: what is merely new is the person's work, not the ground of an
+// intent.
+const IncludeFile = ".worktreeinclude"
+
+// include copies into the worktree what the repository's IncludeFile names,
+// as its checkout holds it.
+func (t Tree) include(ctx context.Context) error {
+	list := filepath.Join(real(t.Repo), IncludeFile)
+	if abs, err := filepath.Abs(list); err == nil {
+		list = abs
+	}
+	if _, err := os.Stat(list); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	named, err := git(ctx, t.Repo, "ls-files", "--others", "--ignored", "-z", "--exclude-from="+list)
+	if err != nil {
+		return fmt.Errorf("what %s names could not be read: %w", IncludeFile, err)
+	}
+	ignored, err := git(ctx, t.Repo, "ls-files", "--others", "--ignored", "-z", "--exclude-standard")
+	if err != nil {
+		return fmt.Errorf("what the repository ignores could not be read: %w", err)
+	}
+	isIgnored := map[string]bool{}
+	for _, rel := range strings.Split(ignored, "\x00") {
+		isIgnored[rel] = true
+	}
+	for _, rel := range strings.Split(named, "\x00") {
+		if rel == "" || !isIgnored[rel] {
+			continue
+		}
+		if err := copyFile(filepath.Join(t.Repo, rel), filepath.Join(t.Dir, rel)); err != nil {
+			return fmt.Errorf("%s, which %s names, could not be put in the worktree: %w", rel, IncludeFile, err)
+		}
+	}
 	return nil
+}
+
+// copyFile copies a regular file with its permissions; anything else is
+// left where it is.
+func copyFile(src, dst string) error {
+	st, err := os.Lstat(src)
+	if err != nil || !st.Mode().IsRegular() {
+		return err
+	}
+	b, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(dst, b, st.Mode().Perm())
 }
 
 // registered says whether the repository knows the worktree.
@@ -113,9 +170,9 @@ func real(p string) string {
 }
 
 // Reset puts the worktree at commit, its branch with it, every file as
-// that commit holds it and nothing beside them, what is ignored with the
-// rest: the same ground for every unit carried on it, before its
-// candidates are laid over it.
+// that commit holds it and nothing beside them but what IncludeFile names,
+// what is ignored with the rest: the same ground for every unit carried on
+// it, before its candidates are laid over it.
 func (t Tree) Reset(ctx context.Context, commit string) error {
 	unlock := lock(ctx, t.Repo)
 	defer unlock()
@@ -125,7 +182,7 @@ func (t Tree) Reset(ctx context.Context, commit string) error {
 	if _, err := git(ctx, t.Dir, "clean", "--quiet", "-d", "-x", "--force"); err != nil {
 		return fmt.Errorf("the intent's worktree could not be cleared: %w", err)
 	}
-	return nil
+	return t.include(ctx)
 }
 
 // HeadOf is the commit the checkout in dir stands on.
@@ -202,6 +259,33 @@ func (t Tree) Size(ctx context.Context) (added, removed int, err error) {
 		}
 	}
 	return added, removed, nil
+}
+
+// Diff is what the worktree changes against the commit it stands on, a new
+// file whole, as git writes a diff; nothing of it is written to do so.
+func (t Tree) Diff(ctx context.Context) (string, error) {
+	diff, err := git(ctx, t.Dir, "diff", "HEAD")
+	if err != nil {
+		return "", err
+	}
+	others, err := git(ctx, t.Dir, "ls-files", "--others", "--exclude-standard", "-z")
+	if err != nil {
+		return "", err
+	}
+	all := []string{diff}
+	for _, rel := range strings.Split(others, "\x00") {
+		if rel == "" {
+			continue
+		}
+		// Files that differ are git's exit 1 here, and what is asked for.
+		out, err := exec.CommandContext(ctx, "git", "-C", t.Dir, "diff", "--no-index", "--", os.DevNull, rel).Output()
+		var exit *exec.ExitError
+		if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
+			return "", fmt.Errorf("%s could not be read as a diff: %w", rel, err)
+		}
+		all = append(all, strings.TrimSpace(string(out)))
+	}
+	return strings.TrimSpace(strings.Join(all, "\n")), nil
 }
 
 // Exists says whether the worktree's folder is there.

@@ -136,7 +136,7 @@ func TestTheModelReadsBeforeItAnswers(t *testing.T) {
 	}
 	turns := 0
 	th := Open("", nil)
-	th.Root = root
+	th.Ground = func() Ground { return Ground{Dir: root} }
 	askAndWait(t, th, reading{&turns}, "what is the secret?")
 	got := th.Messages()[1]
 	if !strings.Contains(got.Text, "the secret is 42") || turns != 2 || got.Usage.CostUSD < 0.019 {

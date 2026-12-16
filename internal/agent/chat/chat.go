@@ -146,9 +146,10 @@ type Thread struct {
 	// About gathers what the model is handed about the subject, read anew
 	// for each question so that it is never stale.
 	About func() string
-	// Root, where given, is the repository the model may read while it
-	// answers — files, folders, a search — and never change.
-	Root string
+	// Ground, where given, is what the model may read while it answers —
+	// files, folders, a search — and never change; looked for anew for each
+	// answer, as a change's worktree comes and goes.
+	Ground func() Ground
 	// Bounds, where given, are how much of the conversation is sent again
 	// and how far the model may read, asked anew for each question; their
 	// defaults where nil or zero.
@@ -279,7 +280,7 @@ func (t *Thread) Ask(ctx context.Context, m llm.Model, text string, changed func
 				changed() // a new frame shows the piece
 			}
 		}
-		answer, sources, u, err := ask(ctx, m, t.bounds(), about, t.Root, history, said)
+		answer, sources, u, err := ask(ctx, m, t.bounds(), about, t.ground(), history, said)
 		a := Message{At: time.Now(), Role: "model", Text: strings.TrimSpace(answer), Usage: u, Sources: sources}
 		if err != nil {
 			a.Text, a.Err = err.Error(), true
@@ -310,7 +311,7 @@ func searches(m llm.Model) bool {
 // model that holds a conversation, and as one prompt to one that does not.
 // A model whose server searches the web may search it, and what it cites is
 // answered beside its words.
-func ask(ctx context.Context, m llm.Model, bounds tuning.Set, about, root string, history []Message, said func(string)) (string, []llm.Citation, llm.Usage, error) {
+func ask(ctx context.Context, m llm.Model, bounds tuning.Set, about string, ground Ground, history []Message, said func(string)) (string, []llm.Citation, llm.Usage, error) {
 	sys := system
 	var web []llm.Tool
 	if searches(m) {
@@ -320,6 +321,9 @@ func ask(ctx context.Context, m llm.Model, bounds tuning.Set, about, root string
 	}
 	if about != "" {
 		sys += "\n\n# What you are handed\n\n" + about
+	}
+	if ground.Note != "" {
+		sys += "\n\n# What you may read\n\n" + ground.Note
 	}
 	history = recent(history, bounds.Chat.HistoryRunes)
 	if c, ok := m.(harness.Chatter); ok {
@@ -340,11 +344,11 @@ func ask(ctx context.Context, m llm.Model, bounds tuning.Set, about, root string
 			}
 			return c.Chat(ctx, msgs, tools)
 		}
-		if root == "" {
+		if ground.Dir == "" {
 			r, u, err := turn(msgs, web)
 			return r.Content, llm.Sources(r.Annotations), u, err
 		}
-		return look(turn, harness.NewReader(ctx, bounds.Agent, root), msgs, web, bounds.Chat.LookRounds)
+		return look(turn, harness.NewReader(ctx, bounds.Agent, ground.Dir, ground.Beside...), msgs, web, bounds.Chat.LookRounds)
 	}
 	var b strings.Builder
 	for _, h := range history[:len(history)-1] {
@@ -417,6 +421,24 @@ func recent(h []Message, runes int) []Message {
 		}
 	}
 	return h
+}
+
+// Ground is where a conversation's model reads: Dir is the repository its
+// paths are relative to, "" for none; Beside is the folders it may read
+// besides, each by its absolute path; and Note, where the two need telling
+// apart, says what each is.
+type Ground struct {
+	Dir    string
+	Beside []string
+	Note   string
+}
+
+// ground is what the model may read now.
+func (t *Thread) ground() Ground {
+	if t.Ground == nil {
+		return Ground{}
+	}
+	return t.Ground()
 }
 
 // bounds is what the thread is held to now, every field set.
@@ -531,7 +553,7 @@ func (t *Thread) Explain(ctx context.Context, m llm.Model, stop Stop) error {
 		" act " + ActClose + " closes it unfinished, with words saying why for its record — offer it where finishing is not worth it." +
 		plainly}
 	b := t.bounds()
-	answer, _, u, err := ask(ctx, m, b, about, t.Root, append(recent(conversed(history), b.Chat.HistoryRunes), brief), nil)
+	answer, _, u, err := ask(ctx, m, b, about, t.ground(), append(recent(conversed(history), b.Chat.HistoryRunes), brief), nil)
 	a := Message{At: time.Now(), Role: "model", Usage: u, Explains: stop.N, Form: spokenForm}
 	if err == nil {
 		said, ways, ok := spoken(answer, ActResume, ActFix, ActRespec, ActClose)
@@ -609,7 +631,7 @@ func (t *Thread) Brief(ctx context.Context, m llm.Model, q Question) error {
 		" The ways: act " + ActAccept + " confirms it; act " + ActRefuse + " sends it back, with words telling the agents what is wrong and why — each concrete reason you found its own way, and one with empty words where only the person can say why." +
 		" Each label says what happens if it is chosen; its cost is what the work it lets go on is likely to cost, estimated from what the parts of the work have cost so far — a way that lets the building go on is never free." + plainly}
 	b := t.bounds()
-	answer, _, u, err := ask(ctx, m, b, about, t.Root, append(recent(conversed(history), b.Chat.HistoryRunes), brief), nil)
+	answer, _, u, err := ask(ctx, m, b, about, t.ground(), append(recent(conversed(history), b.Chat.HistoryRunes), brief), nil)
 	a := Message{At: time.Now(), Role: "model", Usage: u, Briefs: q.Key, Form: spokenForm}
 	if err == nil {
 		said, ways, ok := spoken(answer, ActAccept, ActRefuse)

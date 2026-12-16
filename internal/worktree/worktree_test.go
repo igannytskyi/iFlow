@@ -76,6 +76,13 @@ func TestAnIntentsWorktreeIsItsOwnAndKeptWhileItHoldsWork(t *testing.T) {
 	if a, _, _ := tr.Size(ctx); a != 3 {
 		t.Errorf("a new file of two lines beside one changed adds %d", a)
 	}
+	before := run(t, tr.Dir, "status", "--porcelain")
+	if d, err := tr.Diff(ctx); err != nil || !strings.Contains(d, "+shouted") || !strings.Contains(d, "-a") || !strings.Contains(d, "+two") || !strings.Contains(d, "new.txt") {
+		t.Errorf("its diff (%v):\n%s", err, d)
+	}
+	if after := run(t, tr.Dir, "status", "--porcelain"); after != before {
+		t.Errorf("read as a diff, it stands as\n%s\nnot as\n%s", after, before)
+	}
 	if err := os.WriteFile(filepath.Join(tr.Dir, "empty.txt"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -99,5 +106,57 @@ func TestAnIntentsWorktreeIsItsOwnAndKeptWhileItHoldsWork(t *testing.T) {
 	}
 	if err := tr.Open(ctx); err != nil {
 		t.Fatalf("made again where its branch was left: %v", err)
+	}
+}
+
+// A worktree holds what the repository's IncludeFile names of what it
+// ignores, as its checkout holds it, when it is made and each time it is
+// put back; what is ignored and not named, and what is named and only
+// new, stays the checkout's. None of it is the intent's work.
+func TestAWorktreeHoldsTheIgnoredFilesItsRepositoryNames(t *testing.T) {
+	repo := repository(t)
+	ctx := context.Background()
+	for name, text := range map[string]string{
+		".gitignore": "*.local\n/build/\n", IncludeFile: "# what the tests read\nconf/*.local\nnew.txt\n",
+		"conf/app.local": "port 1\n", "other.local": "x\n", "build/out": "x\n", "new.txt": "x\n",
+	} {
+		p := filepath.Join(repo, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tr := Of(t.TempDir(), repo, "shout")
+	if err := tr.Open(ctx); err != nil {
+		t.Fatal(err)
+	}
+	held := func(when string) {
+		t.Helper()
+		if b, _ := os.ReadFile(filepath.Join(tr.Dir, "conf", "app.local")); string(b) != "port 1\n" {
+			t.Errorf("%s, the file named is %q", when, b)
+		}
+		for _, rel := range []string{"other.local", "build/out", "new.txt"} {
+			if _, err := os.Stat(filepath.Join(tr.Dir, rel)); err == nil {
+				t.Errorf("%s, it holds %s", when, rel)
+			}
+		}
+	}
+	held("made")
+	if err := os.WriteFile(filepath.Join(tr.Dir, "conf", "app.local"), []byte("changed"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run(t, repo, "add", ".gitignore")
+	run(t, repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "ignores")
+	if err := tr.Reset(ctx, run(t, repo, "rev-parse", "HEAD")); err != nil {
+		t.Fatal(err)
+	}
+	held("put back")
+	if clean, err := tr.Clean(ctx); err != nil || !clean {
+		t.Errorf("what it was given counts as work (%v)", err)
+	}
+	if err := tr.Remove(ctx); err != nil {
+		t.Errorf("it could not be removed: %v", err)
 	}
 }

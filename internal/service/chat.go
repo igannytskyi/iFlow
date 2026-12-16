@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -12,6 +13,7 @@ import (
 	"github.com/igannytskyi/iflow/internal/method/artifact"
 	"github.com/igannytskyi/iflow/internal/service/protocol"
 	"github.com/igannytskyi/iflow/internal/tuning"
+	"github.com/igannytskyi/iflow/internal/worktree"
 )
 
 // talk is the conversations the service holds, each about a task or a
@@ -25,6 +27,8 @@ type talk struct {
 	explaining, briefing map[string]bool
 	// bounds is what a conversation is held to now: the person's tuning.
 	bounds func() tuning.Set
+	// worktrees is where changes' worktrees are kept; "" where they are not.
+	worktrees string
 }
 
 // key is where a conversation is kept: the task's folder, or the project's
@@ -49,12 +53,40 @@ func (t *talk) thread(r protocol.ChatRef) *chat.Thread {
 		about = func() string { return chat.AboutTask(r.Dir, t.bounds().Chat) }
 	}
 	th := chat.Open(filepath.Join(k, chat.File), about)
-	th.Root, th.Bounds = r.Project, t.bounds
+	th.Ground, th.Bounds = func() chat.Ground { return t.ground(r) }, t.bounds
 	if t.threads == nil {
 		t.threads, t.watchers = map[string]*chat.Thread{}, map[string]map[*protocol.Conn]bool{}
 	}
 	t.threads[k] = th
 	return th
+}
+
+// tree is the worktree the change in r is written in, where there is one
+// and it holds this carrying of it: before its execution, or sent back to
+// its plan, the change has no candidates, and what a worktree holds is an
+// earlier carrying's.
+func (t *talk) tree(r protocol.ChatRef) (worktree.Tree, bool) {
+	if r.Dir == "" || t.worktrees == "" {
+		return worktree.Tree{}, false
+	}
+	if _, err := os.Stat(filepath.Join(r.Dir, artifact.CandidatesDir)); err != nil {
+		return worktree.Tree{}, false
+	}
+	w := worktree.Of(t.worktrees, filepath.Dir(filepath.Dir(r.Dir)), filepath.Base(r.Dir))
+	return w, w.Exists()
+}
+
+// ground is what the model of r's conversation may read: the project; and
+// for a change written in a worktree, that worktree, so that it reads the
+// change itself, with the project and the task's documents beside it.
+func (t *talk) ground(r protocol.ChatRef) chat.Ground {
+	w, ok := t.tree(r)
+	if !ok {
+		return chat.Ground{Dir: r.Project}
+	}
+	return chat.Ground{Dir: w.Dir, Beside: []string{r.Project, r.Dir},
+		Note: "The repository you read is the one the task is written in: the project with the task's change in it, as its agents left it. " +
+			"The project as it stands without the change is read by absolute paths under " + r.Project + ", and the task's own documents, reviews and evidence under " + r.Dir + "."}
 }
 
 // state is a conversation as it stands.
@@ -137,8 +169,9 @@ func (s *Service) explain(v flow.View, err error, stopped bool) {
 	if v.Dir == "" || s.model == nil || outcomeOf(areas, err, stopped) != protocol.EndFailed {
 		return
 	}
+	r := protocol.ChatRef{Project: v.Repo, Dir: v.Dir}
 	stop, ok := chat.StopOf(v.Dir)
-	stop = s.made(v.Dir, stop)
+	stop = s.made(r, stop)
 	m := s.model()
 	if !ok || m == nil {
 		return
@@ -147,7 +180,6 @@ func (s *Service) explain(v flow.View, err error, stopped bool) {
 	// is not shown ended until it has.
 	ctx, cancel := context.WithTimeout(s.ctx, s.talk.bounds().Filled().Chat.Explain.D())
 	defer cancel()
-	r := protocol.ChatRef{Project: v.Repo, Dir: v.Dir}
 	if s.talk.thread(r).Explain(ctx, m, stop) == nil {
 		s.talk.told(r)
 	}
@@ -175,7 +207,7 @@ func (s *Service) explainStopped(r protocol.ChatRef) {
 		return
 	}
 	stop, ok := chat.StopOf(r.Dir)
-	stop = s.made(r.Dir, stop)
+	stop = s.made(r, stop)
 	th := s.talk.thread(r)
 	if !ok || th.Explained(stop.N) || th.Waiting() {
 		return
@@ -206,18 +238,28 @@ func (s *Service) explainStopped(r protocol.ChatRef) {
 	}
 }
 
-// made is stop with what the task in dir made, its change as a diff
+// made is stop with what the task r names made, its change as a diff
 // within the chat's bound; what it spent, in all and by area, which the
 // ways' costs are estimated from; and what the checks it stopped on said:
 // what its model reads to find out what happened.
-func (s *Service) made(dir string, stop chat.Stop) chat.Stop {
-	if diffs, err := ChangeDiff(dir); err == nil {
-		var b strings.Builder
-		for _, d := range diffs {
-			b.WriteString(d.Unified)
-		}
-		stop.Made = clipRunes(b.String(), s.talk.bounds().Filled().Chat.Made)
+func (s *Service) made(r protocol.ChatRef, stop chat.Stop) chat.Stop {
+	dir := r.Dir
+	// A unit that failed keeps no candidate: what it wrote is in the
+	// change's worktree alone.
+	made := ""
+	if w, ok := s.talk.tree(r); ok {
+		made, _ = w.Diff(s.ctx)
 	}
+	if made == "" {
+		if diffs, err := ChangeDiff(dir); err == nil {
+			var b strings.Builder
+			for _, d := range diffs {
+				b.WriteString(d.Unified)
+			}
+			made = b.String()
+		}
+	}
+	stop.Made = clipRunes(made, s.talk.bounds().Filled().Chat.Made)
 	stop.Spent, stop.Spending = spending(dir)
 	stop.Checks = clipTail(artifact.Checks(dir), s.talk.bounds().Filled().Chat.Made)
 	return stop

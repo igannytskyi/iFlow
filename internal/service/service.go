@@ -76,6 +76,9 @@ type Config struct {
 	// GitHub clones a private repository a screen adds, with the person's
 	// token; nil leaves the service able to clone what anyone may.
 	GitHub *github.Client
+	// Worktrees is where the changes' worktrees are kept, for a change's
+	// conversation to read it; "" where they are not.
+	Worktrees string
 	// Keep keeps a project among the person's, and Forget takes it away;
 	// nil leaves the service unable to.
 	Keep, Forget func(project string) error
@@ -116,6 +119,7 @@ type Service struct {
 func New(ctx context.Context, cfg Config) *Service {
 	s := &Service{maker: cfg.Maker, person: cfg.Person, projects: cfg.Projects, model: cfg.Model, gate: cfg.Gate, estate: cfg.Estate, ctx: ctx, runs: map[string]*entry{},
 		since: time.Now(), keepFile: cfg.KeepFile, projectsDir: cfg.ProjectsDir, github: cfg.GitHub, keep: cfg.Keep, forget: cfg.Forget, ended: make(chan struct{})}
+	s.talk.worktrees = cfg.Worktrees
 	s.talk.bounds = func() tuning.Set {
 		if s.maker == nil {
 			return tuning.Set{}
