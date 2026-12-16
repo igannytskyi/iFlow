@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,14 +22,24 @@ import (
 
 // review is what a reviewing agent answers.
 type review struct {
-	Verdict  string `json:"verdict"`
-	Findings []struct {
-		Severity   string `json:"severity"`
-		Where      string `json:"where"`
-		Finding    string `json:"finding"`
-		Suggestion string `json:"suggestion"`
-	} `json:"findings"`
-	Questions []string `json:"questions_for_the_person"`
+	Verdict   string    `json:"verdict"`
+	Findings  []finding `json:"findings"`
+	Questions []string  `json:"questions_for_the_person"`
+}
+
+type finding struct {
+	Severity   string `json:"severity"`
+	Where      string `json:"where"`
+	Finding    string `json:"finding"`
+	Suggestion string `json:"suggestion"`
+}
+
+// empty is whether a finding says nothing: no words, or only the words of
+// where it is. A model held to a form fills it in so when it has nothing to
+// write, and no author can mend it.
+func (f finding) empty() bool {
+	said := strings.TrimSpace(f.Finding)
+	return said == "" || strings.EqualFold(said, strings.TrimSpace(f.Where))
 }
 
 // sufficient is whether nothing the reviewer found stops the work: no
@@ -184,12 +195,27 @@ func (r *Run) reviewed(ctx context.Context, m llm.Model, area int, kind, system,
 	began := time.Now()
 	var v review
 	kept, handed := r.handed("reviewer of the "+kind, system, prompt)
-	_, u, err := llm.AskJSON(llm.Within(ctx, "reviewer of the "+kind), m, system, prompt, &v)
-	r.spend(u)
-	r.cost(artifact.Cost{Area: area, What: fmt.Sprintf("review of the %s, round %d", kind, round), Actor: m.Name(), Turns: 1,
-		Handed: handed, Kept: kept}, u, time.Since(began))
-	if err != nil {
-		return v, err
+	// A review with an empty finding is no review: it is asked for once
+	// more, and what is empty then stops nothing.
+	for again := false; ; again = true {
+		v = review{}
+		_, u, err := llm.AskJSON(llm.Within(ctx, "reviewer of the "+kind), m, system, prompt, &v)
+		r.spend(u)
+		r.cost(artifact.Cost{Area: area, What: fmt.Sprintf("review of the %s, round %d", kind, round), Actor: m.Name(), Turns: 1,
+			Handed: handed, Kept: kept}, u, time.Since(began))
+		if err != nil {
+			return v, err
+		}
+		if !slices.ContainsFunc(v.Findings, finding.empty) {
+			break
+		}
+		if again {
+			v.Findings = slices.DeleteFunc(v.Findings, finding.empty)
+			r.say(area, "", "the reviewer again named a finding and said nothing of it: it is left out")
+			break
+		}
+		r.say(area, "", "the reviewer named a finding and said nothing of it: asked again")
+		began = time.Now()
 	}
 	dir := filepath.Join(r.dir, "reviews")
 	if err := os.MkdirAll(dir, 0o755); err == nil {

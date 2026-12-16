@@ -638,6 +638,40 @@ func (m testsNeverSound) Ask(ctx context.Context, system, prompt string) (string
 	return m.stubModel.Ask(ctx, system, prompt)
 }
 
+// testsHollow is a model whose reviewer of the tests fills its form in
+// with nothing: always, or the first time only.
+type testsHollow struct {
+	stubModel
+	always bool
+	asked  *atomic.Int32
+}
+
+func (m testsHollow) Ask(ctx context.Context, system, prompt string) (string, llm.Usage, error) {
+	if system == testsReviewSystem && (m.asked.Add(1) == 1 || m.always) {
+		return `{"verdict":"insufficient","findings":[{"severity":"blocking","where":"placeholder","finding":"placeholder","suggestion":"placeholder"}],"questions_for_the_person":[]}`, llm.Usage{Model: "stub"}, nil
+	}
+	return m.stubModel.Ask(ctx, system, prompt)
+}
+
+// A review whose finding says nothing is asked for again, and stops no
+// work: its author could not mend it.
+func TestAnEmptyFindingStopsNothing(t *testing.T) {
+	t.Parallel()
+	for _, always := range []bool{false, true} {
+		est := estate.NewLocal()
+		var goals []string
+		asked := &atomic.Int32{}
+		cfg := Config{Model: testsHollow{stubModel{answer: spec}, always, asked}, Executor: stubExecutor{goals: &goals, files: shoutFiles},
+			Estate: est, Gate: gate.New(est), Person: "a test", One: true}
+		if _, _, err := carry(t, cfg); err != nil {
+			t.Fatalf("always %v: the task stopped: %v", always, err)
+		}
+		if len(goals) != 1 || asked.Load() != 2 {
+			t.Errorf("always %v: the work was carried %d times, the review asked %d times", always, len(goals), asked.Load())
+		}
+	}
+}
+
 // Tests that pass and are still found not to judge the criteria, mended
 // as often as a change is carried again, are the person's to settle, asked
 // with what the reviewer found: held by them, the change lands on them;
