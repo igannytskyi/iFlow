@@ -146,8 +146,23 @@ func (r *Run) carry(ctx context.Context, i int, on []onto, prof profile, ok bool
 		// another unit wrote to judge a criterion.
 		scope = r.codeScope()
 	}
-	res, err := r.byAgent(ctx, i, ws, on, scope, prof, ok, &c)
+	asked, left := r.goal(u), filepath.Join(r.dir, leftDir, c.ca)
+	resumed, err := goOn(left, ws, asked, before)
+	if err != nil {
+		return c, fmt.Errorf("%s: what was left of it could not be laid: %v", u.id, err)
+	}
+	if resumed {
+		r.say(4, u.id, "%s goes on from what its agent had written when it was cut off", u.id)
+	}
+	res, err := r.byAgent(ctx, i, ws, on, scope, prof, ok, resumed, &c)
 	c.res = res
+	if res.Terminal == harness.FailedSubstrate || res.Terminal == harness.Cancelled {
+		if kept := leaveOff(left, ws, asked, scope, before); kept != nil {
+			r.say(4, u.id, "%s: what its agent had written could not be kept: %v", u.id, kept)
+		}
+	} else {
+		_ = os.RemoveAll(left) // it ended by itself: what it wrote is judged
+	}
 	if err != nil {
 		return c, err
 	}
@@ -254,8 +269,9 @@ func (r *Run) carry(ctx context.Context, i int, on []onto, prof profile, ok bool
 }
 
 // byAgent hands a unit to the executor's agent in ws, handed what its copy
-// of the estate holds, and says what came of it.
-func (r *Run) byAgent(ctx context.Context, i int, ws string, on []onto, scope []string, prof profile, ok bool, c *carried) (harness.Result, error) {
+// of the estate holds, and says what came of it. resumed is whether ws
+// holds what an agent before it had written when it was cut off.
+func (r *Run) byAgent(ctx context.Context, i int, ws string, on []onto, scope []string, prof profile, ok, resumed bool, c *carried) (harness.Result, error) {
 	u := r.units[i]
 	// What the agent is handed, and what it asks of the estate as it works,
 	// is the copy it works in: the estate with exactly the candidates it is
@@ -265,11 +281,14 @@ func (r *Run) byAgent(ctx context.Context, i int, ws string, on []onto, scope []
 	if own := r.testsOf(u); len(own.scope) > 0 {
 		goal += ledgerAsk(own)
 	}
+	if resumed {
+		goal += leftAsk
+	}
 	scope = append(slices.Clone(scope), LedgerFile)
 	pack := r.pack(u, here, on, r.cfg.packBudget()-estate.Tokens(goal))
 	handed := estate.Tokens(goal) + pack.Tokens()
 	_ = os.WriteFile(filepath.Join(c.store, "pack.md"), []byte("# Goal\n\n"+goal+"\n\n"+pack.String()), 0o644)
-	task := harness.Task{Workspace: ws, Goal: goal, Scope: scope, Context: pack.String(), Held: pack.Held().String(), BudgetUSD: r.left()}
+	task := harness.Task{Workspace: ws, Goal: goal, Scope: scope, Context: pack.String(), Held: pack.Held().String(), BudgetUSD: r.left(), Resumed: resumed}
 	task.Widen = func(path string) string { return r.widen(i, path) }
 	if own := r.testsOf(u); ok && len(own.scope) > 0 {
 		task.HoldTests = func(ctx context.Context) harness.Held { return r.holdTests(ctx, u, own, c, ws, prof) }

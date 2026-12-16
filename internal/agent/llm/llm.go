@@ -512,7 +512,7 @@ func (o OpenAI) send(ctx context.Context, body []byte) (*http.Response, error) {
 		}
 		raw, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
-		if again(resp.StatusCode) && attempt < b.Retries {
+		if again(resp) && attempt < b.Retries {
 			if wait(ctx, backoff(attempt, resp.Header.Get("Retry-After"), b.BackoffFirst.D(), b.Backoff.D())) == nil {
 				continue
 			}
@@ -521,9 +521,13 @@ func (o OpenAI) send(ctx context.Context, body []byte) (*http.Response, error) {
 	}
 }
 
-// again says whether a status means: not now, later.
-func again(status int) bool {
-	switch status {
+// again says whether an answer means: not now, later. A server short of
+// credit for what is asked at once says when to come back; one with no
+// credit left says only that.
+func again(resp *http.Response) bool {
+	switch resp.StatusCode {
+	case http.StatusPaymentRequired:
+		return resp.Header.Get("Retry-After") != ""
 	case http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout, 529:
 		return true
 	}

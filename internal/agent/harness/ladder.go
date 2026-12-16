@@ -23,6 +23,11 @@ func (l Ladder) Version() string { return "ladder/1" }
 
 // Run implements Executor.
 func (l Ladder) Run(ctx context.Context, t Task, emit func(Event)) (Result, error) {
+	if t.Resumed {
+		// What is there is gone on with, not written again: it takes an
+		// agent that can read it and run its tests.
+		return l.Then.Run(ctx, t, emit)
+	}
 	first, err := l.First.Run(ctx, t, emit)
 	why, said := first.Cannot, first.Cannot != ""
 	switch {

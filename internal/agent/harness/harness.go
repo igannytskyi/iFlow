@@ -89,6 +89,9 @@ type Task struct {
 	// Scope: "" grants it, which the result then says; anything else is
 	// why not, which the agent is told.
 	Widen func(path string) (why string)
+	// Resumed is whether the workspace holds what an agent before this one
+	// had written of the unit when it was cut off from outside.
+	Resumed bool
 	// BudgetUSD and MaxSteps bound the run; a run that reaches either stops
 	// with what it has and says which it reached.
 	BudgetUSD float64

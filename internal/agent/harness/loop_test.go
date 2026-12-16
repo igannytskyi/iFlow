@@ -93,6 +93,19 @@ func TestTheLadderHandsOnWhatTheFirstCouldNotCarry(t *testing.T) {
 	}
 }
 
+// Work left by an agent cut off from outside goes to the rung that can read
+// it and run its tests, not to the one that writes it whole.
+func TestTheLadderGoesOnFromWhatWasLeft(t *testing.T) {
+	var asked []string
+	var sent [][]llm.Message
+	l := Ladder{First: Oneshot{Attempts: 1, Model: scripted{asked: &asked}},
+		Then: Loop{Model: chatting{sent: &sent, turns: []llm.Message{{Content: "done"}}}}}
+	res, err := l.Run(context.Background(), Task{Workspace: t.TempDir(), Goal: "g", Scope: []string{"a.txt"}, Resumed: true}, func(Event) {})
+	if err != nil || res.Terminal != Candidate || len(asked) != 0 || len(sent) != 1 {
+		t.Errorf("ended %+v, %v; the first rung was asked %d time(s), the second %d", res, err, len(asked), len(sent))
+	}
+}
+
 func TestAnEditReplacesTextFoundOnce(t *testing.T) {
 	for _, c := range []struct{ s, old, new, want, fails string }{
 		{s: "a\nb\nc", old: "b", new: "B", want: "a\nB\nc"},

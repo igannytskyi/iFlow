@@ -94,6 +94,30 @@ func TestAServerThatSaysLaterIsAskedAgain(t *testing.T) {
 	}
 }
 
+// Short of credit for what is asked at once, a server says when to come
+// back, and is asked again; out of credit, it is not.
+func TestShortOfCreditIsLaterAndOutOfItIsNot(t *testing.T) {
+	for later, want := range map[string]int{"1": 2, "": 1} {
+		calls := 0
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			calls++
+			if calls == 1 {
+				if later != "" {
+					w.Header().Set("Retry-After", later)
+				}
+				w.WriteHeader(http.StatusPaymentRequired)
+				return
+			}
+			fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"yes"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`)
+		}))
+		_, _, err := OpenAI{BaseURL: srv.URL, Model: "m"}.Ask(context.Background(), "s", "q")
+		srv.Close()
+		if calls != want || (err == nil) != (later != "") {
+			t.Errorf("Retry-After %q: asked %d time(s), ended %v", later, calls, err)
+		}
+	}
+}
+
 // An answer cut off while it is read — the server closing the connection
 // under it — is asked for again.
 func TestAnAnswerCutOffIsAskedAgain(t *testing.T) {
