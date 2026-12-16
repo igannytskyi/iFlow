@@ -21,7 +21,7 @@ func TestARunnerTheEstateKeepsAndItsLanguage(t *testing.T) {
 	if !ok || p.Name != "test.sh" || p.Format == nil || len(p.Build) == 0 {
 		t.Fatalf("a Go estate with its own runner lost its language: %+v", p)
 	}
-	if got := p.Only([]string{"TestA", "greet (names)"}); !slices.Equal(got, []string{"test.sh", "TestA", `greet \(names\)`}) {
+	if got := p.Named([]string{"TestA", "greet (names)"}, repo); !slices.Equal(got, []string{"test.sh", "TestA", `greet \(names\)`}) {
 		t.Errorf("the runner was asked %q", got)
 	}
 }

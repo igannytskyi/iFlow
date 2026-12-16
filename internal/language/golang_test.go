@@ -52,6 +52,11 @@ func TestNamedGoTestsRunInTheirPackagesAlone(t *testing.T) {
 		}
 	}
 
+	goL, _ := OfFile("a.go")
+	if got := goL.Named([]string{"TestA"}, dir); !slices.Equal(got, []string{"go", "test", "-count=1", "-run", "^(TestA)$", "./a"}) {
+		t.Errorf("the tests named are run by %q", got)
+	}
+
 	write("b/broken_test.go", "package b\nfunc (\n")
 	if got, all := goPackagesOf(dir, []string{"TestA"}); all || !slices.Equal(got, []string{"./..."}) {
 		t.Errorf("a test file that does not parse left the run at %v", got)

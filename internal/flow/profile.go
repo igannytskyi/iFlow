@@ -32,6 +32,7 @@ func detect(repo string) (profile, bool) {
 		// with names it runs the tests of those names, one a name — each a
 		// regular expression that matches the name it stands for.
 		p.Name, p.Suite, p.Report = "test.sh", []string{"test.sh"}, nil // a script of the estate's own reports as it pleases
+		p.OnlyIn = nil
 		p.Only = func(n []string) []string {
 			out := []string{"test.sh"}
 			for _, name := range n {

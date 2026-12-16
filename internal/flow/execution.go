@@ -299,7 +299,7 @@ func (r *Run) byAgent(ctx context.Context, i int, ws string, on []onto, scope []
 		// carries a whole change writes them itself.
 		task.First = func() []string {
 			if names := r.newTestNames(prof); len(names) > 0 {
-				return sandbox.Resolve(ws, prof.Only(names))
+				return sandbox.Resolve(ws, prof.Named(names, ws))
 			}
 			return nil
 		}
@@ -307,7 +307,7 @@ func (r *Run) byAgent(ctx context.Context, i int, ws string, on []onto, scope []
 		// The criteria it serves last are judged after it, by their own
 		// tests: the estate builds, and those tests pass.
 		task.First = func() []string { return sandbox.Resolve(ws, prof.Build) }
-		task.Check = sandbox.Resolve(ws, prof.Only(r.criterionTests(i)))
+		task.Check = sandbox.Resolve(ws, prof.Named(r.criterionTests(i), ws))
 	case len(prof.Build) > 0:
 		task.Check = sandbox.Resolve(ws, prof.Build) // an earlier one leaves the estate building
 	}

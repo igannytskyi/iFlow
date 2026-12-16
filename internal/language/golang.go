@@ -24,10 +24,12 @@ import (
 func goCode(l *Language) {
 	l.Packages, l.Timeout, l.Check = goPackagesNamed, goTimeout, goBuild
 	l.Tests, l.Libraries = goTests, goLibraries
-	l.Report.Cmd = func(n []string, _, dir string) []string {
+	named := func(n []string, dir string, flags ...string) []string {
 		pkgs, _ := goPackagesOf(dir, n)
-		return append([]string{"go", "test", "-json", "-count=1", "-run", "^(" + strings.Join(n, "|") + ")$"}, pkgs...)
+		return slices.Concat([]string{"go", "test"}, flags, []string{"-count=1", "-run", "^(" + strings.Join(n, "|") + ")$"}, pkgs)
 	}
+	l.OnlyIn = func(n []string, dir string) []string { return named(n, dir) }
+	l.Report.Cmd = func(n []string, _, dir string) []string { return named(n, dir, "-json") }
 	l.Report.All = func(paths []string, _, dir string) []string {
 		pkgs := goPackageDirs(dir, paths)
 		if len(pkgs) == 0 {

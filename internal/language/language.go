@@ -44,7 +44,10 @@ type Language struct {
 	// matching a pattern under a folder.
 	Suite []string
 	Only  func(names []string) []string
-	Focus func(pattern, path string) []string
+	// OnlyIn, where the language can tell, is Only of no more of the estate
+	// at dir than holds the tests named: what else it would build runs none.
+	OnlyIn func(names []string, dir string) []string
+	Focus  func(pattern, path string) []string
 	// Packages, where the language divides an estate into packages, runs
 	// the tests of those the paths lie in, in the estate at dir; nil where
 	// nothing names any.
@@ -278,6 +281,15 @@ func OfScope(scope []string) (Language, bool) {
 		}
 	}
 	return Language{}, false
+}
+
+// Named is the run of the tests named in the estate at dir, as narrow as
+// the language can make it.
+func (l Language) Named(names []string, dir string) []string {
+	if l.OnlyIn != nil {
+		return l.OnlyIn(names, dir)
+	}
+	return l.Only(names)
 }
 
 // QuickCheck is the check of the files named in the language of the first
