@@ -175,8 +175,9 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 			continue
 		}
 		if len(msg.ToolCalls) == 0 {
-			// The agent says it is done; the harness sees for itself.
-			if len(t.Check) == 0 {
+			// The agent says it is done; the harness sees for itself, unless
+			// it has seen these very files pass.
+			if len(t.Check) == 0 || ws.passes() {
 				return end(Candidate, strings.TrimSpace(msg.Content))
 			}
 			began := clock()
@@ -207,10 +208,13 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 			} else {
 				last, again = key, 1
 			}
+			if again >= b.Repeats && ws.passes() && (ws.holdTests == nil || ws.testsHeld) {
+				// Asking again whether it is done is not going round: it is.
+				return end(Candidate, "its check passes")
+			}
 			if again >= b.Repeats {
 				return end(Terminated, fmt.Sprintf("the same call was made %d times in a row — %s", again, call.Function.Name))
 			}
-			ws.last.ran = false
 			ws.calls++
 			began := clock()
 			answer, kind, changed, blocked := l.call(ws, call)
@@ -228,6 +232,7 @@ func (l Loop) Run(ctx context.Context, t Task, emit func(Event)) (Result, error)
 			switch {
 			case changed:
 				last = "" // the workspace changed: the same call now asks something new
+				ws.last.current = false
 				idle, nudged, renudged, unchanged = 0, false, false, 0
 				progressAt, progressWhen = res.Usage.CostUSD, clock()
 				asked = map[string]bool{}

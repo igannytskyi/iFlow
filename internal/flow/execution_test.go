@@ -596,6 +596,37 @@ func TestAFileATestLeavesIsTheTestsToMend(t *testing.T) {
 	}
 }
 
+// leftEarlier is an agent whose tests, before it mended them, wrote a file
+// where they ran; as they stand they write none.
+type leftEarlier struct{ stubExecutor }
+
+func (l leftEarlier) Run(ctx context.Context, t harness.Task, emit func(harness.Event)) (harness.Result, error) {
+	res, err := l.stubExecutor.Run(ctx, t, emit)
+	_ = os.WriteFile(filepath.Join(t.Workspace, "leftover.txt"), []byte("x"), 0o644)
+	return res, err
+}
+
+// A file left by the tests as they were before they were mended is no edit
+// of the agent's: where the check passes without it, it is taken away and
+// the finished work is kept.
+func TestWhatMendedTestsOnceLeftIsTakenAway(t *testing.T) {
+	t.Parallel()
+	est := estate.NewLocal()
+	var goals []string
+	cfg := Config{Model: stubModel{answer: spec}, Executor: leftEarlier{stubExecutor{goals: &goals, files: shoutFiles}},
+		Estate: est, Gate: gate.New(est), Person: "a test", One: true}
+	_, repo, err := carry(t, cfg)
+	if err != nil {
+		t.Fatalf("the task stopped: %v", err)
+	}
+	if len(goals) != 1 {
+		t.Errorf("the work was carried %d times", len(goals))
+	}
+	if _, err := os.Stat(filepath.Join(repo, "leftover.txt")); err == nil {
+		t.Error("what an earlier run left landed")
+	}
+}
+
 // testsNeverSound is a model whose reviewer of a change unit's tests finds
 // them wrong however often they are mended.
 type testsNeverSound struct{ stubModel }

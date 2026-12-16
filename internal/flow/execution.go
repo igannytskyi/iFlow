@@ -61,14 +61,16 @@ func (t *testsLeave) Error() string {
 // leftByTests is those of outside — files new since before — that running
 // the unit's checks in ws again makes again: what its tests write where
 // they run. Each is taken away first; what the run makes is taken away
-// after, as it is not the change's.
-func (r *Run) leftByTests(ctx context.Context, ws string, before map[string][32]byte, outside []string, checks [][]string) []string {
+// after, as it is not the change's. stands is whether the checks pass with
+// them gone: what is not made again was then left by the tests as they were
+// before they were mended, and nothing of the change needs it.
+func (r *Run) leftByTests(ctx context.Context, ws string, before map[string][32]byte, outside []string, checks [][]string) (left []string, stands bool) {
 	if len(checks) == 0 {
-		return nil
+		return nil, false
 	}
 	for _, p := range outside {
 		if _, was := before[p]; was {
-			return nil // an edit of what was there is the agent's
+			return nil, false // an edit of what was there is the agent's
 		}
 	}
 	for _, p := range outside {
@@ -76,17 +78,18 @@ func (r *Run) leftByTests(ctx context.Context, ws string, before map[string][32]
 	}
 	bounded, cancel := context.WithTimeout(ctx, r.cfg.Bounds.Agent.Filled().SuiteTime.D())
 	defer cancel()
+	stands = true
 	for _, cmd := range checks {
-		_, _, _ = sandbox.Run(bounded, ws, cmd)
+		ok, _, _ := sandbox.Run(bounded, ws, cmd)
+		stands = stands && ok
 	}
-	var left []string
 	for _, p := range outside {
 		if _, err := os.Stat(filepath.Join(ws, filepath.FromSlash(p))); err == nil {
 			left = append(left, p)
 			_ = os.Remove(filepath.Join(ws, filepath.FromSlash(p)))
 		}
 	}
-	return left
+	return left, stands
 }
 
 // sentBack is a decision a later step cannot build on: the change goes back
@@ -199,10 +202,17 @@ func (r *Run) carry(ctx context.Context, i int, on []onto, prof profile, ok bool
 	if len(outside) > 0 {
 		// Files its check's run makes again are its tests' doing, not its
 		// edits: a test that writes where it runs, to be mended.
-		if left := r.leftByTests(ctx, ws, before, outside, c.checks); len(left) == len(outside) {
+		left, stands := r.leftByTests(ctx, ws, before, outside, c.checks)
+		if len(left) > 0 {
 			return c, &testsLeave{unit: u.id, files: left}
 		}
-		return c, fmt.Errorf("%s changed %s, outside its scope; the candidate is refused", u.id, strings.Join(outside, ", "))
+		if !stands {
+			return c, fmt.Errorf("%s changed %s, outside its scope; the candidate is refused", u.id, strings.Join(outside, ", "))
+		}
+		gone := func(p string) bool { return slices.Contains(outside, p) }
+		changes = slices.DeleteFunc(changes, func(ch harness.Change) bool { return gone(ch.Path) })
+		c.paths = slices.DeleteFunc(c.paths, gone)
+		r.say(4, u.id, "%s: %s, left by an earlier run of its tests, taken away: the check passes without", u.id, strings.Join(outside, ", "))
 	}
 	// A unit that changes nothing wrote no tests either: where it has tests
 	// to write, it is not done.

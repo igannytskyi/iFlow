@@ -134,6 +134,36 @@ func TestALoopIsTheSameCallInARow(t *testing.T) {
 	}
 }
 
+// A check that passed is not run again while nothing has changed, and an
+// agent that only asks for it again is done, not going round.
+func TestACheckThatPassedIsNotRunAgain(t *testing.T) {
+	check := calling("run_check", map[string]string{})
+	for name, turns := range map[string][]llm.Message{
+		"says it is done": {check, {Content: "done"}},
+		"asks again":      {check, check, check},
+	} {
+		ws := t.TempDir()
+		var sent [][]llm.Message
+		res, _ := Loop{Model: chatting{sent: &sent, turns: turns}}.Run(context.Background(),
+			Task{Workspace: ws, Goal: "g", Scope: []string{"a.go"}, Check: []string{"sh", "-c", "echo ran >> runs"}}, func(Event) {})
+		if res.Terminal != Candidate {
+			t.Errorf("%s: ended %s: %s", name, res.Terminal, res.Summary)
+		}
+		if b, _ := os.ReadFile(filepath.Join(ws, "runs")); string(b) != "ran\n" {
+			t.Errorf("%s: the check ran %q", name, b)
+		}
+	}
+	// Once a file has changed, what passed before says nothing.
+	ws := t.TempDir()
+	var sent [][]llm.Message
+	res, _ := Loop{Model: chatting{sent: &sent, turns: []llm.Message{check,
+		calling("write_file", map[string]string{"path": "a.go", "content": "package a\n"}), {Content: "done"}}}}.Run(context.Background(),
+		Task{Workspace: ws, Goal: "g", Scope: []string{"a.go"}, Check: []string{"sh", "-c", "echo ran >> runs"}}, func(Event) {})
+	if b, _ := os.ReadFile(filepath.Join(ws, "runs")); res.Terminal != Candidate || string(b) != "ran\nran\n" {
+		t.Errorf("after a change: ended %s, the check ran %q", res.Terminal, b)
+	}
+}
+
 // An agent finding out what a hard unit needs — thirty files, each read
 // once — is not idle; it is stopped as idle only when it asks again what it
 // asked already.

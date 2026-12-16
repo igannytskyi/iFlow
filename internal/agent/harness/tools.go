@@ -58,9 +58,10 @@ type workspace struct {
 	calls int
 	// keep says why a write took out what may not be.
 	keep func(rel string, content []byte) string
-	// last is how the check went when it was last run.
+	// last is how the check went when it was last run; current while the
+	// agent has changed nothing since.
 	last struct {
-		ran      bool
+		current  bool
 		ok       bool
 		out, why string
 	}
@@ -80,6 +81,9 @@ func (w *workspace) readable(p string) (string, error) {
 	return abs, err
 }
 
+// passes is whether the check passed on the files as they stand.
+func (w *workspace) passes() bool { return w.last.current && w.last.ok }
+
 // run runs the check in the workspace and judges it as the unit's task
 // says: whether it passes, what it said, and why it does not pass where a
 // judge says so.
@@ -89,7 +93,7 @@ func (w *workspace) run() (ok bool, out, why string) {
 	if w.judge != nil && !early {
 		ok, why = w.judge(ok, out)
 	}
-	w.last.ran, w.last.ok, w.last.out, w.last.why = true, ok, out, why
+	w.last.current, w.last.ok, w.last.out, w.last.why = true, ok, out, why
 	return ok, out, why
 }
 
@@ -343,6 +347,10 @@ var tools = []tool{
 		func(w *workspace, _ map[string]string) (string, error) {
 			if len(w.check) == 0 {
 				return "", errRefused{"there is no check command for this estate"}
+			}
+			if w.passes() {
+				// It may take minutes, and can say nothing new.
+				return "passed: nothing has changed since it last ran. The unit is done; say so.", nil
 			}
 			ok, out, why := w.run()
 			status := "passed"
