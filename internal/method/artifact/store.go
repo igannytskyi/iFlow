@@ -92,6 +92,26 @@ const RecordFile = "record.jsonl"
 // a crossing is the number of crossings before it plus one.
 var records sync.Mutex
 
+// SpecWrittenAs begins the note of the crossing that writes a change's
+// specification first, before its class; SpecWrittenAgain is the note of
+// each that writes it again.
+const (
+	SpecWrittenAs    = "class "
+	SpecWrittenAgain = "written again before admission, after the gate refused it"
+)
+
+// SinceWritten parts a record where the change's specification was last
+// written: what came before tells of versions written over since.
+func SinceWritten(record []meta.Crossing) (before, since []meta.Crossing) {
+	for i := len(record) - 1; i >= 0; i-- {
+		c := record[i]
+		if c.Stage == "specification" && (c.Note == SpecWrittenAgain || strings.HasPrefix(c.Note, SpecWrittenAs)) {
+			return record[:i], record[i:]
+		}
+	}
+	return nil, record
+}
+
 // ReadRecord is every crossing of a change's record, in order.
 func ReadRecord(dir string) ([]meta.Crossing, error) { return ReadRecordFrom(Disk, dir) }
 

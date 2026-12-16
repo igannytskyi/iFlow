@@ -786,9 +786,9 @@ func (r *Run) writeIntent(d draft) error {
 		if err := r.record("intent", r.id("INT"), r.statement); err != nil {
 			return err
 		}
-		return r.record("specification", r.id("SPEC"), fmt.Sprintf("class %s; %d criteria", d.Class, len(d.Criteria)))
+		return r.record("specification", r.id("SPEC"), fmt.Sprintf(artifact.SpecWrittenAs+"%s; %d criteria", d.Class, len(d.Criteria)))
 	}
-	return r.record("specification", r.id("SPEC"), "written again before admission, after the gate refused it")
+	return r.record("specification", r.id("SPEC"), artifact.SpecWrittenAgain)
 }
 
 // list is a list a model may also write as its one element alone — a

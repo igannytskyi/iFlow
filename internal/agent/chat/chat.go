@@ -54,7 +54,7 @@ type Message struct {
 // spokenForm is the form a turn written unasked is asked in now: what
 // happened found out and said plainly, with ways on of the case's own,
 // each with what it is likely to cost.
-const spokenForm = 7
+const spokenForm = 8
 
 // Outdated says whether m was written unasked in an earlier form than
 // such turns are asked in now: it is not shown, and is written again.
@@ -107,6 +107,28 @@ const waysForm = "Write it as plain text, no markup: first what you say to the p
 	" act | label | cost | words — act one of the acts named, label what choosing it does and what it risks in a few plain words," +
 	" cost what taking it is likely to cost as \"about $0.30\", or \"nothing\", words what the agents are told, empty where none."
 
+// offering tells the model the acts it may offer the person in an answer:
+// what they ask to have done is done here, by a way they take, not
+// somewhere else.
+func offering(acts []string) string {
+	does := map[string]string{
+		ActAccept: "confirms what the task asks, and it goes on",
+		ActRefuse: "sends back what it asks about, to be written again as the words say",
+		ActResume: "carries the stopped task on as it is",
+		ActFix:    "carries it again from its plan, as the words say",
+		ActRespec: "carries it again from its specification, as the words say",
+		ActClose:  "closes it unfinished, the words saying why",
+	}
+	var b strings.Builder
+	b.WriteString("You do nothing yourself, but the person can have these done from this conversation:\n\n")
+	for _, a := range acts {
+		b.WriteString("- " + a + ": " + does[a] + "\n")
+	}
+	b.WriteString("\nWhere they ask for something to be done, or how to go on, never tell them to submit it elsewhere and never offer the words of an intent for it: answer in a sentence or two, and offer the ways that do it. " +
+		waysForm + " Where they only ask a question, answer it, with no line of dashes and no ways." + asStands + plainly)
+	return b.String()
+}
+
 // spoken is the model's answer read as what it says and the ways it
 // offers, those whose act is one of acts; ok false where it says nothing.
 // An answer without the line of dashes is all said, with no ways.
@@ -150,6 +172,9 @@ type Thread struct {
 	// files, folders, a search — and never change; looked for anew for each
 	// answer, as a change's worktree comes and goes.
 	Ground func() Ground
+	// Acts, where given, is what the person may have done to the subject as
+	// it stands now: the ways an answer to them may offer, for them to take.
+	Acts func() []string
 	// Bounds, where given, are how much of the conversation is sent again
 	// and how far the model may read, asked anew for each question; their
 	// defaults where nil or zero.
@@ -166,7 +191,8 @@ type Thread struct {
 func (t *Thread) Partial() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.partial.String()
+	said, _, _ := strings.Cut(t.partial.String(), "\n---") // the ways are shown once they are whole
+	return said
 }
 
 // streamer is a model that hands over its answer as it writes it.
@@ -272,6 +298,13 @@ func (t *Thread) Ask(ctx context.Context, m llm.Model, text string, changed func
 		if t.About != nil {
 			about = t.About()
 		}
+		var acts []string
+		if t.Acts != nil {
+			acts = t.Acts()
+		}
+		if len(acts) > 0 {
+			about += "\n\n# What can be done now\n\n" + offering(acts)
+		}
 		said := func(piece string) {
 			t.mu.Lock()
 			t.partial.WriteString(piece)
@@ -282,6 +315,9 @@ func (t *Thread) Ask(ctx context.Context, m llm.Model, text string, changed func
 		}
 		answer, sources, u, err := ask(ctx, m, t.bounds(), about, t.ground(), history, said)
 		a := Message{At: time.Now(), Role: "model", Text: strings.TrimSpace(answer), Usage: u, Sources: sources}
+		if text, ways, ok := spoken(answer, acts...); ok && len(ways) > 0 {
+			a.Text, a.Ways = text, ways
+		}
 		if err != nil {
 			a.Text, a.Err = err.Error(), true
 		}
@@ -401,7 +437,10 @@ func look(turn func([]llm.Message, []llm.Tool) (llm.Message, llm.Usage, error), 
 // may be gone.
 const asStands = " The documents above and the project are as they stand now. The record, and what was said or asked for before, tell of earlier versions:" +
 	" what they call wrong may be settled since, so call a thing wrong only where you find it in the documents, the checks or the code as they are now, and never repeat it from them." +
-	" A review's findings that did not stop the work are advice, not something left to settle."
+	" A review's findings that did not stop the work are advice, not something left to settle." +
+	" That nothing else the project had is broken — every test it had still passes — is asked of every change by the method itself, in the same words," +
+	" and is judged in a full copy of the project with its history: it is not the author's to reword, sending the change back leaves it as it is, and no way you offer asks for that." +
+	" Where the person sent something back already and it stands as it stood, say that sending it back again would change nothing."
 
 // conversed is the conversation without what was said unasked of earlier
 // stops and questions: each was true of what stood then, and a model

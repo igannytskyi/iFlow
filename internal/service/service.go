@@ -119,7 +119,7 @@ type Service struct {
 func New(ctx context.Context, cfg Config) *Service {
 	s := &Service{maker: cfg.Maker, person: cfg.Person, projects: cfg.Projects, model: cfg.Model, gate: cfg.Gate, estate: cfg.Estate, ctx: ctx, runs: map[string]*entry{},
 		since: time.Now(), keepFile: cfg.KeepFile, projectsDir: cfg.ProjectsDir, github: cfg.GitHub, keep: cfg.Keep, forget: cfg.Forget, ended: make(chan struct{})}
-	s.talk.worktrees = cfg.Worktrees
+	s.talk.worktrees, s.talk.acts = cfg.Worktrees, s.acts
 	s.talk.bounds = func() tuning.Set {
 		if s.maker == nil {
 			return tuning.Set{}

@@ -315,6 +315,30 @@ func TestAQuestionIsPutPlainlyWithWaysToAnswer(t *testing.T) {
 	}
 }
 
+// Asked to have something done, the model offers the ways that do it, as
+// the task stands, rather than send the person elsewhere; where nothing
+// can be done now, an answer is its words alone.
+func TestAnAnswerOffersTheWaysThatDoWhatIsAsked(t *testing.T) {
+	t.Parallel()
+	said := "It can go on.\n---\naccept | Let it go on | about $0.50 |\nresume | Carry on | nothing |"
+	var sent []llm.Message
+	th := Open("", nil)
+	th.Acts = func() []string { return []string{ActAccept, ActRefuse} }
+	askAndWait(t, th, speaking{&sent, said}, "ok, do it")
+	got := th.Messages()[1]
+	if got.Text != "It can go on." || len(got.Ways) != 1 || got.Ways[0].Act != ActAccept || got.Ways[0].Cost != "about $0.50" {
+		t.Errorf("answered %+v", got)
+	}
+	if !strings.Contains(sent[0].Content, "accept: confirms") || strings.Contains(sent[0].Content, "resume: ") {
+		t.Errorf("the model was told it may offer:\n%s", sent[0].Content)
+	}
+	th = Open("", nil)
+	askAndWait(t, th, speaking{&sent, "It is at work."}, "how is it?")
+	if got := th.Messages()[1]; got.Text != "It is at work." || got.Ways != nil {
+		t.Errorf("answered %+v", got)
+	}
+}
+
 // What was said unasked of an earlier question was true of documents since
 // written again: the model asked of the next is not handed it, to repeat
 // it, and is told to call wrong only what it finds wrong now. What the

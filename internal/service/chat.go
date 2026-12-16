@@ -3,8 +3,10 @@ package service
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -29,6 +31,8 @@ type talk struct {
 	bounds func() tuning.Set
 	// worktrees is where changes' worktrees are kept; "" where they are not.
 	worktrees string
+	// acts is what the person may have done to the task in a folder now.
+	acts func(dir string) []string
 }
 
 // key is where a conversation is kept: the task's folder, or the project's
@@ -54,6 +58,9 @@ func (t *talk) thread(r protocol.ChatRef) *chat.Thread {
 	}
 	th := chat.Open(filepath.Join(k, chat.File), about)
 	th.Ground, th.Bounds = func() chat.Ground { return t.ground(r) }, t.bounds
+	if r.Dir != "" && t.acts != nil {
+		th.Acts = func() []string { return t.acts(r.Dir) }
+	}
 	if t.threads == nil {
 		t.threads, t.watchers = map[string]*chat.Thread{}, map[string]map[*protocol.Conn]bool{}
 	}
@@ -304,6 +311,34 @@ func clipRunes(text string, n int) string {
 		return string(r[:n]) + "\n… (cut here)"
 	}
 	return text
+}
+
+// acts is what the person may have done, from its conversation, to the
+// change in dir as it stands: its question answered, or, stopped, carried
+// on, again or closed; nothing while it is at work or once it is over.
+func (s *Service) acts(dir string) []string {
+	s.mu.Lock()
+	entries := slices.Collect(maps.Values(s.runs))
+	s.mu.Unlock()
+	for _, e := range entries {
+		e.mu.Lock()
+		finished := e.finished
+		e.mu.Unlock()
+		if finished {
+			continue
+		}
+		if v := e.run.View(); v.Dir == dir {
+			if v.Question == "" {
+				return nil
+			}
+			return []string{chat.ActAccept, chat.ActRefuse}
+		}
+	}
+	rec, err := artifact.ReadRecord(dir)
+	if err != nil || len(rec) == 0 || rec[len(rec)-1].Stage != "stopped" {
+		return nil
+	}
+	return []string{chat.ActResume, chat.ActFix, chat.ActRespec, chat.ActClose}
 }
 
 // carries says whether a run this service carries is at work on the change

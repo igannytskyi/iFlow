@@ -1,12 +1,14 @@
 package chat
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 
 	"github.com/igannytskyi/iflow/internal/method/artifact"
+	"github.com/igannytskyi/iflow/internal/method/meta"
 	"github.com/igannytskyi/iflow/internal/tuning"
 )
 
@@ -26,7 +28,15 @@ func AboutTask(dir string, bounds tuning.Chat) string {
 	for _, u := range units {
 		b.add("Unit "+strings.TrimSuffix(filepath.Base(u), ".md"), read(u), l.Unit)
 	}
-	b.add("Its record (record.md), newest last", tailRunes(read(filepath.Join(dir, "record.md")), l.Record), l.Record)
+	if record, err := artifact.ReadRecord(dir); err == nil && len(record) > 0 {
+		before, since := artifact.SinceWritten(record)
+		now := tailRunes(crossings(since), l.Record)
+		b.add("Its record since its specification was last written, newest last", now, l.Record)
+		b.add("Its record before that, newest last: of versions written over since, and of the project as it was then — not what stands now",
+			tailRunes(crossings(before), max(0, l.Record-len([]rune(now)))), l.Record)
+	} else {
+		b.add("Its record (record.md), newest last", tailRunes(read(filepath.Join(dir, "record.md")), l.Record), l.Record)
+	}
 	cands, _ := filepath.Glob(filepath.Join(dir, artifact.CandidatesDir, "*", "trace.jsonl"))
 	sort.Strings(cands)
 	for _, c := range cands {
@@ -48,6 +58,16 @@ func AboutProject(repo string, tasks []string, bounds tuning.Chat) string {
 	b.add("The person's decisions", read(filepath.Join(repo, "changes", "decisions.md")), l.Decisions)
 	b.add("Its tasks, newest first", strings.Join(tasks, "\n"), l.Tasks)
 	return clip(b.String(), l.AboutProject)
+}
+
+// crossings is a record as lines, each with its day, its stage and what it
+// says.
+func crossings(record []meta.Crossing) string {
+	var b strings.Builder
+	for _, c := range record {
+		fmt.Fprintf(&b, "- %s %s: %s\n", c.At, c.Stage, c.Note)
+	}
+	return b.String()
 }
 
 type section struct{ strings.Builder }
