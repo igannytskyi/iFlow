@@ -32,6 +32,7 @@ func At(dir func() string) *Console { return &Console{dir: dir} }
 
 type consoleKey struct{}
 type whoKey struct{}
+type quietKey struct{}
 
 // With is ctx whose commands say what they say in c.
 func With(ctx context.Context, c *Console) context.Context {
@@ -41,6 +42,13 @@ func With(ctx context.Context, c *Console) context.Context {
 // As is ctx whose commands are who's.
 func As(ctx context.Context, who string) context.Context {
 	return context.WithValue(ctx, whoKey{}, who)
+}
+
+// Quiet is ctx whose commands write for a program, not a person: each is
+// opened and closed in its who's file, and what it writes is left out, for
+// who reads it to say.
+func Quiet(ctx context.Context) context.Context {
+	return context.WithValue(ctx, quietKey{}, true)
 }
 
 // file is who's file in ctx's console, opened to append, or nil where ctx
@@ -91,7 +99,11 @@ func Command(ctx context.Context, dir string, cmd []string) (out io.Writer, done
 		return io.Discard, func(bool, time.Duration) {}
 	}
 	fmt.Fprintf(f, "\n$ %s\n  in %s, %s\n", strings.Join(cmd, " "), dir, time.Now().Format("15:04:05"))
-	return f, func(passed bool, took time.Duration) {
+	out = f
+	if quiet, _ := ctx.Value(quietKey{}).(bool); quiet {
+		out = io.Discard
+	}
+	return out, func(passed bool, took time.Duration) {
 		how := "passed"
 		if !passed {
 			how = "failed"

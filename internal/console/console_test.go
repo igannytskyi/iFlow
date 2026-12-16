@@ -35,6 +35,22 @@ func TestACommandIsSaidInItsWhosFile(t *testing.T) {
 	}
 }
 
+// What a command writes for a program is not shown to a person; that it
+// ran, and how it ended, is.
+func TestWhatIsWrittenForAProgramIsLeftOut(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	ctx := As(With(context.Background(), At(func() string { return dir })), "WU-001-01")
+	out, done := Command(Quiet(ctx), "/ws", []string{"runner", "--report"})
+	_, _ = io.WriteString(out, `{"Action":"output"}`)
+	done(false, time.Second)
+	Say(ctx, "1 test failed")
+	b, _ := os.ReadFile(filepath.Join(dir, "WU-001-01"+Ext))
+	if s := string(b); strings.Contains(s, "Action") || !strings.Contains(s, "$ runner --report") || !strings.Contains(s, "— failed in 1s\n1 test failed") {
+		t.Errorf("the file says:\n%s", b)
+	}
+}
+
 // Without a console, or before its folder is known, a command says nothing
 // anywhere and runs the same.
 func TestWithoutAConsoleNothingIsSaid(t *testing.T) {

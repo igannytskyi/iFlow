@@ -2,11 +2,13 @@ package flow
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/igannytskyi/iflow/internal/console"
 	"github.com/igannytskyi/iflow/internal/sandbox"
 	"github.com/igannytskyi/iflow/internal/testrun"
 )
@@ -140,16 +142,55 @@ func runOnce(ctx context.Context, dir string, prof profile, names []string) test
 // report it writes: to file, where it writes one there; "" where it is
 // what it says.
 func runReported(ctx context.Context, at, dir string, prof profile, cmd []string, file string) testRun {
-	ok, out, took := sandbox.Run(ctx, at, sandbox.Resolve(at, cmd))
+	// Where the report is what the runner says, a person is shown what it
+	// comes to, not the report.
+	shown := ctx
+	if prof.Report.Text != nil {
+		shown = console.Quiet(ctx)
+	}
+	ok, out, took := sandbox.Run(shown, at, sandbox.Resolve(at, cmd))
 	rep, err := prof.Report.Read([]byte(out), file, dir)
 	if err != nil {
+		if prof.Report.Text != nil {
+			console.Say(ctx, out) // unread, it is all there is to show
+		}
 		return testRun{Passed: ok, Out: out, Took: took, Why: "its report could not be read: " + err.Error()}
 	}
 	text := out
 	if prof.Report.Text != nil {
 		text = prof.Report.Text([]byte(out)) // what the runner says for people, out of its report
 	}
-	return testRun{Passed: ok, Out: text, Took: took, Reported: true, Results: rep.Results, Unbuilt: rep.Unbuilt, Cmd: cmd, Raw: out}
+	run := testRun{Passed: ok, Out: text, Took: took, Reported: true, Results: rep.Results, Unbuilt: rep.Unbuilt, Cmd: cmd, Raw: out}
+	if prof.Report.Text != nil {
+		console.Say(ctx, run.inShort())
+	}
+	return run
+}
+
+// inShort is what a reported run came to, for a person following it: how
+// many tests passed and failed, and what each that failed said.
+func (t testRun) inShort() string {
+	if t.Unbuilt != "" {
+		return "the tests did not build:\n" + t.Unbuilt
+	}
+	failing, skipped := t.failing(), 0
+	for _, o := range t.Results {
+		if o.Skipped {
+			skipped++
+		}
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d test(s) passed, %d failed", len(t.Results)-len(failing)-skipped, len(failing))
+	if skipped > 0 {
+		fmt.Fprintf(&b, ", %d skipped", skipped)
+	}
+	for _, n := range failing {
+		fmt.Fprintf(&b, "\n✗ %s\n%s", n, strings.TrimRight(t.Results[n].Output, "\n"))
+	}
+	if !t.Passed && len(failing) == 0 {
+		b.WriteString("\n" + t.Out) // it failed and no test did: what it said is all there is
+	}
+	return b.String()
 }
 
 // runAll runs every test of the packages paths are in, in dir, and reads

@@ -140,3 +140,18 @@ func goLanguage(t *testing.T) language.Language {
 	}
 	return l
 }
+
+// What a person follows says how many tests passed and failed and what the
+// failed ones said; a run that failed with no test failing says its words.
+func TestAReportedRunIsShownInShort(t *testing.T) {
+	t.Parallel()
+	run := testRun{Reported: true, Results: map[string]testrun.Outcome{
+		"TestA": {Passed: true, Output: "quiet"}, "TestB": {Output: "b_test.go:3: wrong greeting\n"}, "TestC": {Skipped: true}}}
+	if got, want := run.inShort(), "1 test(s) passed, 1 failed, 1 skipped\n✗ TestB\nb_test.go:3: wrong greeting"; got != want {
+		t.Errorf("shown:\n%s\nwant:\n%s", got, want)
+	}
+	run = testRun{Reported: true, Out: "exit status 2", Results: map[string]testrun.Outcome{"TestA": {Passed: true}}}
+	if got := run.inShort(); !strings.Contains(got, "exit status 2") {
+		t.Errorf("a run no test failed is shown as %q", got)
+	}
+}
