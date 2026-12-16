@@ -356,9 +356,9 @@ func (o Oneshot) Run(ctx context.Context, t Task, emit func(Event)) (Result, err
 			res.Terminal = Candidate
 			break
 		}
-		ok, out := checkFirst(ctx, b.CheckTime.D(), t.Workspace, t.First, t.Check)
+		ok, early, out := checkFirst(ctx, b.CheckTime.D(), t.Workspace, t.First, t.Check)
 		judged := ""
-		if t.Judge != nil {
+		if t.Judge != nil && !early {
 			ok, judged = t.Judge(ok, out)
 		}
 		res.Steps++
@@ -493,14 +493,18 @@ func runCheck(ctx context.Context, within time.Duration, dir string, cmd []strin
 }
 
 // checkFirst runs first, where given, and the check only once it passes:
-// what fails fast is said fast.
-func checkFirst(ctx context.Context, within time.Duration, dir string, first, cmd []string) (bool, string) {
-	if len(first) > 0 {
-		if ok, out := check(ctx, within, dir, first); !ok {
-			return false, out
+// what fails fast is said fast, and early says that first is what failed —
+// the change's own, with nothing of the estate's in it to be judged.
+func checkFirst(ctx context.Context, within time.Duration, dir string, first func() []string, cmd []string) (ok, early bool, out string) {
+	if first != nil {
+		if c := first(); len(c) > 0 {
+			if ok, out := check(ctx, within, dir, c); !ok {
+				return false, true, out
+			}
 		}
 	}
-	return check(ctx, within, dir, cmd)
+	ok, out = check(ctx, within, dir, cmd)
+	return ok, false, out
 }
 
 // tail is the last n lines of what a command said, where failures are.

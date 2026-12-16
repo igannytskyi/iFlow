@@ -285,32 +285,35 @@ func (r *Run) byAgent(ctx context.Context, i int, ws string, on []onto, scope []
 		}
 		// The change's own tests run first: seconds, where the whole suite
 		// takes minutes, and most of what fails fails there.
-		if names := r.newTestNames(prof); len(names) > 0 {
-			task.First = sandbox.Resolve(ws, prof.Only(names))
+		// They are asked of the ledger as each check begins: the unit that
+		// carries a whole change writes them itself.
+		task.First = func() []string {
+			if names := r.newTestNames(prof); len(names) > 0 {
+				return sandbox.Resolve(ws, prof.Only(names))
+			}
+			return nil
 		}
 	case len(r.criterionTests(i)) > 0:
 		// The criteria it serves last are judged after it, by their own
 		// tests: the estate builds, and those tests pass.
-		task.First = sandbox.Resolve(ws, prof.Build)
+		task.First = func() []string { return sandbox.Resolve(ws, prof.Build) }
 		task.Check = sandbox.Resolve(ws, prof.Only(r.criterionTests(i)))
 	case len(prof.Build) > 0:
 		task.Check = sandbox.Resolve(ws, prof.Build) // an earlier one leaves the estate building
 	}
-	for _, cmd := range [][]string{task.First, task.Check} {
-		if len(cmd) > 0 {
+	if task.First != nil {
+		if cmd := task.First(); len(cmd) > 0 {
 			c.checks = append(c.checks, cmd)
 		}
+	}
+	if len(task.Check) > 0 {
+		c.checks = append(c.checks, task.Check)
 	}
 	if ok && i == len(r.units)-1 && prof.Report != nil && prof.Report.All != nil {
 		// The last unit's check runs the estate's own tests: what failed
 		// there before its edits is the estate's, never a reason the unit
 		// is not done (baseline.go).
-		own := map[string]bool{}
-		r.mu.Lock()
-		for _, t := range r.ledger {
-			own[t.Test] = true
-		}
-		r.mu.Unlock()
+		own := func(test string) bool { return slices.Contains(r.newTestNames(prof), test) }
 		var overlays []string
 		for _, o := range on {
 			overlays = append(overlays, o.files)
@@ -320,7 +323,7 @@ func (r *Run) byAgent(ctx context.Context, i int, ws string, on []onto, scope []
 			within = r.cfg.Bounds.Agent.Filled().CheckTime.D()
 		}
 		paths := r.touched()
-		pre := &before{run: func() testRun { return beforeEdits(ctx, r.repo, overlays, prof, paths, within) }}
+		pre := &before{run: func(names []string) testRun { return beforeEdits(ctx, r.repo, overlays, prof, names, within) }}
 		after := func() testRun {
 			ctx, cancel := context.WithTimeout(ctx, within)
 			defer cancel()

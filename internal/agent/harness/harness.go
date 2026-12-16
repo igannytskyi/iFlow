@@ -36,8 +36,9 @@ type Task struct {
 	Check []string
 	// First, where given, is run before Check — the change's own tests,
 	// seconds where the whole check takes minutes — and while it fails it
-	// is what the check says; Check runs only once it passes.
-	First []string
+	// is what the check says; Check runs only once it passes. It is asked
+	// for as each check begins: the agent writes those tests as it works.
+	First func() []string
 	// CheckTime, where given, bounds one run of Check in place of the
 	// bounds' CheckTime: the whole suite of an estate takes longer than a
 	// build or the change's own tests.

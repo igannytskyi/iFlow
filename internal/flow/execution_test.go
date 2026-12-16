@@ -517,6 +517,40 @@ func TestTheLastUnitChecksThePackagesItTouches(t *testing.T) {
 	}
 }
 
+// askingFirst writes its tests, has them held, and keeps what the check
+// runs before the rest: at its start, and once its tests are written.
+type askingFirst struct {
+	stubExecutor
+	before, after *[]string
+}
+
+func (a askingFirst) Run(ctx context.Context, t harness.Task, emit func(harness.Event)) (harness.Result, error) {
+	*a.before = t.First()
+	res, err := a.stubExecutor.Run(ctx, t, emit)
+	if t.HoldTests != nil {
+		t.HoldTests(ctx)
+	}
+	*a.after = t.First()
+	return res, err
+}
+
+// The tests a unit writes run before the packages it touches, though none
+// was written when it began: what fails in them is said in seconds, not
+// after the estate's own tests.
+func TestTheTestsAUnitWritesAreCheckedFirst(t *testing.T) {
+	t.Parallel()
+	est := estate.NewLocal()
+	var before, after []string
+	cfg := Config{Model: stubModel{answer: spec}, Executor: askingFirst{stubExecutor{files: shoutFiles}, &before, &after},
+		Estate: est, Gate: gate.New(est), Person: "a test", One: true}
+	if _, _, err := carry(t, cfg); err != nil {
+		t.Fatalf("the task stopped: %v", err)
+	}
+	if len(before) != 0 || !strings.Contains(strings.Join(after, " "), "TestShout") {
+		t.Errorf("run first: %q at its start, %q once its tests are written", before, after)
+	}
+}
+
 // leaving is one agent whose test, the first time, writes a file where it
 // runs — left in the workspace by the check the agent ran — and, told so,
 // writes it under its own temporary folder.

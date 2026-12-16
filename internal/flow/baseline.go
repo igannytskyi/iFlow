@@ -3,6 +3,7 @@ package flow
 import (
 	"context"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -16,36 +17,51 @@ import (
 // are read from the runner's report for machines, test by test; a run the
 // runner does not report, or whose tests did not build, excuses nothing.
 
-// before is the tests that failed in a copy of what a unit was handed,
-// before its edits, found once, when first asked.
+// before is which tests failed in a copy of what a unit was handed, before
+// its edits: each test is run there once, when it is first asked of.
 type before struct {
-	once   sync.Once
-	failed map[string]bool
-	ran    bool
-	run    func() testRun
+	mu     sync.Mutex
+	failed map[string]bool // by the test's top-level name, for those run
+	run    func(names []string) testRun
 }
 
-// get is the tests that failed before the unit's edits, and whether the
-// run was reported to say.
-func (b *before) get() (map[string]bool, bool) {
-	b.once.Do(func() {
-		t := b.run()
+// allFailed is whether every one of names, top-level tests, failed before
+// the edits. One that is not there failed nothing: it is not the estate's.
+func (b *before) allFailed(names []string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var ask []string
+	for _, n := range names {
+		if _, known := b.failed[n]; !known {
+			ask = append(ask, n)
+		}
+	}
+	if len(ask) > 0 {
+		t := b.run(ask)
 		if !t.Reported || t.Unbuilt != "" {
-			return
+			return false
 		}
-		b.ran, b.failed = true, map[string]bool{}
-		for _, n := range t.failing() {
-			b.failed[n] = true
+		if b.failed == nil {
+			b.failed = map[string]bool{}
 		}
-	})
-	return b.failed, b.ran
+		for _, n := range ask {
+			o, ran := t.Results[n]
+			b.failed[n] = ran && !o.Passed && !o.Skipped
+		}
+	}
+	for _, n := range names {
+		if !b.failed[n] {
+			return false
+		}
+	}
+	return true
 }
 
 // excusing is a judge of a unit's check that holds as passing a check that
 // failed only on tests that failed before the unit's edits — never on one
 // of the change's own (own, by top-level name). after is the report of the
 // same tests as the unit left them; said is told what was excused.
-func excusing(after func() testRun, own map[string]bool, pre *before, said func(string)) func(bool, string) (bool, string) {
+func excusing(after func() testRun, own func(test string) bool, pre *before, said func(string)) func(bool, string) (bool, string) {
 	return func(passed bool, _ string) (bool, string) {
 		if passed {
 			return true, ""
@@ -54,33 +70,31 @@ func excusing(after func() testRun, own map[string]bool, pre *before, said func(
 		if !t.Reported || t.Unbuilt != "" {
 			return false, ""
 		}
-		names := t.failing()
+		var names []string // the top-level tests that failed
+		for _, n := range t.failing() {
+			top, _, _ := strings.Cut(n, "/")
+			if own(top) {
+				return false, ""
+			}
+			if !slices.Contains(names, top) {
+				names = append(names, top)
+			}
+		}
 		if len(names) == 0 {
 			return false, "" // the check failed, and no test did: it is the unit's to read
 		}
-		for _, n := range names {
-			if top, _, _ := strings.Cut(n, "/"); own[top] {
-				return false, ""
-			}
-		}
-		failed, ran := pre.get()
-		if !ran {
+		if !pre.allFailed(names) {
 			return false, ""
-		}
-		for _, n := range names {
-			if !failed[n] {
-				return false, ""
-			}
 		}
 		said(strings.Join(names, ", "))
 		return true, ""
 	}
 }
 
-// beforeEdits runs every test of the packages paths are in on a fresh copy
-// of the estate with overlays laid on it — what the unit was handed —
-// within the time a check has.
-func beforeEdits(ctx context.Context, repo string, overlays []string, prof profile, paths []string, within time.Duration) testRun {
+// beforeEdits runs the tests named on a fresh copy of the estate with
+// overlays laid on it — what the unit was handed — within the time a check
+// has: those alone, not their packages, which may take minutes.
+func beforeEdits(ctx context.Context, repo string, overlays []string, prof profile, names []string, within time.Duration) testRun {
 	dir, err := harness.Snapshot(repo, overlays...)
 	if err != nil {
 		return testRun{Why: "no copy of what the unit was handed: " + err.Error()}
@@ -88,5 +102,5 @@ func beforeEdits(ctx context.Context, repo string, overlays []string, prof profi
 	defer os.RemoveAll(dir)
 	ctx, cancel := context.WithTimeout(ctx, within)
 	defer cancel()
-	return runAll(ctx, dir, prof, paths)
+	return runTests(ctx, dir, prof, names)
 }

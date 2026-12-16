@@ -506,11 +506,14 @@ func TestFindingOutIsNotIdling(t *testing.T) {
 	}
 }
 
-// The fast check runs first; while it fails, the whole check is not run.
+// The fast check runs first; while it fails, the whole check is not run,
+// nor is its failure judged to be anyone's but the change's.
 func TestTheFastCheckRunsFirst(t *testing.T) {
 	ws := t.TempDir()
+	judged := 0
 	w := &workspace{bounds: tuning.Default().Agent, dir: ws, ctx: context.Background(),
-		first: []string{"sh", "-c", "echo the change test fails; exit 1"},
+		first: func() []string { return []string{"sh", "-c", "echo the change test fails; exit 1"} },
+		judge: func(ok bool, _ string) (bool, string) { judged++; return ok, "" },
 		check: []string{"sh", "-c", "touch whole-ran; exit 0"}}
 	ok, out, _ := w.run()
 	if ok || !strings.Contains(out, "the change") {
@@ -519,7 +522,10 @@ func TestTheFastCheckRunsFirst(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(ws, "whole-ran")); err == nil {
 		t.Error("the whole check ran while the fast one failed")
 	}
-	w.first = []string{"true"}
+	if judged != 0 {
+		t.Error("the change's own failure was asked whether it is the estate's")
+	}
+	w.first = func() []string { return []string{"true"} }
 	if ok, _, _ := w.run(); !ok {
 		t.Error("the whole check did not decide once the fast one passed")
 	}

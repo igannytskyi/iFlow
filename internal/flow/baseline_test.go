@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -30,12 +31,12 @@ func reported(passed, failed []string, unbuilt string) testRun {
 
 // A unit's check that fails only on tests that failed before its edits is
 // held as passing; one failing anything else, one of the change's own
-// tests, a build, or a run not reported, is not — and the run before the
-// edits is made once at most.
+// tests, a build, or a run not reported, is not — and each test is run as
+// it was before the edits once at most, no other with it.
 func TestWhatFailedBeforeTheUnitIsNotTheUnits(t *testing.T) {
-	runs := 0
-	pre := &before{run: func() testRun {
-		runs++
+	var runs []string
+	pre := &before{run: func(names []string) testRun {
+		runs = append(runs, names...)
 		return reported([]string{"TestOld"}, []string{"TestEstate", "TestEstate/real.json", "TestCriterion"}, "")
 	}}
 	var said []string
@@ -50,7 +51,7 @@ func TestWhatFailedBeforeTheUnitIsNotTheUnits(t *testing.T) {
 		{reported([]string{"TestOld"}, nil, ""), false}, // failed with no test failing: what failed is not known
 		{testRun{Out: "FAIL"}, false},                   // not reported
 	} {
-		judge := excusing(func() testRun { return c.after }, map[string]bool{"TestCriterion": true}, pre, func(s string) { said = append(said, s) })
+		judge := excusing(func() testRun { return c.after }, func(n string) bool { return n == "TestCriterion" }, pre, func(s string) { said = append(said, s) })
 		if ok, _ := judge(false, ""); ok != c.pass {
 			t.Errorf("held %v, want %v: %+v", ok, c.pass, c.after)
 		}
@@ -59,8 +60,8 @@ func TestWhatFailedBeforeTheUnitIsNotTheUnits(t *testing.T) {
 	if ok, _ := judge(true, ""); !ok {
 		t.Error("a check that passed was not held as passing")
 	}
-	if runs != 1 || len(said) != 1 {
-		t.Errorf("the run before the edits was made %d times; said %v", runs, said)
+	if !slices.Equal(runs, []string{"TestEstate", "TestNew"}) || len(said) != 1 {
+		t.Errorf("before the edits %q were run; said %v", runs, said)
 	}
 }
 

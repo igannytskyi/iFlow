@@ -41,7 +41,7 @@ type workspace struct {
 	widened   []string // files given it beyond its scope, as it wrote them
 	check     []string
 	judge     func(passed bool, output string) (ok bool, why string)
-	first     []string
+	first     func() []string
 	libraries []string
 	graph     Graph
 	quick     func(files []string) []string
@@ -84,8 +84,9 @@ func (w *workspace) readable(p string) (string, error) {
 // says: whether it passes, what it said, and why it does not pass where a
 // judge says so.
 func (w *workspace) run() (ok bool, out, why string) {
-	ok, out = checkFirst(w.ctx, w.bounds.CheckTime.D(), w.dir, w.first, w.check)
-	if w.judge != nil {
+	var early bool
+	ok, early, out = checkFirst(w.ctx, w.bounds.CheckTime.D(), w.dir, w.first, w.check)
+	if w.judge != nil && !early {
 		ok, why = w.judge(ok, out)
 	}
 	w.last.ran, w.last.ok, w.last.out, w.last.why = true, ok, out, why
