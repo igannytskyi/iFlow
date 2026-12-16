@@ -50,22 +50,42 @@ func TestTheIntentsAreListedByProjectThisOnesDocumentsBeneathIt(t *testing.T) {
 	size := func(dir string) (int, int, bool) { return 42, 7, dir == here }
 	var got []string
 	var to []target
-	for _, r := range intentRows(ps, runs, here, size, 40) {
+	for _, r := range intentRows(ps, runs, here, size, nil, 40) {
 		got = append(got, plain(r.text))
 		to = append(to, r.to)
 	}
-	want := []string{"+ New intent", "", "── greeter ──", "● shout", "  Accept the specification?", "  +42 −7", "  spec", "✗ whisper", "", "── docs ──", "◐ typo"}
+	want := []string{"+ New intent", "", "── greeter ──", "● shout", "  Accept the specification?", "  +42 −7", "  spec", "✗ whisper", "▸ Completed (1)", "", "── docs ──", "◐ typo"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("the list is\n%q\nnot\n%q", got, want)
 	}
-	wantTo := []target{{made: true}, {}, {}, {dir: here}, {chat: true}, {}, {doc: "01-specification.md"}, {dir: "/g/changes/whisper"}, {}, {}, {dir: "/d/changes/typo"}}
+	wantTo := []target{{made: true}, {}, {}, {dir: here}, {chat: true}, {}, {doc: "01-specification.md"}, {dir: "/g/changes/whisper"}, {completed: "greeter"}, {}, {}, {dir: "/d/changes/typo"}}
 	if !slices.Equal(to, wantTo) {
 		t.Errorf("the rows open %v", to)
 	}
-	for _, r := range intentRows(ps, runs, here, size, 8) {
+	for _, r := range intentRows(ps, runs, here, size, map[string]bool{"greeter": true}, 8) {
 		if n := len([]rune(plain(r.text))); n > 7 {
 			t.Errorf("%q is wider than a pane of 8 less the cursor", plain(r.text))
 		}
+	}
+}
+
+// A project's completed intents, shown, are beneath its open ones: those
+// that landed told from those closed, each opening what it came to; a
+// project whose every intent is completed is listed for them.
+func TestCompletedIntentsAreListedWhereTheyAreShown(t *testing.T) {
+	t.Parallel()
+	ps := []protocol.Project{{Name: "greeter", Changes: []protocol.Change{
+		{Dir: "/g/changes/sing", State: protocol.Landed}, {Dir: "/g/changes/hum", State: protocol.Closed}}}}
+	var got []string
+	var to []target
+	for _, r := range intentRows(ps, nil, "", nil, map[string]bool{"greeter": true}, 40)[3:] {
+		got, to = append(got, plain(r.text)), append(to, r.to)
+	}
+	if want := []string{"▾ Completed (2)", "  ✓ sing", "  – hum"}; !slices.Equal(got, want) {
+		t.Errorf("the list is %q, not %q", got, want)
+	}
+	if want := []target{{completed: "greeter"}, {dir: "/g/changes/sing", doc: "06-landing.md"}, {dir: "/g/changes/hum", doc: "record.md"}}; !slices.Equal(to, want) {
+		t.Errorf("the rows open %v, not %v", to, want)
 	}
 }
 

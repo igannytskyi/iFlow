@@ -1,6 +1,7 @@
 package rex
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -14,12 +15,14 @@ import (
 	"github.com/igannytskyi/iflow/internal/worktree"
 )
 
-// target is what a row of the intents' list opens: an intent's tab, a
-// document of this tab's intent floated over it, the chat where this one
-// waits on the person, or a new intent asked for.
+// target is what a row of the intents' list opens: an intent's tab; a
+// document floated over this tab, of the intent in dir, or of this tab's
+// where dir is ""; the chat where this one waits on the person; a new
+// intent asked for; or a project's completed intents, shown or put away.
 type target struct {
 	dir, doc   string
 	chat, made bool
+	completed  string // the project's name
 }
 
 // row is one line of a pane, and what a click on it, or Enter on it,
@@ -82,18 +85,23 @@ func standingOf(c protocol.Change, runs []protocol.RunSummary) (standing, string
 // row is drawn after, no row wrapping: a row to ask for a new
 // intent, then each project's intents still open under its name, here's
 // marked; beneath it, what it waits on, how much its worktree changes,
-// and its documents, each opened with a click.
-func intentRows(projects []protocol.Project, runs []protocol.RunSummary, here string, size sized, width int) []row {
+// and its documents, each opened with a click. Those that landed or were
+// closed are one row at the project's foot, listed beneath it where shown
+// holds the project: they have no tab, and each opens the last it wrote.
+func intentRows(projects []protocol.Project, runs []protocol.RunSummary, here string, size sized, shown map[string]bool, width int) []row {
 	width-- // the margin
 	out := []row{{paint(blue, clip("+ New intent", max(1, width))), target{made: true}}}
 	for _, p := range projects {
-		var open []protocol.Change
+		var open, completed []protocol.Change
 		for _, c := range p.Changes {
 			if c.State == protocol.Carried || c.State == protocol.Stopped {
 				open = append(open, c)
 			}
+			if c.State == protocol.Landed || c.State == protocol.Closed {
+				completed = append(completed, c)
+			}
 		}
-		if len(open) == 0 {
+		if len(open)+len(completed) == 0 {
 			continue
 		}
 		out = append(out, row{}, row{text: paint(dim, clip("── "+p.Name+" ──", width))})
@@ -120,6 +128,24 @@ func intentRows(projects []protocol.Project, runs []protocol.RunSummary, here st
 				}
 			}
 		}
+		if len(completed) == 0 {
+			continue
+		}
+		fold := "▸"
+		if shown[p.Name] {
+			fold = "▾"
+		}
+		out = append(out, row{paint(dim, clip(fmt.Sprintf("%s Completed (%d)", fold, len(completed)), width)), target{completed: p.Name}})
+		if !shown[p.Name] {
+			continue
+		}
+		for _, c := range completed {
+			mark, doc := paint(green, "✓"), "06-landing.md"
+			if c.State == protocol.Closed {
+				mark, doc = paint(dim, "–"), "record.md" // why it was closed is in its record
+			}
+			out = append(out, row{"  " + mark + " " + clip(filepath.Base(c.Dir), max(1, width-4)), target{dir: c.Dir, doc: doc}})
+		}
 	}
 	return out
 }
@@ -144,7 +170,8 @@ func worktreeSize(ctx context.Context) sized {
 
 // Intents is the pane of the intents of every project, this tab's — the
 // intent in dir — marked, and beneath it its documents. A click on an
-// intent shows its tab; on a document, floats it over this one; on what
+// intent shows its tab; on a document, floats it over this one; on a
+// project's completed intents, lists them or puts them away; on what
 // this one waits for, focuses the chat; on "+ New intent", asks for one.
 // j and k, or the arrows, move the cursor; Enter opens what it is on; n
 // asks for a new intent. The wheel scrolls.
@@ -156,7 +183,14 @@ func Intents(ctx context.Context, w Watch, h Here, dir string, t *Term) error {
 	defer t.close()
 	s := &screen{out: t.Out}
 	size := worktreeSize(ctx)
-	top, cursor := 0, -1
+	top, cursor, shown := 0, -1, map[string]bool{}
+	open := func(projects []protocol.Project, to target) {
+		if to.completed != "" {
+			shown[to.completed] = !shown[to.completed]
+			return
+		}
+		openRow(ctx, h, dir, projects, to, t)
+	}
 	for {
 		projects, err := w.C.Projects(ctx)
 		if err != nil {
@@ -167,7 +201,7 @@ func Intents(ctx context.Context, w Watch, h Here, dir string, t *Term) error {
 			return err
 		}
 		width, height := t.size()
-		rows := intentRows(projects, runs, dir, size, width)
+		rows := intentRows(projects, runs, dir, size, shown, width)
 		if cursor < 0 || cursor >= len(rows) || !rows[cursor].opens() {
 			cursor = slices.IndexFunc(rows, func(r row) bool { return r.to.dir == dir })
 		}
@@ -208,13 +242,13 @@ func Intents(ctx context.Context, w Watch, h Here, dir string, t *Term) error {
 				case c.row >= 0 && top+c.row < len(rows) && rows[top+c.row].opens():
 					cursor = top + c.row
 					draw()
-					openRow(ctx, h, dir, projects, rows[cursor].to, t)
+					open(projects, rows[cursor].to)
 					looking = false
 				case c.key == keyDown || c.key == keyUp:
 					cursor = step(rows, cursor, c.key == keyDown)
 					draw()
 				case c.key == keyEnter && cursor >= 0:
-					openRow(ctx, h, dir, projects, rows[cursor].to, t)
+					open(projects, rows[cursor].to)
 					looking = false
 				case c.key == 'n':
 					openRow(ctx, h, dir, projects, target{made: true}, t)
@@ -245,7 +279,7 @@ func openRow(ctx context.Context, h Here, dir string, projects []protocol.Projec
 	case to.made:
 		err = h.Float(ctx, paneOf(h.Iflow, "New intent", PaneNew))
 	case to.doc != "":
-		err = h.Float(ctx, reader(h.Iflow, dir, to.doc))
+		err = h.Float(ctx, reader(h.Iflow, cmp.Or(to.dir, dir), to.doc))
 	case to.chat:
 		err = h.Focus(ctx, labelChat)
 	case to.dir == dir:
